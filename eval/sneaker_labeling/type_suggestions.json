@@ -1,0 +1,7049 @@
+[
+ {
+  "id": "1130116765",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "1133486869",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "1211602940",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "1221510105",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "1223550709",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "1232857334",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "1232904030",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "1234453334",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "1235641615",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "1235876679",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "1236731180",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "1240717773",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "1242290723",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "1243021662",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "1243649927",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "1243809688",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "1243879208",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "1244077420",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "1245750626",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "1246000192",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "1246804098",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "1249143049",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "1249453877",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "1249454969",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "1250596523",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "1251681597",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "1252584210",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1253436786",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "q1253457050",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z704467116",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z559706862",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "u1241584082",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "j1253585720",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "u1250922718",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "b1253324240",
+  "label": "yes_ugly_color",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "q1234748446",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "m1253601555",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "r1250191198",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z731209288",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "l1249227909",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "q1253582078",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "u1253015997",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z730981620",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z730801520",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "l1252568192",
+  "label": "yes_ugly_color",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1253314044",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "n1253036341",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "d1253442944",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "s1252918277",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "e1253323225",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "v1250508207",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "n1252710527",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "m1252858876",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "f1252419560",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "w1253197532",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z722928474",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "e1252660615",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "o1246644400",
+  "label": "yes_ugly_color",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z725303780",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "n1252579853",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "l1247730992",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z699529366",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "v1251404453",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "z664077002",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z726962902",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category disagrees with title",
+  "title_types": [
+   "bottoms",
+   "shoes"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "k1250792535",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "o1252417257",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z718725592",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "n1250829048",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "w1252615536",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "k1232950931",
+  "label": "yes_ugly_color",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "h1252562738",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "r1252577217",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1251268558",
+  "label": "yes_ugly_color",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "accessories",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "o1251684211",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "m1248333410",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "r1252115925",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "v1250470880",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "b1251544965",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "h1238963998",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1233648629",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1249733498",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "m1251428071",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "k1251930499",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1243231398",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "z719256310",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z709700894",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z686667728",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1251661849",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "m1239247609",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z675398356",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "d1165406587",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "z575790502",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "h1251427902",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "u1251530742",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z699061568",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "r1251861255",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "l1249453097",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "h1251776193",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1250677180",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "b1229954844",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1251635465",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z703690232",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "z720696702",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z720723920",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "s1249458776",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "b1242512136",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z704998474",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "w1250919746",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "o1240652105",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1250565852",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1250564769",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1250582343",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1250565350",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "v1251521560",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1251517539",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "t1250362295",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "s1251519431",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "accessories",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "f1237023962",
+  "label": "yes_ugly_color",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z719120060",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z719232608",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "o1251114842",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "r1250750431",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1250744360",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1218367020",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "z664261960",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1231929318",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z719099848",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "t1248573758",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "s1245872747",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z712572318",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "u1222702306",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z716296842",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "m1250847110",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "j1221763435",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "x1250728112",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1251001355",
+  "label": "yes_ugly_color",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "x1242334893",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z714884188",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "q1249958443",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1237871349",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z702049024",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "r1249708320",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1249832462",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "b1250495269",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "n1248805484",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "n1236364894",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z710150612",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z387323980",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1250616463",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "n1250056417",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "e1249812712",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "n1242801883",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1249951996",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "d1249703652",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "v1249828706",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "f1249840711",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z700898992",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "e1247952143",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "x1249696242",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1249022480",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z694982460",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1242743857",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "h1249727699",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "f1249589200",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "s1249852375",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "s1250246501",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1245634422",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z712283772",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "s1249783178",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1249843414",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "h1242051300",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "x1249970051",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z680680968",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z550493608",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "b1249690167",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "q1241896963",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "w474713121",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1247735691",
+  "label": "yes_ugly_color",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "e1249697198",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "n1225646311",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1249188891",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "o1250044352",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "j1250037678",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z703911708",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [],
+  "review": "random check"
+ },
+ {
+  "id": "z712500692",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z628632444",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "l1240000595",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "s1248380124",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "w1248812889",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "r1246824107",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "g1249173156",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1249155946",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "k1249167002",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "r1249188145",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1248781074",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "s1248810942",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1249454139",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "m1248660020",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "m1248531995",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "e1249220205",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z709120744",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z675055500",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "n1249271198",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "u1248226445",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "z700171008",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z703820894",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1248443084",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "v1248197537",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "g1248584735",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1243533278",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "v1248070710",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "j1248069668",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "j1248215072",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "p1243429494",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "x1247895366",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "x1247891377",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1248229286",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "v1248228823",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "v1247925848",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "l1245111725",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "l1248229017",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z704851060",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "d1213475341",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z698300062",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "z700221758",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "f1238575714",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1246716215",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "x1223539187",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "n1245425670",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z695613994",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1247707772",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "l1247910464",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "z693437710",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "q1247373605",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "f1246813370",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "d1247540338",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "s1247277281",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "f1247065602",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "q1246898364",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "d1247068229",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "u1246926383",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "s1243898095",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z689353450",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "n1243532658",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z675593268",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "s1244947371",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "d1245652659",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z699908236",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "w1242042897",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z688309790",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1247014808",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "z699000020",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "p1241698117",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "k1247115370",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1230205042",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "d1247114404",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "v1245640684",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "g1244531052",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "q1246101332",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "k1247041762",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "b1247034688",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "h1242977975",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "w1246633302",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1245926915",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "p1234985749",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z696670782",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z688631712",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z692484370",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1246384282",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1246457906",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "f1245750691",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "v1232749576",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z616802110",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z688972256",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "z677803052",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z693440134",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "j1245877891",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "j1245773477",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "q414421169",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "h1245283407",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "z552368118",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "z691063894",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "j1229102920",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "n1245527540",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z692025316",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "k1225425629",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "x1230398937",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z684319958",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "g1244818605",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z689170380",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "v1242056654",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "n1245607304",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "h1245632487",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "g1244814283",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "v1245310472",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1237466264",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1243433255",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1245299313",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z685974384",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "c1245147672",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "r1228781207",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "d1245422329",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "l1244568039",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "x1171801038",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1244611602",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "k1234151941",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z664075496",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "r1203014652",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "j1241371404",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "q1244503482",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "c1244904435",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "u1224636550",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z685761314",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "b1245149202",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1236249471",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "p1245055125",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "b1244369471",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bags",
+   "shoes"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "j1244669791",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z676816714",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "x1235647325",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "z683781938",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "c1225778692",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "w1236133367",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "q1244527364",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1244303000",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z675670944",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "z682609000",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z672441600",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "x1243773637",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1232595825",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1244191199",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "h1243660480",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "u1243667186",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "h1243718256",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "v1243723015",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "r1233122563",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "shoes"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "q1243803436",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z681775814",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z626650080",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": [
+   "accessories"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "j1239064100",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "m1243637465",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "d1243951351",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "q1243807744",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "q1230938012",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1244068585",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "m1243691387",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "n1243679140",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z403834642",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z585968060",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "o1241703561",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z671125068",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "r1057130750",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "r1232322439",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1238396755",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z644952100",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "category disagrees with title",
+  "title_types": [
+   "accessories",
+   "bags"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "t1239003990",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "q1243298391",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "d1243315162",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "u1243313193",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "k1239340285",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1242743617",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1242758732",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "f1239649920",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z646705550",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "z620174780",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z675619486",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "z649623070",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "t1241678428",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "z651216108",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "n1163753457",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z655984220",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "v1184155408",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "n1136564820",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "u1241701989",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "o1241442591",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1242737961",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "j1235880392",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1028446264",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "q1213804328",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "m1241925817",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "v1242188809",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z660247190",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "h1242600438",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "p1243011300",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "b1242317227",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "j1242502268",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "f1242389434",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1239993964",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "u1233306366",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "e1170419771",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "t1242176145",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "w1241661642",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "r1181866551",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "e1242302481",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1242192420",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "e1242301052",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "w1242605009",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "q1241147148",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "k1242223132",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "z623415544",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "m1240074998",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "e1240106832",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "o1242166333",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "w1230021785",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z651204358",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "z666488650",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1238960530",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "f1180744418",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "b1240816218",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "j1229594687",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "f1204749446",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "h1240701717",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "f1181870597",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "x1241662622",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "m1241687476",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z645000408",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "h1224108964",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z667662352",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "n1234609366",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z634995986",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "l1241208558",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "n1240917499",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "o1236026263",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "q1240698399",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "u1225508530",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1241163943",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "d1241191686",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "shoes"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "e1239866635",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category disagrees with title",
+  "title_types": [
+   "bottoms",
+   "shoes"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "z623063592",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z664746448",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z633414842",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "u1240555805",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "d1219526074",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1231376503",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "j1111864933",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "f1240723057",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "v1240726888",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z641765292",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z663529622",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "d1240834412",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "j1234548124",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "o1240172768",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "c1240308437",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "r1237227290",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1201511867",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z623415928",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "u1238182755",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "t1217961303",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "m1240417727",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "h1240632031",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1240518362",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "v1237552919",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "w1194346425",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "w1240604921",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "w1236928463",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "t1240187163",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "u1240645484",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "q1240310662",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "d1239766194",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1232373294",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "x1240184962",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "m1240185437",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z546027754",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "r1180031475",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1225687282",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1240435549",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "h1240093694",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z655878008",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "f1206385618",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "l1240002186",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "f1240262849",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "z659124460",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "k1240004500",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "h1239750335",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1239624771",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "x1239860076",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "l1220396021",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "p1237033184",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "m1214422905",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1235373777",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "r1232116921",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "f1238033848",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "j1228778308",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "o1228776864",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z656404200",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [],
+  "review": "random check"
+ },
+ {
+  "id": "w1239813455",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z638836272",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "e1237152907",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "e1238965892",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "b1161435704",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z656732294",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z653847458",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "w1225347343",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "x1235650914",
+  "label": "yes_ugly_color",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "shoes"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "z604785076",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z646063212",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "u1229423094",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "e1175273978",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1239134333",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z642264544",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "g1239435128",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "k1238971110",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "r1238901288",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "s1233434483",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "p1238992440",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "l1218176473",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "r1237771515",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z607636912",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "o1238936535",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "b1186706647",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z645068138",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "x1239105555",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1239019464",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z653201778",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "e1192460948",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1238997273",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "s1238884759",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "e1237584313",
+  "label": "yes_ugly_color",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "s1238817982",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1238808319",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1238062026",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "x1236961088",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1236834299",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "d1226101263",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "u1238044283",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z634674364",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [],
+  "review": "random check"
+ },
+ {
+  "id": "z622070336",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "u1220086209",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1238369423",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1230083146",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "c1232994797",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1229842720",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "r1237806156",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "e1223272079",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "p1218315386",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "s1237575428",
+  "label": "yes_ugly_color",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "e1238048837",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "t1237657970",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "p1233216212",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "category disagrees with title",
+  "title_types": [
+   "bags",
+   "shoes"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "j1219511235",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "k1223767044",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "k1238041179",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "u1224532654",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "q1237658572",
+  "label": "yes_ugly_color",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "d1237557228",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "e1237843477",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z644759502",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z582643780",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "j1234672991",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1238179103",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "d1238183493",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "w1236456603",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1237580573",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z645136180",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "z622523774",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "n1228622962",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "c1228770140",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "d1236923710",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "o1237317517",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1237389427",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1229864485",
+  "label": "yes_ugly_color",
+  "suggested": "accessories",
+  "source": "category",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "z617146494",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "h1237673284",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z647174096",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "e1234161170",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "v1236820927",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1236932376",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "h1209985964",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z646479714",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "c1209365897",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "s1192476458",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1202327709",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1237062130",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z645781992",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1237180573",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "x1237186571",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z642539676",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "h1237496006",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z640582642",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "c1237483717",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "m1236245191",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "o1180879490",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "w1236424320",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "k1237148332",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1237130797",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "p1236734502",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "k1236727039",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z643302602",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "h1234155953",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "b1230804427",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1231973620",
+  "label": "yes_ugly_color",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1236747100",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "shoes",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "d1234907331",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "b1235994605",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "k1236510901",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "n1235000814",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "shoes",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "q1236500820",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "p1192026676",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1235494395",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "s1235916134",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z635902332",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "g1235912230",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "h1235907759",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "v1230466593",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "n1235914174",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "l1232507090",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "q1236245813",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z605434706",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z638735036",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "k1227006970",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z604155584",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1235646181",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z640925484",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z638361454",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "z543765716",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "accessories",
+   "bottoms"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "z629524662",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "z620333736",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "s1236006361",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1235532514",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1235545951",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "s1236239513",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "f1236008762",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "e1235653432",
+  "label": "yes_ugly_color",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "r1235525289",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1235327583",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z637167826",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "u1235867274",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "j1216675820",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "m1235023047",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "p1235645134",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "c1235678406",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "d1235102257",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1231594035",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1234819844",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l438439084",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z573470588",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "n1234627634",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "x1223292177",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "x1222976307",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1232351883",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z632612400",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "q1235094291",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "s1235196826",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "s1230106701",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z533416510",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "p1235102265",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "h1234597351",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "q1234421213",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "r1234515584",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "q1234381195",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "shoes"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "z590764614",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "n1234453463",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "n1233321084",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1234723726",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "d1234734962",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "s1234730888",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "m1234236692",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "b1225620585",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "h1208284027",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "p1232913587",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z615053352",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z633098086",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1234839803",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z559132172",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "w1234350289",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "r1233177336",
+  "label": "yes_ugly_color",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "j1233607303",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z620058530",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "q1233921612",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "x1233787781",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "t1232685698",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "v1234159906",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "b1233505224",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "k1227018110",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1234165404",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "m1234152168",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "s1234157612",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "f1233649411",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "g1234338615",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1234350020",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "o1234151799",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "n1233919776",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z619336512",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "h1233577120",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "z498538880",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "v1233544298",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "e1083025313",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1233892507",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "accessories",
+   "bags"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "z622204658",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "m1233161442",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "n1181871623",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "shoes",
+   "tops"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "u1231944413",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "o1233546802",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1223569127",
+  "label": "yes",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "o1230538019",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1225687429",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "b1229976528",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z624165442",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "b1190853234",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "q1232902329",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "p1232484029",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "b1223154779",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "x1232896567",
+  "label": "yes_ugly_color",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "f1230217358",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "t1233053229",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "j1233060564",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "w1232822532",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "d1232936102",
+  "label": "undesirable",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "d1233065206",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z626856648",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "c1232253542",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "t1227555294",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z587465324",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "p1232569326",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "x1233158151",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1232901914",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "p1232695127",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "s1231410036",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "u1200925547",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "x1224889109",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "c1227991191",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "z621736574",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "g1233232325",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "z618966492",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "v1192163818",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "p1231990558",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "z624589148",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "k1225682850",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "z606658688",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "p1216646174",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "o1232846751",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "q1232905458",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "r1232546312",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "u1227516146",
+  "label": "yes_ugly_color",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z541132790",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "w1232484534",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z565162384",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "category",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "f1231212694",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "c1232487637",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "o1219256196",
+  "label": "undesirable",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "z617490454",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "c1231791230",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z487268624",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "s1232477984",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "k1229807821",
+  "label": "undesirable",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ],
+  "review": "random check"
+ },
+ {
+  "id": "o1232350849",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "g1232468892",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "u1232483204",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1232473124",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "e1232365707",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "title word",
+  "title_types": [
+   "bags"
+  ]
+ },
+ {
+  "id": "d1232604653",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "j1231860180",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "g1230133831",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "q1232101290",
+  "label": "yes",
+  "suggested": "accessories",
+  "source": "title word",
+  "title_types": [
+   "accessories"
+  ]
+ },
+ {
+  "id": "o1227856267",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "w1232670064",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z618295666",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z390672354",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "s1231952224",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "p1231950774",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z602662626",
+  "label": "undesirable",
+  "suggested": "tops",
+  "source": "category disagrees with title",
+  "title_types": [
+   "accessories"
+  ],
+  "review": "unclear"
+ },
+ {
+  "id": "z619461430",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "m1232245257",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z487796334",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "c1232110131",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "o1176976444",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z419089066",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "z620772058",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "z619925648",
+  "label": "undesirable",
+  "suggested": "shoes",
+  "source": "category",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "k1208209377",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "z581399458",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "z558762240",
+  "label": "yes",
+  "suggested": null,
+  "source": "no clue",
+  "title_types": [],
+  "review": "unclear"
+ },
+ {
+  "id": "p1231631794",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "l1180590177",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "f1231854280",
+  "label": "undesirable",
+  "suggested": "bags",
+  "source": "category",
+  "title_types": []
+ },
+ {
+  "id": "o1223381787",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "n1218897599",
+  "label": "yes",
+  "suggested": "shoes",
+  "source": "title word",
+  "title_types": [
+   "shoes"
+  ]
+ },
+ {
+  "id": "t1231148569",
+  "label": "yes",
+  "suggested": "tops",
+  "source": "title word",
+  "title_types": [
+   "tops"
+  ]
+ },
+ {
+  "id": "j1231773921",
+  "label": "yes",
+  "suggested": "bottoms",
+  "source": "title word",
+  "title_types": [
+   "bottoms"
+  ]
+ },
+ {
+  "id": "t1231769413",
+  "label": "yes",
+  "suggested": null,
+  "source": "title words conflict",
+  "title_types": [
+   "bottoms",
+   "shoes"
+  ],
+  "review": "unclear"
+ }
+]
