@@ -37,6 +37,9 @@ The main session acts as the orchestrator and only advances when a stage actuall
 6. **Verify:** the `verifier` agent runs the real entry points against a throwaway database.
 7. **Merge:** the user reviews the pull request and merges it.
    The user should be able to explain every change before merging.
+8. **Teach-back:** the main session quizzes the user with about five interview-style questions on the pull request, ideally before the merge.
+   Every question then goes on the Notion page "Interview Q&A" (School / RainCheck, https://app.notion.com/p/426206c9544a814f85a0e556269e039a) as a toggle with the pull request, the relevant files, and a short answer to say out loud.
+   The page is for reviewing the project before interviews where the interviewer has cloned the repository.
 
 Parallelism rules:
 

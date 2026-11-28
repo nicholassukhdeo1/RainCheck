@@ -86,6 +86,9 @@ Every backlog item goes through these stages in order:
 6. **Verify** (`verifier`): run the real entry points against a throwaway database with dry run on.
    For anything visual (the digest email), render it at phone (375px) and desktop widths and fix layout flaws.
 7. **Merge:** push the branch and open a pull request; the user reviews and merges it.
+8. **Teach-back:** quiz the user with about five interview-style questions on the pull request, ideally before the merge.
+   Every question then goes on the Notion page "Interview Q&A" (School / RainCheck, https://app.notion.com/p/426206c9544a814f85a0e556269e039a) as a toggle with the pull request, the relevant files, and a short answer to say out loud.
+   Without Notion access, put the questions and answers in your final message so the user can add them.
 
 After a merge that changes the database schema or untracks files, the user's real database needs a careful, backup-first step on their machine; follow the procedure in that feature's spec.
 
