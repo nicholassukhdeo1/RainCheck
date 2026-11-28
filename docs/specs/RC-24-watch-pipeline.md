@@ -635,6 +635,8 @@ Each piece gets its own spec, with acceptance criteria and its own open question
   Questions for that spec: TOML (supports comments, so each keyword can carry its reason; read by the standard library `tomllib`) versus JSON (matches `src/catalog.json`, no comments); and how a blocked seller ID is kept out of the public repository, since seller IDs are personal data (for example a hash, or a private SSM parameter).
 - **Storage:** schema version 6 with new tables only, for example `watch_runs` (one row per run with its funnel counts) and `watch_gate_results` (run, auction ID, gate, passed, reason).
   The migration only creates tables, so existing data is untouched; it still follows the backup-first upgrade procedure of earlier specs.
+  Decided by Nick on 2026-11-28 (D28): bids above 0 acts as a pre-filter, so 0-bid listings are only counted in `watch_runs` and get no `watch_gate_results` rows; every later gate still runs on every listing that has bids.
+  His reason: 0-bid listings were never really in consideration, and some sit unsold for years because they are overpriced, so storing them is noise.
   Questions for that spec: retention of gate rows, and whether a gate error counts as a failure or fails the run.
 - **Touches:** `src/schema.sql`, `src/db.py`, `src/watch/`, `src/watch_run.py`, the new config file, tests.
 
