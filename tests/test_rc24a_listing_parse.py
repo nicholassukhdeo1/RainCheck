@@ -206,6 +206,19 @@ def test_rc24a_c14_empty_zero_result_page_is_empty_without_warning(caplog):
     assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
 
 
+def test_rc24a_c13_empty_fetching_page_error_does_not_expose_total_results_value():
+    total_sentinel = "SECRET-META-42"
+    page = make_page([], total=total_sentinel, is_fetching=True)
+
+    with pytest.raises(source().YahooSourceError) as error:
+        source().parse_page(page)
+
+    message = str(error.value)
+    assert "reports results" in message
+    assert "empty" in message
+    assert total_sentinel not in message
+
+
 def test_rc24a_c15_bid_order_is_checked_among_valid_records_only():
     parsed = source().parse_page(make_page([make_record(auctionId="a", bidCount=5), make_record(auctionId="b", bidCount=3), make_record(auctionId="c", bidCount=3), make_record(auctionId="d", bidCount=0)]))
     assert [item.bid_count for item in parsed.listings] == [5, 3, 3, 0]

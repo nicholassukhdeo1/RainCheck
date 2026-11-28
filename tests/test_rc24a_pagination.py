@@ -138,6 +138,57 @@ def test_rc24a_c25_cross_page_duplicate_keeps_first_occurrence(monkeypatch):
     assert next(item for item in result.listings if item.auction_id == "a0").title == "Rick Owens test"
 
 
+def _one_bid_page_ending_in_zero_bid_duplicate():
+    records = [
+        make_record(auctionId=f"a{i}", title="First copy" if i == 0 else f"Listing {i}", bidCount=1)
+        for i in range(99)
+    ]
+    records.append(make_record(auctionId="a0", title="Later zero-bid copy", bidCount=0))
+    return make_page(records, total=500)
+
+
+def test_rc24a_duplicate_zero_bid_record_still_stops_pagination_with_cap_one(monkeypatch):
+    calls = []
+    sleeps = []
+
+    def fetch(url):
+        calls.append(url)
+        if len(calls) > 1:
+            raise AssertionError("pagination should stop at the zero-bid record")
+        return _one_bid_page_ending_in_zero_bid_duplicate()
+
+    monkeypatch.setattr(yahoo(), "fetch_page", fetch)
+    result = yahoo().fetch_most_bid_listings("103538", max_pages=1, sleep=sleeps.append)
+
+    assert result.pages_fetched == 1
+    assert result.record_count == 100
+    assert result.invalid_count == 0
+    assert result.duplicate_count == 1
+    assert result.page_cap_reached is False
+    assert len(result.listings) == 99
+    first_copy = next(item for item in result.listings if item.auction_id == "a0")
+    assert first_copy.title == "First copy" and first_copy.bid_count == 1
+    assert len(calls) == 1
+    assert sleeps == []
+
+
+def test_rc24a_duplicate_zero_bid_record_prevents_default_cap_fetch(monkeypatch):
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if len(calls) > 1:
+            raise AssertionError("default pagination must stop at the zero-bid record")
+        return _one_bid_page_ending_in_zero_bid_duplicate()
+
+    monkeypatch.setattr(yahoo(), "fetch_page", fetch)
+    result = yahoo().fetch_most_bid_listings("103538", sleep=lambda _seconds: None)
+
+    assert result.page_cap_reached is False
+    assert result.pages_fetched == 1
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize("second_page", [
     requests.ConnectionError("offline"), "<html>no next data</html>",
 ])

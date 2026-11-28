@@ -124,6 +124,21 @@ def test_rc24a_c40_layout_error_is_reported_without_stdout(monkeypatch, capsys):
     assert result.out == "" and "Error: Yahoo page has no __NEXT_DATA__ script" in result.err
 
 
+def test_rc24a_c40_empty_fetching_page_error_does_not_leak_metadata_to_stderr(monkeypatch, capsys):
+    import watch.yahoo_source as source
+
+    total_sentinel = "SECRET-META-42"
+    monkeypatch.setattr(source, "fetch_page", lambda _url: make_page([], total=total_sentinel, is_fetching=True))
+
+    assert command().main(["--yahoo-brand-id", "103538"]) == 1
+    result = capsys.readouterr()
+
+    assert result.out == ""
+    assert "reports results" in result.err
+    assert "empty" in result.err
+    assert total_sentinel not in result.err
+
+
 @pytest.mark.parametrize("argv", [
     ["--yahoo-brand-id", "abc"], ["--yahoo-brand-id", ""],
     ["--yahoo-brand-id", "1/2"], [],
