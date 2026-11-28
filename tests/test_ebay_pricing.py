@@ -549,10 +549,10 @@ def test_rc09_c13_skipped_updates_preserve_ebay_and_manual_prices_and_effective_
     assert tracked["pod shorts"].effective_price_usd == 333.0
 
 
-def test_rc06_c20_readme_describes_permanent_listing_pool_and_coverage_limit():
+def test_rc06_c20_guide_describes_permanent_listing_pool_and_coverage_limit():
     from pathlib import Path
 
-    text = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8").lower()
+    text = (Path(__file__).resolve().parents[1] / "docs" / "usage.md").read_text(encoding="utf-8").lower()
     assert "first 50" in text
     assert "five" in text or "5 " in text
     assert "distinct" in text
