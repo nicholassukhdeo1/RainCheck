@@ -31,6 +31,10 @@ The user makes the design decisions, so present each one fairly:
   Share it earlier only if the user asks.
 - The user often answers a numbered list one item at a time by voice.
   When one item is settled, resend the remaining unanswered items in full so they never have to scroll back.
+- Every settled design decision gets an entry on the Notion page "Design Decisions" (School / RainCheck, https://app.notion.com/p/426206c9544a81f89028f30f55f5073d): the date, the options considered, the choice, the user's reason, and where it is applied.
+  Without Notion access, list the new decisions in your final message so the user can add them.
+- While a question is open, give it a toggle under "Pending" on that page for the user's own notes.
+  When it is settled, add the decision beneath their notes inside the same toggle; never edit or delete the user's notes.
 
 ## Feature workflow
 
