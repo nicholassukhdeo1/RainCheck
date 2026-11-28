@@ -707,6 +707,13 @@ Each choice is recorded with his reason, so a later agent does not reopen it.
 
 None; all eight RC-24a questions are settled above.
 
+## Amendments
+
+- **2026-11-28, review clarification:** The pagination stop rule considers every valid record before deduplication, including a zero-bid duplicate whose first occurrence had bids.
+  First-occurrence listing data and the public record interfaces stay as specified; internal parsing must retain the information needed for this stop rule.
+- **2026-11-28, safe diagnostic clarification:** The empty-page error names the results-reporting inconsistency without echoing the raw `totalResultsAvailable` value.
+  A malformed metadata value must not enter the exception message or CLI stderr.
+
 ## Rollback
 
 - **RC-24a:** revert the merge commit.
