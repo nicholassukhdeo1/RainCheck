@@ -22,6 +22,12 @@ help_level: HIGH.
 The user is learning and prioritizes quality over speed.
 Explain what each step does and why, suggest better alternatives, and flag best practices and tradeoffs.
 
+The user makes the design decisions, so present each one fairly:
+
+- Give at least two genuinely viable options, each with its real strengths and real costs; never pad with a strawman alternative.
+- Say plainly when options are close, and label any recommendation as a lean rather than the only answer.
+- Name what would change the recommendation, such as scale, team size, or how often something changes.
+
 ## Feature workflow
 
 Every backlog item goes through these stages in order.
