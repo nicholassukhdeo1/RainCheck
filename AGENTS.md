@@ -59,8 +59,10 @@ Explain what each step does and why, suggest better alternatives, and flag trade
 The user makes the design decisions, so present each one fairly:
 
 - Give at least two genuinely viable options, each with its real strengths and real costs; never pad with a strawman alternative.
-- Say plainly when options are close, and label any recommendation as a lean rather than the only answer.
-- Name what would change the recommendation, such as scale, team size, or how often something changes.
+- Say plainly when options are close, and name the situations that favor each option, such as scale, team size, or how often something changes.
+- Do not share a lean before the user chooses, because hearing one first anchors the choice.
+  Let the user pick and give a reason, then share the lean (labeled as a lean) and, if it differs, why.
+  Share it earlier only if the user asks.
 - The user often answers a numbered list one item at a time by voice.
   When one item is settled, resend the remaining unanswered items in full so they never have to scroll back.
 
