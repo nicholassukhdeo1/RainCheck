@@ -106,6 +106,9 @@ After a merge that changes the database schema or untracks files, the user's rea
   The daily run is live on AWS Lambda, and live keyword management (RC-21) is deployed.
 - The user's real database is upgraded with each schema change through the backup-first procedure in that feature's spec.
   Backups from each upgrade are in `~/RainCheck-backups`; ask the user before assuming which version their database is at.
-- RC-23a is waiting on the user: the prompt body in `src/prompts/listing_match_v1.md` and the hand labels in `eval/listing_match/labels.jsonl` are theirs to write before the first real evaluation run.
+- On 2026-11-28 the project pivoted from deal finding to listing finding: RC-23's per-item Claude matching is parked, and the active work is RC-24, the watch pipeline.
+  Read `docs/specs/RC-24-watch-pipeline.md` first: it records every settled decision with the user's reason, outlines RC-24a to RC-24e, and gives RC-24a's acceptance criteria.
+  Work happens on branch `rc-24-watch-pipeline`; RC-24a's open questions need the user's answers before tests are written.
+- Labeled data and experiments behind RC-24: `eval/sneaker_labeling/` (874 hand-labeled sold Rick Owens listings, item types, descriptions) and `eval/text_models/` (rule versus model comparisons; the type classifier is the rule first with a text model as fallback).
 - Read each item's "Depends on" and "Touches" lines in `docs/BACKLOG.md` first; items touching `src/schema.sql`, `src/db.py`, or `src/catalog.json` must not run in parallel.
 - AWS work must use the project's single region, `us-east-2`.
