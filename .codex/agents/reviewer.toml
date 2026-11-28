@@ -27,6 +27,8 @@ Judge what is actually in the diff, not what the author intended.
 - Data integrity: schema changes include a migration for an existing database, and no existing data is silently lost.
 - Security: no secrets in code, logs, or commits, and no new injection risk.
 - Reliability: every network call has a timeout, and failures are handled instead of crashing the whole run.
+  Where retries exist, attempts and waits are bounded, and retrying cannot duplicate email or database writes.
+- Resource cleanup: database connections close on success and error paths, and failed transactions roll back without partial writes.
 - Tests: do they test real behavior, or are they tautological?
   Do they cover failure paths?
   Would they catch a regression?
