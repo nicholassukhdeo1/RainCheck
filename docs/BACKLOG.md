@@ -301,7 +301,7 @@ The project is locked to Region `us-east-2`.
 
 - **Size:** L (split into RC-24a through RC-24e; see the spec's proposed split)
 - **Depends on:** RC-23a merged
-- **Touches (RC-24a):** new `src/watch/` package, new `src/watch_run.py`, `tests/fixtures/rc24/`, `README.md`, tests
+- **Touches (RC-24a):** new `src/watch/` package, new `src/watch_run.py`, `tests/fixtures/rc24/`, `requirements.txt` and `requirements-cli.txt` (Pydantic pins), `README.md`, tests
 - **Touches (later pieces):** `src/schema.sql` and `src/db.py` (RC-24b, RC-24c), a new watch config file, `src/lambda_handler.py`, `template.yaml`, and packaging (RC-24d), and the old deal modules (RC-24e)
 - **Why:** On 2026-11-28 the user pivoted from deal finding to listing finding: find the right listings first, price them later.
   The deal decision is woven through `src/yahoo_scrape.py`, `src/digest.py`, and `src/lambda_handler.py`, so a rule like "more than 0 bids" or "not women's" has nowhere to go without touching pricing code.

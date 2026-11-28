@@ -115,7 +115,14 @@ After a merge that changes the database schema or untracks files, the user's rea
   Backups from each upgrade are in `~/RainCheck-backups`; ask the user before assuming which version their database is at.
 - On 2026-11-28 the project pivoted from deal finding to listing finding: RC-23's per-item Claude matching is parked, and the active work is RC-24, the watch pipeline.
   Read `docs/specs/RC-24-watch-pipeline.md` first: it records every settled decision with the user's reason, outlines RC-24a to RC-24e, and gives RC-24a's acceptance criteria.
-  Work happens on branch `rc-24-watch-pipeline`; RC-24a's open questions need the user's answers before tests are written.
+  Work happens on branch `rc-24-watch-pipeline`.
+  All eight RC-24a design questions are settled and recorded in the spec's "Decisions on the RC-24a open questions" section; do not reopen them.
+- Handoff, 2026-11-28 (Claude Code to Codex): the next step for RC-24a is stage 2 of the feature workflow, the user's approval of the spec.
+  1. Confirm with the user that `docs/specs/RC-24-watch-pipeline.md` is approved; nothing is built from an unapproved spec.
+  2. Then follow "How to work on a feature": the test-writer (`.codex/agents/test_writer.toml`) writes failing tests for RC-24a's 56 acceptance criteria and commits them on `rc-24-watch-pipeline`; the implementer works in its own worktree, fast-forwarded onto that branch; then reviewer, verifier, and a pull request.
+  3. After the user merges, run the teach-back and list the new interview questions and any new design decisions in your final message, because Codex has no Notion access.
+  The user, not you, decides every open design choice: give at least two viable options with a concrete RainCheck example each, and share any lean only after they choose.
+  Not part of RC-24a: the user's own edit to `src/prompts/listing_match_v1.md`, `.claude/launch.json`, and the uncommitted description data and type experiment in `eval/` (a separate change).
 - Labeled data and experiments behind RC-24: `eval/sneaker_labeling/` (874 hand-labeled sold Rick Owens listings, item types, descriptions) and `eval/text_models/` (rule versus model comparisons; the type classifier is the rule first with a text model as fallback).
 - Read each item's "Depends on" and "Touches" lines in `docs/BACKLOG.md` first; items touching `src/schema.sql`, `src/db.py`, or `src/catalog.json` must not run in parallel.
 - AWS work must use the project's single region, `us-east-2`.
