@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -50,7 +50,7 @@
 </style>
 </head>
 <body>
-<header>
+<header translate="no">
   <h1>What type of item is it?</h1>
   <span class="progress" id="progress"></span>
   <div class="bar"><div id="barfill" style="background:#1f8a4c"></div></div>
@@ -94,7 +94,7 @@
         <div class="why">${why}</div>
         <div class="meta"><a href="${url}" target="_blank" rel="noopener">Open listing</a></div>
       </div>
-      <div class="btns">${TYPES.map(([v, t]) =>
+      <div class="btns" translate="no">${TYPES.map(([v, t]) =>
         `<button data-l="${v}" class="${l === v ? "on" : ""} ${it.suggested === v ? "sug" : ""}">${t}</button>`).join("")}</div>
     </article>`;
   }
