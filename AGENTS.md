@@ -56,6 +56,14 @@ It is Python 3 with a SQLite database.
 The user is learning and prioritizes quality, simplicity, robustness, and long-term maintainability over speed.
 Explain what each step does and why, suggest better alternatives, and flag tradeoffs.
 
+The user makes the design decisions, so present each one fairly:
+
+- Give at least two genuinely viable options, each with its real strengths and real costs; never pad with a strawman alternative.
+- Say plainly when options are close, and label any recommendation as a lean rather than the only answer.
+- Name what would change the recommendation, such as scale, team size, or how often something changes.
+- The user often answers a numbered list one item at a time by voice.
+  When one item is settled, resend the remaining unanswered items in full so they never have to scroll back.
+
 The main session is the orchestrator: it runs each stage by asking the matching subagent by name (for example "Have planner write the spec for RC-04"), checks the result itself, and only advances when a stage actually passes.
 Codex does not enforce the subagents' read-only rules or isolate them in separate worktrees, so the orchestrator checks `git status` after each stage and keeps the implementer on the feature branch.
 
@@ -86,6 +94,9 @@ Every backlog item goes through these stages in order:
 6. **Verify** (`verifier`): run the real entry points against a throwaway database with dry run on.
    For anything visual (the digest email), render it at phone (375px) and desktop widths and fix layout flaws.
 7. **Merge:** push the branch and open a pull request; the user reviews and merges it.
+8. **Teach-back:** quiz the user with about five interview-style questions on the pull request, ideally before the merge.
+   Every question then goes on the Notion page "Interview Q&A" (School / RainCheck, https://app.notion.com/p/426206c9544a814f85a0e556269e039a) as a toggle with the pull request, the relevant files, and a short answer to say out loud.
+   Without Notion access, put the questions and answers in your final message so the user can add them.
 
 After a merge that changes the database schema or untracks files, the user's real database needs a careful, backup-first step on their machine; follow the procedure in that feature's spec.
 

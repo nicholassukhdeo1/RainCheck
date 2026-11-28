@@ -22,6 +22,14 @@ help_level: HIGH.
 The user is learning and prioritizes quality over speed.
 Explain what each step does and why, suggest better alternatives, and flag best practices and tradeoffs.
 
+The user makes the design decisions, so present each one fairly:
+
+- Give at least two genuinely viable options, each with its real strengths and real costs; never pad with a strawman alternative.
+- Say plainly when options are close, and label any recommendation as a lean rather than the only answer.
+- Name what would change the recommendation, such as scale, team size, or how often something changes.
+- The user often answers a numbered list one item at a time by voice.
+  When one item is settled, resend the remaining unanswered items in full so they never have to scroll back.
+
 ## Feature workflow
 
 Every backlog item goes through these stages in order.
@@ -37,6 +45,9 @@ The main session acts as the orchestrator and only advances when a stage actuall
 6. **Verify:** the `verifier` agent runs the real entry points against a throwaway database.
 7. **Merge:** the user reviews the pull request and merges it.
    The user should be able to explain every change before merging.
+8. **Teach-back:** the main session quizzes the user with about five interview-style questions on the pull request, ideally before the merge.
+   Every question then goes on the Notion page "Interview Q&A" (School / RainCheck, https://app.notion.com/p/426206c9544a814f85a0e556269e039a) as a toggle with the pull request, the relevant files, and a short answer to say out loud.
+   The page is for reviewing the project before interviews where the interviewer has cloned the repository.
 
 Parallelism rules:
 
