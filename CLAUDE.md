@@ -29,6 +29,7 @@ The user makes the design decisions, so present each one fairly:
 - Do not share a lean before the user chooses, because hearing one first anchors the choice.
   Let the user pick and give a reason, then share the lean (labeled as a lean) and, if it differs, why.
   Share it earlier only if the user asks.
+- Under each option's strengths and costs, give a brief concrete RainCheck example (a real gate, listing, file, or number) so the tradeoff is intuitive, and say plainly when a cost is negligible at RainCheck's scale.
 - The user often answers a numbered list one item at a time by voice.
   When one item is settled, resend the remaining unanswered items in full so they never have to scroll back.
 - Every settled design decision gets an entry on the Notion page "Design Decisions" (School / RainCheck, https://app.notion.com/p/426206c9544a81f89028f30f55f5073d): the date, the options considered, the choice, the user's reason, and where it is applied.
