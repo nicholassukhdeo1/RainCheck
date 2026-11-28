@@ -924,10 +924,10 @@ def test_c37_eval_readme_documents_formats_tags_bundle_rule_and_commands():
     assert "null" in lowered  # the expected: null convention
 
 
-def test_c38_readme_section_documents_the_evaluation():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+def test_c38_guide_documents_the_evaluation():
+    readme = (ROOT / "docs" / "evaluation.md").read_text(encoding="utf-8").splitlines()
     starts = [i for i, l in enumerate(readme) if l.startswith("#") and "Listing recognition evaluation (RC-23a)" in l]
-    assert starts, "README needs a 'Listing recognition evaluation (RC-23a)' section"
+    assert starts, "Evaluation guide needs a 'Listing recognition evaluation (RC-23a)' section"
     start = starts[0]
     level = len(readme[start]) - len(readme[start].lstrip("#"))
     end = len(readme)
@@ -939,9 +939,9 @@ def test_c38_readme_section_documents_the_evaluation():
     lowered = section.lower()
     for needle in ("python3 src/eval_matching.py", "--llm", "--confirm-spend", "--max-usd",
                    "anthropic_api_key", ".env", "predictions"):
-        assert needle in lowered, f"README section must mention {needle!r}"
+        assert needle in lowered, f"Evaluation guide must mention {needle!r}"
     assert any("test" in l.lower() and "never" in l.lower() and "api" in l.lower() for l in section.splitlines()), (
-        "README section must say the tests never call the API")
+        "Evaluation guide must say the tests never call the API")
 
 # ---------------------------------------------------------------------------
 # Criterion 39 (amended 2026-11-18): robustness
