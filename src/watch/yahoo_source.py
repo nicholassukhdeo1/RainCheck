@@ -1,0 +1,348 @@
+"""Yahoo Auctions most-bid source and its boundary validation."""
+
+from collections import Counter
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+import json
+import logging
+import time
+from typing import Annotated, TypeVar
+
+from bs4 import BeautifulSoup
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, WrapValidator
+
+import http_retry
+from watch.listing import AuctionId, Category, Listing, NonBlankText, NonNegativeInt, PositiveInt, Title
+
+
+logger = logging.getLogger(__name__)
+
+MOST_BID_URL = (
+    "https://auctions.yahoo.co.jp/category/list/23000?fixed=0&auccat=23000&b={start}"
+    "&is_postage_mode=1&n=100&select=3&mode=3&nockie=1&brand_id={brand_id}"
+)
+PAGE_SIZE = 100
+MAX_PAGES = 5
+YAHOO_TIMEOUT_SECONDS = 30
+PAGE_PAUSE_SECONDS = 1.0
+LISTING_PATH = ("props", "pageProps", "initialState", "search", "items", "listing", "items")
+AUCTION_URL_PREFIX = "https://auctions.yahoo.co.jp/jp/auction/"
+FLEAMARKET_URL_PREFIX = "https://paypayfleamarket.yahoo.co.jp/item/"
+
+
+class YahooSourceError(Exception):
+    """Yahoo did not return a page this source understands."""
+
+
+@dataclass(frozen=True)
+class RecordCheck:
+    listing: Listing | None
+    failed_fields: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ParsedPage:
+    listings: tuple[Listing, ...]
+    record_count: int
+    invalid_count: int
+    duplicate_count: int
+    invalid_fields: tuple[tuple[str, int], ...]
+    total_results: int | None
+
+
+@dataclass(frozen=True)
+class SourceResult:
+    listings: tuple[Listing, ...]
+    pages_fetched: int
+    record_count: int
+    invalid_count: int
+    duplicate_count: int
+    page_cap_reached: bool
+
+
+def build_most_bid_url(yahoo_brand_id: str, start: int = 1) -> str:
+    if (
+        not isinstance(yahoo_brand_id, str)
+        or not yahoo_brand_id
+        or not yahoo_brand_id.isascii()
+        or not yahoo_brand_id.isdigit()
+    ):
+        raise ValueError("Yahoo brand ID must contain only ASCII digits")
+    if not isinstance(start, int) or isinstance(start, bool) or start < 1:
+        raise ValueError("start must be an integer of at least 1")
+    return MOST_BID_URL.format(start=start, brand_id=yahoo_brand_id)
+
+
+def fetch_page(url: str) -> str:
+    response = http_retry.request_with_retry("GET", url, timeout=YAHOO_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    return response.content.decode("utf-8", errors="replace")
+
+
+def _valid_offset_datetime(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("end time must be text")
+    parsed = datetime.fromisoformat(value)
+    if parsed.utcoffset() is None:
+        raise ValueError("end time must include a UTC offset")
+    try:
+        normalized = parsed.astimezone(timezone.utc)
+        normalized.astimezone(timezone(timedelta(hours=9)))
+    except OverflowError as error:
+        raise ValueError("end time is outside the supported range") from error
+    return normalized
+
+
+YahooDatetime = Annotated[datetime, BeforeValidator(_valid_offset_datetime)]
+T = TypeVar("T")
+
+
+def _lenient(value, handler):
+    try:
+        return handler(value)
+    except ValidationError:
+        return None
+
+
+Lenient = Annotated[T | None, WrapValidator(_lenient), Field(default=None)]
+
+
+class _YahooModel(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
+
+
+class _YahooCategory(_YahooModel):
+    id: int
+    name: NonBlankText
+
+
+class _YahooSeller(_YahooModel):
+    user_id: Lenient[NonBlankText] = Field(alias="userId")
+    type: Lenient[NonBlankText]
+
+
+class _YahooRecord(_YahooModel):
+    auction_id: AuctionId = Field(alias="auctionId")
+    title: Title
+    price: PositiveInt
+    bid_count: NonNegativeInt = Field(alias="bidCount")
+    buy_now_price: Lenient[PositiveInt] = Field(alias="buyNowPrice")
+    is_fixed_price: Lenient[bool] = Field(alias="isFixedPrice")
+    is_fleamarket_item: Lenient[bool] = Field(alias="isFleamarketItem")
+    end_time: Lenient[YahooDatetime] = Field(alias="endTime")
+    image_url: Lenient[NonBlankText] = Field(alias="imageUrl")
+    category: Lenient[_YahooCategory]
+    category_path: Lenient[list[_YahooCategory]] = Field(alias="categoryPath")
+    seller: Lenient[_YahooSeller]
+    watch_count: Lenient[NonNegativeInt] = Field(alias="watchCount")
+
+
+def failed_field_names(
+    error: ValidationError, known_names: frozenset[str], prefix: str = ""
+) -> tuple[str, ...]:
+    names = set()
+    for entry in error.errors():
+        location = entry.get("loc", ())
+        if not location:
+            name = "(record)"
+        else:
+            field_name = location[0]
+            name = f"{prefix}{field_name}" if isinstance(field_name, str) and field_name in known_names else "(other)"
+        names.add(name)
+    return tuple(sorted(names))
+
+
+def _listing_from_record(record: _YahooRecord) -> Listing:
+    is_fleamarket = record.is_fleamarket_item is True
+    url_prefix = FLEAMARKET_URL_PREFIX if is_fleamarket else AUCTION_URL_PREFIX
+    category = None
+    if record.category is not None:
+        category = Category(id=record.category.id, name=record.category.name)
+    category_path = tuple(
+        Category(id=category_entry.id, name=category_entry.name)
+        for category_entry in (record.category_path or ())
+    )
+    return Listing(
+        auction_id=record.auction_id,
+        url=url_prefix + record.auction_id,
+        title=record.title,
+        bid_count=record.bid_count,
+        price_yen=record.price,
+        buy_now_price_yen=record.buy_now_price,
+        is_fixed_price=record.is_fixed_price,
+        is_fleamarket=is_fleamarket,
+        end_time=record.end_time,
+        image_url=record.image_url,
+        category=category,
+        category_path=category_path,
+        seller_id=record.seller.user_id if record.seller is not None else None,
+        seller_type=record.seller.type if record.seller is not None else None,
+        watch_count=record.watch_count,
+    )
+
+
+def check_record(record: object) -> RecordCheck:
+    try:
+        validated = _YahooRecord.model_validate(record)
+    except ValidationError as error:
+        aliases = frozenset(field.alias or name for name, field in _YahooRecord.model_fields.items())
+        return RecordCheck(None, failed_field_names(error, aliases))
+    try:
+        listing = _listing_from_record(validated)
+    except ValidationError as error:
+        return RecordCheck(None, failed_field_names(error, frozenset(Listing.model_fields), prefix="Listing."))
+    return RecordCheck(listing, ())
+
+
+def parse_record(record: object) -> Listing | None:
+    return check_record(record).listing
+
+
+def _invalid_field_counts(fields_by_record: list[tuple[str, ...]]) -> tuple[tuple[str, int], ...]:
+    counts = Counter(name for fields in fields_by_record for name in fields)
+    return tuple(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])))
+
+
+def _format_invalid_fields(fields: tuple[tuple[str, int], ...]) -> str:
+    return ", ".join(f"{name}={count}" for name, count in fields)
+
+
+def _warn_if_sort_metadata_changed(parent: dict) -> None:
+    metadata = parent.get("metadata")
+    if isinstance(metadata, dict) and "sort" in metadata and metadata["sort"] != "-BID_COUNT":
+        logger.warning("Yahoo page metadata sort is not bid count descending")
+
+
+def _parse_page(html: str) -> tuple[ParsedPage, bool]:
+    soup = BeautifulSoup(html, "html.parser")
+    script = soup.find("script", id="__NEXT_DATA__")
+    if script is None or script.string is None or not script.string.strip():
+        raise YahooSourceError("Yahoo page has no __NEXT_DATA__ script; the layout may have changed")
+    try:
+        data = json.loads(script.string)
+    except json.JSONDecodeError as error:
+        raise YahooSourceError("Yahoo __NEXT_DATA__ is not valid JSON") from error
+
+    dotted_path = ".".join(LISTING_PATH)
+    node = data
+    parent = None
+    for key in LISTING_PATH:
+        if not isinstance(node, dict) or key not in node:
+            raise YahooSourceError(
+                f"Yahoo __NEXT_DATA__ is missing the listing path {dotted_path} (stopped at '{key}')"
+            )
+        parent = node
+        node = node[key]
+    if not isinstance(node, list):
+        raise YahooSourceError(f"Yahoo __NEXT_DATA__ listing path {dotted_path} is not a list")
+
+    total = parent.get("totalResultsAvailable")
+    total_results = total if isinstance(total, int) and not isinstance(total, bool) and total >= 0 else None
+    if not node:
+        reports_results = isinstance(total, int) and not isinstance(total, bool) and total > 0
+        if reports_results or parent.get("isFetching") is True:
+            raise YahooSourceError(f"Yahoo page reports results but {dotted_path} is empty")
+        _warn_if_sort_metadata_changed(parent)
+        return ParsedPage((), 0, 0, 0, (), total_results), False
+
+    listings = []
+    seen_ids = set()
+    invalid_fields_by_record = []
+    invalid_count = 0
+    duplicate_count = 0
+    previous_bid_count = None
+    has_zero_bid_listing = False
+    for raw_record in node:
+        check = check_record(raw_record)
+        if check.listing is None:
+            invalid_count += 1
+            invalid_fields_by_record.append(check.failed_fields)
+            continue
+        listing = check.listing
+        # A duplicate zero-bid record still proves that later sorted pages cannot contain bids.
+        has_zero_bid_listing = has_zero_bid_listing or listing.bid_count == 0
+        # Check source ordering before deduplication because repeats still affect pagination safety.
+        if previous_bid_count is not None and listing.bid_count > previous_bid_count:
+            raise YahooSourceError("Yahoo page is not sorted by bid count")
+        previous_bid_count = listing.bid_count
+        if listing.auction_id in seen_ids:
+            duplicate_count += 1
+        else:
+            seen_ids.add(listing.auction_id)
+            listings.append(listing)
+
+    if not listings:
+        fields = _invalid_field_counts(invalid_fields_by_record)
+        detail = _format_invalid_fields(fields)
+        raise YahooSourceError(
+            f"Yahoo listing records changed shape: 0 of {len(node)} records were valid; invalid fields: {detail}"
+        )
+
+    invalid_fields = _invalid_field_counts(invalid_fields_by_record)
+    skipped = invalid_count + duplicate_count
+    if skipped:
+        message = (
+            f"Skipped {skipped} of {len(node)} Yahoo listing records: "
+            f"{invalid_count} invalid, {duplicate_count} duplicate"
+        )
+        if invalid_count:
+            message += f"; invalid fields: {_format_invalid_fields(invalid_fields)}"
+        logger.warning(message)
+
+    _warn_if_sort_metadata_changed(parent)
+    return (
+        ParsedPage(tuple(listings), len(node), invalid_count, duplicate_count, invalid_fields, total_results),
+        has_zero_bid_listing,
+    )
+
+
+def parse_page(html: str) -> ParsedPage:
+    return _parse_page(html)[0]
+
+
+def fetch_most_bid_listings(
+    yahoo_brand_id: str, *, max_pages: int = MAX_PAGES, sleep=time.sleep
+) -> SourceResult:
+    if not isinstance(max_pages, int) or isinstance(max_pages, bool) or max_pages < 1:
+        raise ValueError("max_pages must be an integer of at least 1")
+    # Validate the ID before any fetch and reuse the builder for all offsets.
+    build_most_bid_url(yahoo_brand_id)
+
+    all_listings = []
+    seen_ids = set()
+    pages_fetched = 0
+    record_count = 0
+    invalid_count = 0
+    duplicate_count = 0
+    page_cap_reached = False
+
+    for page_number in range(1, max_pages + 1):
+        start = 1 + (page_number - 1) * PAGE_SIZE
+        page, has_zero_bid_listing = _parse_page(fetch_page(build_most_bid_url(yahoo_brand_id, start)))
+        pages_fetched += 1
+        record_count += page.record_count
+        invalid_count += page.invalid_count
+        duplicate_count += page.duplicate_count
+        for listing in page.listings:
+            if listing.auction_id in seen_ids:
+                duplicate_count += 1
+                continue
+            seen_ids.add(listing.auction_id)
+            all_listings.append(listing)
+
+        wants_next = (
+            page.record_count == PAGE_SIZE
+            and not has_zero_bid_listing
+            and (page.total_results is None or page.total_results > page_number * PAGE_SIZE)
+        )
+        if not wants_next:
+            break
+        if page_number == max_pages:
+            page_cap_reached = True
+            logger.warning("Page cap of %d reached; more listings with bids may exist", max_pages)
+            break
+        sleep(PAGE_PAUSE_SECONDS)
+
+    return SourceResult(
+        tuple(all_listings), pages_fetched, record_count, invalid_count, duplicate_count, page_cap_reached
+    )

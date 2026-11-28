@@ -296,3 +296,17 @@ The project is locked to Region `us-east-2`.
   Letting LLM decisions affect the digest is a later item that requires the evaluation results.
   The user labels the eval set and writes the prompt; the agents write the plumbing.
 - **Resume angle:** Built and evaluated a schema-constrained LLM classifier against a keyword baseline on hand-labeled data, measuring precision, recall, and F1 before any production use.
+
+### RC-24: Watch pipeline (listing finding)
+
+- **Size:** L (split into RC-24a through RC-24e; see the spec's proposed split)
+- **Depends on:** RC-23a merged
+- **Touches (RC-24a):** new `src/watch/` package, new `src/watch_run.py`, `tests/fixtures/rc24/`, `requirements.txt` and `requirements-cli.txt` (Pydantic pins), `README.md`, tests
+- **Touches (later pieces):** `src/schema.sql` and `src/db.py` (RC-24b, RC-24c), a new watch config file, `src/lambda_handler.py`, `template.yaml`, and packaging (RC-24d), and the old deal modules (RC-24e)
+- **Why:** On 2026-11-28 the user pivoted from deal finding to listing finding: find the right listings first, price them later.
+  The deal decision is woven through `src/yahoo_scrape.py`, `src/digest.py`, and `src/lambda_handler.py`, so a rule like "more than 0 bids" or "not women's" has nowhere to go without touching pricing code.
+- **Scope:** A new pipeline of swappable stages sharing one `Listing` record, built alongside the old deal path (strangler fig) so alerts never stop.
+  Every run fetches a brand's most-bid Yahoo page, applies shared gates (bids above 0, not women's, seller blocklist, negative keywords), classifies each listing into a broad type bucket routed to a brand-plus-bucket watch, applies that watch's gates, and reports each survivor once per watch.
+  RC-24a is a read-only walking skeleton that prints survivors and a funnel line; RC-24b adds shared gates, a watch config file, and gate reason recording; RC-24c adds the type classifier, routing, report-once storage, and a preview email; RC-24d switches the daily Lambda to a container image running the watch pipeline; RC-24e parks the old pricing and deal code with its tests still running.
+  eBay price tables and data are never touched.
+- **Resume angle:** Refactored a monolithic scraper into a staged, testable pipeline with an incremental strangler-fig migration, per-gate funnel metrics, and a rule-plus-model classifier deployed as a container-image Lambda.
