@@ -136,6 +136,7 @@ RC-24c may itself need splitting (classifier and routing, then storage and email
 
 | File | Change |
 | --- | --- |
+| `AGENTS.md` | Planning and handoff updates already committed on this feature branch before implementation. |
 | `src/watch/__init__.py` (new) | Package docstring only: what the watch pipeline is and which spec defines it. |
 | `src/watch/listing.py` (new) | The `Category` and `Listing` Pydantic models (frozen, strict, extra fields forbidden) and the reusable constrained field types they use. Nothing specific to Yahoo. |
 | `src/watch/yahoo_source.py` (new) | Most-bid URL builder, one-page fetch, page parser, the private `_YahooRecord` and `_YahooCategory` Pydantic models that validate one raw record, the record parser, and the paginating `fetch_most_bid_listings`. |
@@ -713,6 +714,8 @@ None; all eight RC-24a questions are settled above.
   First-occurrence listing data and the public record interfaces stay as specified; internal parsing must retain the information needed for this stop rule.
 - **2026-11-28, safe diagnostic clarification:** The empty-page error names the results-reporting inconsistency without echoing the raw `totalResultsAvailable` value.
   A malformed metadata value must not enter the exception message or CLI stderr.
+- **2026-11-28, scope clarification:** The file list includes the `AGENTS.md` planning and handoff updates already committed before implementation.
+  Concurrent, uncommitted project-rule edits remain outside this feature's commits.
 
 ## Rollback
 
