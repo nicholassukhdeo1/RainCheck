@@ -1,0 +1,67 @@
+# Database and item management
+
+[Back to the project overview](../README.md)
+
+Run commands from the repository root unless stated otherwise.
+
+## Item management
+
+From the repository root, use the item CLI to manage one tracked product at a time:
+
+```bash
+python3 src/setup.py add --name "Pod Shorts Custom" --keyword "pod shorts" --search-query "rick owens pod shorts" --manual-price 250
+python3 src/setup.py list
+python3 src/setup.py update 3 --manual-price 275 --exclude-keyword fake
+python3 src/setup.py remove 3
+python3 src/setup.py list --all
+python3 src/setup.py add --name "Pod Shorts Custom" --keyword "pod shorts"
+python3 src/setup.py update 2 --manual-price 250
+python3 src/setup.py adopt 2
+```
+
+Use the IDs printed by `list` in place of `3` and `2`; `2` is the catalog's `pod shorts` item in this example.
+`add` reuses an inactive item's ID when its brand and name match.
+The CLI edits the manual fallback USD price for a tracked item; each Yahoo auction keeps its own yen price and the eBay estimate takes priority when available.
+`adopt` requires an exact brand and name match in `src/catalog.json` and copies that entry's configuration to the item.
+The commands work from any directory and honor `RAINCHECK_DB_PATH`.
+They require an initialized, current-version database.
+
+## Database
+
+- The database lives at `src/raincheck.db` by default, or at the path in `RAINCHECK_DB_PATH`.
+- It is local to each machine and is not committed.
+  `.gitignore` excludes `*.db` and the SQLite side files (`-journal`, `-wal`, `-shm`).
+- Create or rebuild it with `python3 src/db.py --seed`.
+- Rebuilding from scratch loses two things.
+  The record of listings already seen is gone, so current deals are emailed again on the next run.
+  The eBay-derived market prices are gone too, so items fall back to `market_price` from `catalog.json` until `ebay_pricing.py` runs again.
+- Seeding (`python3 src/db.py --seed`) syncs `catalog.json` into catalog-managed rows in the database.
+  CLI-managed and unclaimed rows remain unchanged, including when the catalog has a matching name or omits them.
+  A new catalog row is marked `catalog`; new CLI rows are marked `cli`.
+  Existing rows migrated from an older database are `unclaimed` because their ownership cannot be inferred safely.
+  Use `python3 src/setup.py adopt ID` to let later seeds update or deactivate an individual item.
+  Seeding keeps listing matches and eBay price history.
+- `market_price` in `catalog.json` is only a fallback.
+  It is stored as `manual_price_usd`, and it never overwrites the eBay-derived `market_price_usd`.
+  Deal math uses the eBay price when there is one and the catalog price otherwise.
+- Seeding checks the whole catalog first and reports every problem per entry (for example `entry 2 ("pod shorts"): market_price must be a number greater than 0`).
+  If anything is invalid, nothing is written.
+- The database has a schema version.
+  After you update RainCheck, back up the database and run `python3 src/db.py` to upgrade it in place without losing listings or eBay prices.
+  The jobs refuse to run on an outdated database and tell you to do this, so nothing is changed behind your back.
+- For the version 4 upgrade, stop scheduled jobs and make a timestamped SQLite `.backup` outside the repository before running `python3 src/db.py` without `--seed`.
+  Check `PRAGMA integrity_check` on the backup first.
+  After upgrading, confirm `PRAGMA user_version` is 4, `PRAGMA integrity_check` returns `ok`, `PRAGMA foreign_key_check` is empty, and row counts for `items`, `item_keywords`, `listings`, `listing_matches`, and `ebay_listing_prices` are unchanged.
+  All preexisting items should have `config_source = 'unclaimed'`; inspect `python3 src/setup.py list --all` before adopting any row.
+  Keep the backup until the CLI and jobs work normally.
+- Schema version 5 (RC-22) adds six nullable `deal_*` columns to `listing_matches`.
+  They record how each deal was priced when it was emailed: its kind, the yen price, the market price, the exchange rate, whether the rate was the fallback, and the discount.
+  Pairs recorded before version 5 keep `NULL` in all six.
+  For a local-only database, upgrade like version 4: stop any scheduled local jobs, make a `.backup`, run `python3 src/db.py` without `--seed`, then confirm `PRAGMA user_version` is 5, `PRAGMA integrity_check` returns `ok`, `PRAGMA foreign_key_check` is empty, row counts are unchanged, and the new columns are `NULL` on every existing `listing_matches` row.
+  Until the database is upgraded, the jobs and `reports.py` refuse to run on it.
+  The production database is the versioned S3 object, and its upgrade uses a different procedure that does not disable the schedule: steps U0 to U6 under [Production upgrade](specs/RC-22-sql-reporting.md#schema-changes-and-migration).
+  Do not run the local-file steps above against production.
+- To back it up safely, run `sqlite3 src/raincheck.db ".backup '<destination>'"`.
+  This makes a consistent copy even if another process is writing, so store it outside the repository.
+- Warning: checking out a commit from before this change (before the RC-02 merge) replaces your local database with the old committed copy without asking.
+  Back it up first.

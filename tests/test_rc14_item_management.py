@@ -524,8 +524,8 @@ def test_rc14_c19_fresh_schema_matches_migrated_v3_schema(tmp_path, monkeypatch)
     assert user_version(fresh) == db.SCHEMA_VERSION
 
 
-def test_rc14_c20_readme_documents_complete_cli_lifecycle():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8").lower()
+def test_rc14_c20_guide_documents_complete_cli_lifecycle():
+    readme = (ROOT / "docs" / "database.md").read_text(encoding="utf-8").lower()
     for command in ("add", "list", "update", "remove", "adopt"):
         assert f"setup.py {command}" in readme
     assert "seed" in readme and "backup" in readme and "repository root" in readme

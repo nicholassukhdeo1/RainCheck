@@ -6,7 +6,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_PATH = ROOT / "template.yaml"
-README_PATH = ROOT / "README.md"
+RUNBOOK_PATH = ROOT / "docs" / "aws-operations.md"
 RUNTIME_ARTIFACT_FILES = {
     "db.py",
     "digest.py",
@@ -66,7 +66,7 @@ def _all_strings(value):
 
 
 def _runbook():
-    return README_PATH.read_text(encoding="utf-8").lower()
+    return RUNBOOK_PATH.read_text(encoding="utf-8").lower()
 
 
 def test_rc11c_criterion_17_region_guard_and_deployment_region_documentation():
