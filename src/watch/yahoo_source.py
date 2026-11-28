@@ -207,7 +207,13 @@ def _format_invalid_fields(fields: tuple[tuple[str, int], ...]) -> str:
     return ", ".join(f"{name}={count}" for name, count in fields)
 
 
-def parse_page(html: str) -> ParsedPage:
+def _warn_if_sort_metadata_changed(parent: dict) -> None:
+    metadata = parent.get("metadata")
+    if isinstance(metadata, dict) and "sort" in metadata and metadata["sort"] != "-BID_COUNT":
+        logger.warning("Yahoo page metadata sort is not bid count descending")
+
+
+def _parse_page(html: str) -> tuple[ParsedPage, bool]:
     soup = BeautifulSoup(html, "html.parser")
     script = soup.find("script", id="__NEXT_DATA__")
     if script is None or script.string is None or not script.string.strip():
@@ -235,10 +241,9 @@ def parse_page(html: str) -> ParsedPage:
     if not node:
         reports_results = isinstance(total, int) and not isinstance(total, bool) and total > 0
         if reports_results or parent.get("isFetching") is True:
-            raise YahooSourceError(
-                f"Yahoo page reports results (totalResultsAvailable={total!r}) but {dotted_path} is empty"
-            )
-        return ParsedPage((), 0, 0, 0, (), total_results)
+            raise YahooSourceError(f"Yahoo page reports results but {dotted_path} is empty")
+        _warn_if_sort_metadata_changed(parent)
+        return ParsedPage((), 0, 0, 0, (), total_results), False
 
     listings = []
     seen_ids = set()
@@ -246,6 +251,7 @@ def parse_page(html: str) -> ParsedPage:
     invalid_count = 0
     duplicate_count = 0
     previous_bid_count = None
+    has_zero_bid_listing = False
     for raw_record in node:
         check = check_record(raw_record)
         if check.listing is None:
@@ -253,6 +259,8 @@ def parse_page(html: str) -> ParsedPage:
             invalid_fields_by_record.append(check.failed_fields)
             continue
         listing = check.listing
+        # A duplicate zero-bid record still proves that later sorted pages cannot contain bids.
+        has_zero_bid_listing = has_zero_bid_listing or listing.bid_count == 0
         # Check source ordering before deduplication because repeats still affect pagination safety.
         if previous_bid_count is not None and listing.bid_count > previous_bid_count:
             raise YahooSourceError("Yahoo page is not sorted by bid count")
@@ -281,10 +289,15 @@ def parse_page(html: str) -> ParsedPage:
             message += f"; invalid fields: {_format_invalid_fields(invalid_fields)}"
         logger.warning(message)
 
-    metadata = parent.get("metadata")
-    if isinstance(metadata, dict) and "sort" in metadata and metadata["sort"] != "-BID_COUNT":
-        logger.warning("Yahoo page metadata sort is not bid count descending")
-    return ParsedPage(tuple(listings), len(node), invalid_count, duplicate_count, invalid_fields, total_results)
+    _warn_if_sort_metadata_changed(parent)
+    return (
+        ParsedPage(tuple(listings), len(node), invalid_count, duplicate_count, invalid_fields, total_results),
+        has_zero_bid_listing,
+    )
+
+
+def parse_page(html: str) -> ParsedPage:
+    return _parse_page(html)[0]
 
 
 def fetch_most_bid_listings(
@@ -305,7 +318,7 @@ def fetch_most_bid_listings(
 
     for page_number in range(1, max_pages + 1):
         start = 1 + (page_number - 1) * PAGE_SIZE
-        page = parse_page(fetch_page(build_most_bid_url(yahoo_brand_id, start)))
+        page, has_zero_bid_listing = _parse_page(fetch_page(build_most_bid_url(yahoo_brand_id, start)))
         pages_fetched += 1
         record_count += page.record_count
         invalid_count += page.invalid_count
@@ -319,7 +332,7 @@ def fetch_most_bid_listings(
 
         wants_next = (
             page.record_count == PAGE_SIZE
-            and all(listing.bid_count > 0 for listing in page.listings)
+            and not has_zero_bid_listing
             and (page.total_results is None or page.total_results > page_number * PAGE_SIZE)
         )
         if not wants_next:
