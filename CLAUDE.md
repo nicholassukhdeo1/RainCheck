@@ -4,11 +4,11 @@ RainCheck scrapes Yahoo Auctions Japan for new listings of tracked items and ema
 It benchmarks each listing against a market price computed from active eBay listings.
 It is written in Python with a SQLite database.
 
-RC-06 is merged and stores distinct eBay listing-price observations in schema version 2.
+RC-01 through RC-23a are merged; the daily run is live on AWS Lambda.
 
 ## Layout
 
-- `src/schema.sql` defines the tables at schema version 2; `src/db.py` holds every database function and the versioned migrations.
+- `src/schema.sql` defines the tables at the latest schema version (`SCHEMA_VERSION` in `src/db.py` is the source of truth); `src/db.py` holds every database function and the versioned migrations.
 - `src/yahoo_scrape.py` scrapes Yahoo and emails deals.
 - `src/ebay_pricing.py` computes each item's market price from the eBay Browse API and stores it.
 - `src/catalog.json` is seed input; jobs read tracked items from the database.

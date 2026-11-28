@@ -12,7 +12,7 @@ It is Python 3 with a SQLite database.
 
 ## Layout
 
-- `src/schema.sql` defines the tables (schema version 2, stored in `PRAGMA user_version`).
+- `src/schema.sql` defines the tables at the latest schema version, stored in `PRAGMA user_version`; `SCHEMA_VERSION` in `src/db.py` is the source of truth.
 - `src/db.py` holds every database function, the versioned migrations (`MIGRATIONS`), catalog validation, and seeding.
 - `src/catalog.json` is seed input only: edit it, then run `python3 src/db.py --seed`.
   The jobs read item configuration from the database, never from `catalog.json`.
@@ -89,12 +89,12 @@ Every backlog item goes through these stages in order:
 
 After a merge that changes the database schema or untracks files, the user's real database needs a careful, backup-first step on their machine; follow the procedure in that feature's spec.
 
-## Where the project stands (2026-10-27)
+## Where the project stands (2026-11-28)
 
-- Merged: RC-01 (test foundation), RC-02 (database untracked), RC-07 (Yahoo `__NEXT_DATA__` parsing), RC-03a (schema v1, migration, validated seeding), RC-03b (jobs read the database), RC-15 (one digest email per run), RC-04 (record matched item for emailed listings), and RC-06 (schema v2, distinct eBay listing-price history).
-- The user's real database is already migrated to schema version 2 and seeded.
-  Backups from each upgrade are in `~/RainCheck-backups`.
-- Suggested next items: RC-10 (reliability and logging), RC-16 (auction-aware deals), RC-17 (word-aware matching).
-  Read each item's "Depends on" and "Touches" lines in `docs/BACKLOG.md` first; items touching `src/schema.sql`, `src/db.py`, or `src/catalog.json` must not run in parallel.
-- The stored eBay price for Ramones (420.0) is stale; running `python3 src/ebay_pricing.py` with the user's credentials refreshes it.
-- AWS work (RC-11, RC-12) must use the project's single region, `us-east-2`.
+- Merged: RC-01 through RC-22, plus RC-23a (offline evaluation harness comparing keyword matching with Claude matching).
+  The daily run is live on AWS Lambda, and live keyword management (RC-21) is deployed.
+- The user's real database is upgraded with each schema change through the backup-first procedure in that feature's spec.
+  Backups from each upgrade are in `~/RainCheck-backups`; ask the user before assuming which version their database is at.
+- RC-23a is waiting on the user: the prompt body in `src/prompts/listing_match_v1.md` and the hand labels in `eval/listing_match/labels.jsonl` are theirs to write before the first real evaluation run.
+- Read each item's "Depends on" and "Touches" lines in `docs/BACKLOG.md` first; items touching `src/schema.sql`, `src/db.py`, or `src/catalog.json` must not run in parallel.
+- AWS work must use the project's single region, `us-east-2`.
