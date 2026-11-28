@@ -112,6 +112,24 @@ Both can be run from any directory.
 - The digest embeds a verified photo from each shown Yahoo listing as an inline image.
   A listing whose photo is unavailable is deferred and can be offered again on a later run.
 
+### Watch pipeline (RC-24a)
+
+The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, follows additional pages when they can contain listings with bids, and prints listings that have at least one bid.
+It is read-only: it does not open the RainCheck database or send email.
+
+```bash
+python3 src/watch_run.py --yahoo-brand-id 103538
+```
+
+For the sanitized Rick Owens fixture, a survivor and the final funnel line look like this:
+
+```
+bids=14 | ¥23,500 | 1円〜!! RICK OWENS リックオウエンス パンツ 22SS ドローストリング カーゴパンツ FOGACHINE ボトムス ジョガーパンツ チャコール | https://auctions.yahoo.co.jp/jp/auction/q1253457050
+funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 gate.bids_above_zero.pass=14 gate.bids_above_zero.fail=86 survivors=14 page_cap_reached=no
+```
+
+The command currently accepts one Yahoo brand ID per run; later RC-24 stages add watch configuration and routing.
+
 ### Read-only live email preview
 
 Create a separate database outside `src/raincheck.db`, then use it for either preview command.
