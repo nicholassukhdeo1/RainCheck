@@ -1099,6 +1099,9 @@ Nick settled the last question of the third draft as D47.
   - 102b. The README's P2 and L2 each contain `chmod 0600` for the working file, after the copy and before the migration command.
   - 102a. The README procedure contains the `chmod 0400` step in P1 and L1, the full P3 command, the L4 journal and WAL check, and the P2 "only initialized means wrong path" warning; `docs/reports.md` and `docs/database.md` mention version 6.
 
+- Found by the verifier's rehearsal of L1 to L4 (2026-11-30): a successful migration prints two lines, `Migrated database ...` and then `Database initialized at <path>.`, and on data with existing findings `reports.py doctor` exits 3, which a reader could mistake for a failed migration.
+  - 102c. The README's P2 says a successful migration prints the `Migrated database ...` line followed by `Database initialized at <path>.`.
+  - 102d. The README's P3 says doctor exits 0 with no error findings and 3 with at least one, that its findings describe the existing deal data rather than the migration, and that the checks above are what decide whether the migration succeeded; only an `Error:` line with exit 1 means stop.
 
 ## Rollback
 
