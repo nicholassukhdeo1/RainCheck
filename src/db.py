@@ -22,7 +22,7 @@ CATALOG_PATH = SRC_DIR / "catalog.json"
 # the schema version this code expects. it lives inside the database file
 # itself (PRAGMA user_version), so every database knows which shape it has.
 # schema.sql always describes this version.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # how to upgrade an existing database, one step at a time.
 # the key is the version you END UP at, the value is the statements to get there.
@@ -83,6 +83,49 @@ MIGRATIONS = {
         "AND deal_yen_to_usd IS NOT NULL AND deal_rate_is_fallback IS NOT NULL "
         "AND deal_discount_pct IS NOT NULL))",
         # no index yet: RC-22 decides it later from EXPLAIN QUERY PLAN evidence
+    ),
+    6: (
+        # the watch path's storage (RC-24b2). only creates tables, so no existing row or column changes.
+        # no IF NOT EXISTS, like migration 2: a leftover table makes the step fail instead of being reused.
+        # the order matters: each table can only reference one that already exists.
+        "CREATE TABLE watch_runs ("
+        "id INTEGER PRIMARY KEY, "
+        "yahoo_brand_id TEXT NOT NULL CHECK (length(yahoo_brand_id) > 0 AND yahoo_brand_id NOT GLOB '*[^0-9]*'), "
+        "config_sha256 TEXT NOT NULL CHECK (length(config_sha256) = 64 AND config_sha256 NOT GLOB '*[^0-9a-f]*'), "
+        "started_at TEXT NOT NULL, "
+        "finished_at TEXT NOT NULL CHECK (finished_at >= started_at), "
+        "pages_fetched INTEGER NOT NULL CHECK (pages_fetched >= 1), "
+        "record_count INTEGER NOT NULL CHECK (record_count >= 0), "
+        "parsed_count INTEGER NOT NULL CHECK (parsed_count >= 0), "
+        "invalid_count INTEGER NOT NULL CHECK (invalid_count >= 0), "
+        "duplicate_count INTEGER NOT NULL CHECK (duplicate_count >= 0), "
+        "zero_bid_count INTEGER NOT NULL CHECK (zero_bid_count >= 0), "
+        "with_bids_count INTEGER NOT NULL CHECK (with_bids_count >= 0), "
+        "survivor_count INTEGER NOT NULL CHECK (survivor_count >= 0), "
+        "page_cap_reached INTEGER NOT NULL CHECK (page_cap_reached IN (0, 1)), "
+        "CHECK (record_count = parsed_count + invalid_count + duplicate_count), "
+        "CHECK (parsed_count = zero_bid_count + with_bids_count), "
+        "CHECK (survivor_count <= with_bids_count))",
+        "CREATE TABLE watch_run_listings ("
+        "run_id INTEGER NOT NULL REFERENCES watch_runs(id) ON DELETE CASCADE, "
+        "auction_id TEXT NOT NULL CHECK (length(auction_id) > 0 AND auction_id NOT GLOB '*[^A-Za-z0-9]*'), "
+        "title TEXT NOT NULL CHECK (length(trim(title)) > 0), "
+        "bid_count INTEGER NOT NULL CHECK (bid_count >= 1), "
+        "price_yen INTEGER NOT NULL CHECK (price_yen >= 1), "
+        "leaf_category_id INTEGER CHECK (leaf_category_id IS NULL OR typeof(leaf_category_id) = 'integer'), "
+        "image_url TEXT CHECK (image_url IS NULL OR length(trim(image_url)) > 0), "
+        "PRIMARY KEY (run_id, auction_id))",
+        "CREATE TABLE watch_gate_results ("
+        "run_id INTEGER NOT NULL, "
+        "auction_id TEXT NOT NULL, "
+        "gate TEXT NOT NULL CHECK (length(gate) BETWEEN 1 AND 40 AND gate GLOB '[a-z]*' AND gate NOT GLOB '*[^a-z0-9_]*'), "
+        "passed INTEGER NOT NULL CHECK (passed IN (0, 1)), "
+        "error INTEGER NOT NULL CHECK (error IN (0, 1)), "
+        "reason TEXT NOT NULL CHECK (length(trim(reason)) > 0 AND length(reason) <= 80), "
+        "PRIMARY KEY (run_id, auction_id, gate), "
+        "FOREIGN KEY (run_id, auction_id) REFERENCES watch_run_listings(run_id, auction_id) ON DELETE CASCADE, "
+        "CHECK (error = 0 OR passed = 0), "
+        "CHECK ((error = 1) = (reason GLOB 'error: *')))",
     ),
 }
 
