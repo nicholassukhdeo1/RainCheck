@@ -1,14 +1,19 @@
-"""Run the read-only RC-24a watch pipeline for one Yahoo brand."""
+"""Run the watch pipeline for one Yahoo brand, or acknowledge review page failures with --ack."""
 
 import argparse
+from datetime import datetime, timezone
 import logging
 import sys
 import unicodedata
 
 import requests
 
-from watch.gates import BidsAboveZeroGate, funnel_counts, run_gates
+from watch import config as watch_config
+from watch import review_latch, review_page
+from watch.pipeline import build_shared_gates, run_shared_stage
 from watch.yahoo_source import YahooSourceError, fetch_most_bid_listings
+
+logger = logging.getLogger(__name__)
 
 
 def _brand_id(value: str) -> str:
@@ -22,6 +27,11 @@ def _safe_display_text(value: str) -> str:
     return " ".join("".join(" " if unicodedata.category(char) == "Cc" else char for char in value).split())
 
 
+def _utc_now() -> datetime:
+    # A module-level function so tests can replace the clock.
+    return datetime.now(timezone.utc)
+
+
 def _setup_logging() -> None:
     root = logging.getLogger()
     if not root.handlers:
@@ -31,16 +41,97 @@ def _setup_logging() -> None:
         root.setLevel(logging.INFO)
 
 
+def _acknowledge() -> int:
+    """--ack: clear the failure marker and do nothing else (no config, no fetch, no page)."""
+    try:
+        state = review_latch.clear_review_marker()
+    except OSError as error:
+        print(f"Error: could not remove the review page failure marker ({type(error).__name__})", file=sys.stderr)
+        return 1
+
+    # Printed only after the marker is gone, so a failed --ack prints nothing on stdout.
+    if state.unreadable:
+        print(f"Cleared an unreadable review page failure marker at {review_latch.MARKER_PATH}.")
+    elif not state.failures:
+        print("No unacknowledged review page failures.")
+    else:
+        count = len(state.failures)
+        noun = "failure" if count == 1 else "failures"
+        print(f"Acknowledged {count} review page {noun} since {state.since.isoformat()}:")
+        for failure in state.failures:
+            run = "none" if failure.run_id is None else failure.run_id
+            started = failure.started_at.astimezone(timezone.utc).isoformat()
+            print(f"- {started} brand={failure.yahoo_brand_id} run={run} error={failure.error}")
+        print(f"Cleared {review_latch.MARKER_PATH}.")
+    return 0
+
+
+def _record_page_failure(started_at: datetime, brand_id: str, error_name: str, state):
+    """Add this run's page failure to the marker; returns (unacked count, state to nag about)."""
+    failure = review_latch.ReviewFailure(started_at, brand_id, None, error_name)
+    try:
+        review_latch.add_review_failure(failure)
+    except (OSError, review_latch.ReviewMarkerError) as marker_error:
+        print(f"ERROR: REVIEW PAGE NOT WRITTEN ({error_name})", file=sys.stderr)
+        print(
+            f"ERROR: could not write the review page failure marker at {review_latch.MARKER_PATH} "
+            f"({type(marker_error).__name__}); later runs will not warn about this failure",
+            file=sys.stderr,
+        )
+        # No further latch: this run's own failure still counts, even though no file holds it.
+        if state.unreadable:
+            return state.unacked_count + 1, state
+        known = review_latch.ReviewMarkerState(state.failures + (failure,), False)
+        return known.unacked_count, known
+
+    print(
+        f"ERROR: REVIEW PAGE NOT WRITTEN ({error_name}), recorded in {review_latch.MARKER_PATH}",
+        file=sys.stderr,
+    )
+    updated = review_latch.read_review_marker()
+    return updated.unacked_count, updated
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Read Yahoo's most-bid listings for one brand.")
-    parser.add_argument("--yahoo-brand-id", required=True, type=_brand_id)
+    # Exactly one of the two: a normal run for a brand, or acknowledging review page failures.
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--yahoo-brand-id", type=_brand_id)
+    mode.add_argument(
+        "--ack",
+        action="store_true",
+        help="clear the review page failure marker; fetches nothing",
+    )
     args = parser.parse_args(argv)
     _setup_logging()
 
-    gate_list = (BidsAboveZeroGate(),)
+    if args.ack:
+        return _acknowledge()
+
+    # Read the marker first so even a run that fails later shows the nag line.
+    marker_state = review_latch.read_review_marker()
+    nag = review_latch.nag_line(marker_state)
+    if nag:
+        print(nag, file=sys.stderr)
+
+    try:
+        loaded = watch_config.load_watch_config()
+    except watch_config.WatchConfigError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    brand = next(
+        (item for item in loaded.config.brands.values() if item.yahoo_brand_id == args.yahoo_brand_id),
+        None,
+    )
+    if brand is None:
+        print(f"Error: Yahoo brand {args.yahoo_brand_id} is not in the watch config", file=sys.stderr)
+        return 1
+    gate_list = build_shared_gates(loaded.config, brand)
+
+    started_at = _utc_now()
     try:
         source = fetch_most_bid_listings(args.yahoo_brand_id)
-        verdicts = run_gates(source.listings, gate_list)
+        stage = run_shared_stage(source.listings, gate_list)
     except requests.HTTPError as error:
         status = getattr(getattr(error, "response", None), "status_code", None)
         if status is not None:
@@ -55,28 +146,49 @@ def main(argv=None) -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
-    for verdict in verdicts:
+    # A page that cannot be written does not fail the run (D41); it goes into the marker instead (D42).
+    page_path = None
+    page_error = None
+    page_html = review_page.render_review_page(stage, yahoo_brand_id=args.yahoo_brand_id, started_at=started_at)
+    try:
+        page_path = review_page.write_review_page(
+            page_html, yahoo_brand_id=args.yahoo_brand_id, started_at=started_at
+        )
+    except OSError as error:
+        page_error = type(error).__name__
+
+    unacked = marker_state.unacked_count
+    if page_error is not None:
+        unacked, nag_state = _record_page_failure(started_at, args.yahoo_brand_id, page_error, marker_state)
+        print(review_latch.nag_line(nag_state), file=sys.stderr)
+    else:
+        logger.info("Review page: %s", page_path)
+
+    for verdict in stage.verdicts:
         if verdict.passed:
             listing = verdict.listing
             title = _safe_display_text(listing.title)
             print(f"bids={listing.bid_count} | ¥{listing.price_yen:,} | {title} | {listing.url}")
 
-    counts = funnel_counts(verdicts, gate_list)
     gate_parts = " ".join(
         f"gate.{name}.pass={passed} gate.{name}.fail={failed}"
-        for name, passed, failed in counts
+        for name, passed, failed in stage.counts
     )
     line = (
         f"funnel brand={args.yahoo_brand_id} pages={source.pages_fetched} "
         f"records={source.record_count} parsed={len(source.listings)} invalid={source.invalid_count} "
-        f"duplicate={source.duplicate_count}"
+        f"duplicate={source.duplicate_count} zero_bids={stage.prefilter.zero_bid_count} "
+        f"with_bids={len(stage.prefilter.with_bids)}"
     )
     if gate_parts:
         line += f" {gate_parts}"
-    line += f" survivors={sum(verdict.passed for verdict in verdicts)} "
+    line += f" errors={stage.error_count} unacked_review_failures={unacked}"
+    line += f" survivors={sum(verdict.passed for verdict in stage.verdicts)} "
     line += f"page_cap_reached={'yes' if source.page_cap_reached else 'no'}"
     print(line)
-    return 0
+
+    # 3 means "finished with errors": a gate raised, or a review page failure is still unacknowledged.
+    return 3 if stage.error_count > 0 or unacked > 0 else 0
 
 
 if __name__ == "__main__":
