@@ -101,7 +101,8 @@ def test_rc24a_c32_empty_gates_and_fixture_funnel_counts():
     assert gates.funnel_counts(verdicts, (gates.BidsAboveZeroGate(),)) == (("bids_above_zero", 14, 86),)
 
 
-def test_rc24a_c30_no_gates_passes_and_gate_errors_propagate():
+def test_rc24a_c30_no_gates_passes_and_gate_errors_become_error_results():
+    # RC-24b criterion 34 supersedes the RC-24a half that expected the exception to propagate.
     gates = gates_module()
     verdict = gates.run_gates((listing(0),), ())[0]
     assert verdict.results == () and verdict.passed is True
@@ -111,5 +112,6 @@ def test_rc24a_c30_no_gates_passes_and_gate_errors_propagate():
         def check(self, item):
             raise RuntimeError("gate failure")
 
-    with pytest.raises(RuntimeError, match="gate failure"):
-        gates.run_gates((listing(1),), (BrokenGate(),))
+    verdict = gates.run_gates((listing(1),), (BrokenGate(),))[0]
+    assert verdict.results == (gates.GateResult("broken", False, "error: RuntimeError", error=True),)
+    assert verdict.passed is False

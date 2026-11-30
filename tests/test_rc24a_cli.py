@@ -6,15 +6,28 @@ import pytest
 import requests
 
 from rc24_pages import make_page, make_record
+from rc24b_config import install_test_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/rc24/most_bid_rick_owens_2026-11-28.html"
+# RC-24b criterion 51: the 14 listings with bids minus the two women's items (h1253314322, n1253958788).
 SURVIVORS = [
-    "h1253314322", "q1253457050", "k1238908792", "w1253638859", "r1253690094",
-    "g1253685291", "g1253587518", "h1253639756", "s1254022708", "v1254014004",
-    "n1253958788", "o1253345731", "t1253436786", "r1253321861",
+    "q1253457050", "k1238908792", "w1253638859", "r1253690094", "g1253685291",
+    "g1253587518", "h1253639756", "s1254022708", "v1254014004", "o1253345731",
+    "t1253436786", "r1253321861",
 ]
+
+
+@pytest.fixture(autouse=True)
+def _watch_test_config(monkeypatch, tmp_path):
+    """RC-24b: every main call reads the watch config, so each test gets the test config."""
+    try:
+        install_test_config(monkeypatch, tmp_path)
+    except ModuleNotFoundError as error:
+        if error.name != "watch.config":
+            raise
+        # Before RC-24b1 exists, the old command reads no config; once it does, a missing module is a failure.
 
 
 def command():
@@ -42,22 +55,27 @@ def install_no_sleep_command_fetch(monkeypatch):
         monkeypatch.setattr(cli, "fetch_most_bid_listings", fetch_without_wait)
 
 
-def test_rc24a_c33_fixture_command_prints_survivors_in_source_order(monkeypatch, capsys):
+def test_rc24a_c33_superseded_by_rc24b_c51_fixture_command_prints_survivors_in_source_order(monkeypatch, capsys):
     install_fixture_fetch(monkeypatch)
     assert command().main(["--yahoo-brand-id", "103538"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 15
+    assert len(lines) == 13
     assert [line.rsplit("/", 1)[-1] for line in lines[:-1]] == SURVIVORS
     assert lines[-1].startswith("funnel brand=103538 ")
 
 
-def test_rc24a_c34_fixture_command_formats_listing_and_funnel_exactly(monkeypatch, capsys):
+def test_rc24a_c34_superseded_by_rc24b_c52_fixture_command_formats_listing_and_funnel_exactly(monkeypatch, capsys):
     install_fixture_fetch(monkeypatch)
     command().main(["--yahoo-brand-id", "103538"])
     lines = capsys.readouterr().out.splitlines()
     expected_title = "1円〜!! RICK OWENS リックオウエンス パンツ 22SS ドローストリング カーゴパンツ FOGACHINE ボトムス ジョガーパンツ チャコール"
-    assert lines[1] == f"bids=14 | ¥23,500 | {expected_title} | https://auctions.yahoo.co.jp/jp/auction/q1253457050"
-    assert lines[-1] == "funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 gate.bids_above_zero.pass=14 gate.bids_above_zero.fail=86 survivors=14 page_cap_reached=no"
+    assert lines[0] == f"bids=14 | ¥23,500 | {expected_title} | https://auctions.yahoo.co.jp/jp/auction/q1253457050"
+    # RC-24b1 prints no run= field; RC-24b2 appends " run=1".
+    assert lines[-1] == (
+        "funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bids=86 with_bids=14 "
+        "gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 "
+        "errors=0 unacked_review_failures=0 survivors=12 page_cap_reached=no"
+    )
 
 
 def test_rc24a_c35_terminal_controls_are_sanitized_for_display(monkeypatch, capsys):
@@ -70,17 +88,25 @@ def test_rc24a_c35_terminal_controls_are_sanitized_for_display(monkeypatch, caps
     assert len(lines) == 2
 
 
-def test_rc24a_c36_zero_survivors_is_success_with_only_funnel_line(monkeypatch, capsys):
+def test_rc24a_c36_superseded_by_rc24b_c58_zero_bid_listings_give_only_the_funnel_line_and_an_empty_page(monkeypatch, capsys):
     import watch.yahoo_source as source
 
     monkeypatch.setattr(source, "fetch_page", lambda _url: make_page([make_record(auctionId=f"a{i}", bidCount=0) for i in range(3)], total=3))
     assert command().main(["--yahoo-brand-id", "103538"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert len(out) == 1
-    assert "survivors=0" in out[0]
+    assert out == [
+        "funnel brand=103538 pages=1 records=3 parsed=3 invalid=0 duplicate=0 zero_bids=3 with_bids=0 "
+        "gate.not_womens.pass=0 gate.not_womens.fail=0 gate.negative_keywords.pass=0 gate.negative_keywords.fail=0 "
+        "errors=0 unacked_review_failures=0 survivors=0 page_cap_reached=no"
+    ]
+    import watch.review_page as review_page
+
+    pages = sorted(Path(review_page.REVIEW_DIR).glob("*.html"))
+    assert len(pages) == 1
+    assert "Nothing was removed by a negative keyword, and no gate raised an error." in pages[0].read_text(encoding="utf-8")
 
 
-def test_rc24a_c37_page_cap_is_success_and_reported_in_funnel(monkeypatch, capsys):
+def test_rc24a_c37_superseded_by_rc24b_c59_page_cap_is_success_and_reported_in_funnel(monkeypatch, capsys):
     import watch.yahoo_source as source
 
     install_no_sleep_command_fetch(monkeypatch)
@@ -91,7 +117,7 @@ def test_rc24a_c37_page_cap_is_success_and_reported_in_funnel(monkeypatch, capsy
     monkeypatch.setattr(source, "fetch_page", lambda url: pages[url])
     assert command().main(["--yahoo-brand-id", "103538"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[-1].endswith("page_cap_reached=yes")
+    assert "page_cap_reached=yes" in lines[-1]
 
 
 def test_rc24a_c38_connection_error_has_clean_failure_output(monkeypatch, capsys):
@@ -154,19 +180,23 @@ def test_rc24a_c41_bad_or_missing_brand_id_is_usage_error_before_fetch(monkeypat
     assert calls == []
 
 
-def test_rc24a_c42_watch_code_has_no_imports_from_legacy_or_side_effect_modules():
-    forbidden = {"db", "sendemail", "digest", "yahoo_scrape", "ebay_pricing", "lambda_handler", "listing_images", "sqlite3", "smtplib", "boto3"}
+def test_rc24a_c42_superseded_by_rc24b_c69_watch_code_has_no_imports_from_legacy_or_side_effect_modules():
+    forbidden = {
+        "matching", "db", "sendemail", "digest", "yahoo_scrape", "ebay_pricing", "lambda_handler",
+        "listing_images", "sqlite3", "smtplib", "boto3",
+    }
     paths = sorted((ROOT / "src/watch").glob("*.py")) + [ROOT / "src/watch_run.py"]
     assert paths and all(path.is_file() for path in paths)
-    imported = set()
     for path in paths:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 imported.update(alias.name.split(".", 1)[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.split(".", 1)[0])
-    assert imported.isdisjoint(forbidden)
+        # RC-24b2 will allow src/watch_run.py (only) to import db and sqlite3; RC-24b1 allows neither.
+        assert imported.isdisjoint(forbidden), f"{path.name} imports {sorted(imported & forbidden)}"
 
 
 def test_rc24a_c43_successful_command_does_not_create_configured_database(monkeypatch, tmp_path, capsys):
