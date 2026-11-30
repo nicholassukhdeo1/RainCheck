@@ -147,7 +147,9 @@ The Lambda does not write the three new tables until RC-24d.
   Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, or `watch_gate_results`.
   Record the row counts of `brands`, `items`, `item_keywords`, `listings`, `listing_matches`, and `ebay_listing_prices`.
   This file is the backup and is never modified.
-- **P2.** Copy the backup to a separate working file, then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/db.py` from the merged `main`, without `--seed`.
+- **P2.** Copy the backup to a separate working file.
+  A copy of the read-only backup is read-only too, so make the working file writable with `chmod 0600 <working file>`; the backup stays read-only.
+  Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/db.py` from the merged `main`, without `--seed`.
   It prints `Migrated database at <working file> from schema version 5 to 6.`
   If it prints only `Database initialized at <path>.` and no `Migrated database ...` line, the path was wrong and a new empty database was created; stop.
 - **P3.** On the working file, require `user_version` 6, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
@@ -169,7 +171,8 @@ This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` 
   Keep every local job stopped from this step until L4 is done.
   Right after the backup, make it read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails instead of changing the backup.
   Require the checks of P1 on the backup: version 5, integrity, foreign keys, and row counts.
-- **L2.** Copy the backup to a working file and migrate it as in P2.
+- **L2.** Copy the backup to a working file, and make the working file writable with `chmod 0600 <working file>` before migrating, because the copy inherits the read-only mode.
+  Then migrate it as in P2.
 - **L3.** Apply the checks of P3 to the working file.
 - **L4.** Confirm there is no `<db>-journal` or `<db>-wal` file next to the database, because a leftover one would be applied to the wrong file.
   Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=1`.
