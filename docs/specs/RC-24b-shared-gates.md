@@ -232,6 +232,7 @@ RC-24b2 starts from `main` after RC-24b1 merges.
 | `docs/BACKLOG.md` | b1 | RC-24b "Touches" line. |
 | `tests/conftest.py` | b1 | An autouse fixture points `watch.review_page.REVIEW_DIR` at a folder in `tmp_path` and `watch.review_latch.MARKER_PATH` at a file in `tmp_path`, so no test writes into the repository. |
 | `tests/rc24b_config.py` (new) | b1 | `config_text(**overrides)` and `write_config(path, text)` helpers that build valid TOML for tests. |
+| `tests/rc24b_html.py` (new) | b1 | Test helpers that build listings and shared stages, and an `html.parser` reader for the review page (added by the test-writer; amendment 2026-11-29). |
 | `tests/test_rc24b_config.py`, `tests/test_rc24b_keywords.py`, `tests/test_rc24b_gates.py`, `tests/test_rc24b_review_page.py`, `tests/test_rc24b_review_latch.py`, `tests/test_rc24b_cli.py` (new) | b1 | The RC-24b1 criteria except 26 and 27. |
 | `tests/test_rc24b_matching_parity.py` (new) | b1 | Criteria 26 and 27, the parity test (D46); the only RC-24b test file that imports `matching`, kept separate so RC-24e deletes it in one step. |
 | `tests/test_rc24a_cli.py` | b1, b2 | b1: every `main` call gets a test config; RC-24a criteria 33, 34, 36, 37 (exact output), and 42 (imports) are superseded by RC-24b criteria 51, 52, 58, 59, and 69 and updated to match; RC-24a's argument criteria (usage errors exit 2) still hold, although the usage text now shows the `--ack` group. b2: every `main` call also gets a version 6 database; RC-24a criterion 43 (no database) is superseded by criterion 94. |
@@ -1061,6 +1062,23 @@ Command tests replace `watch.yahoo_source.fetch_page`, set `watch.config.CONFIG_
 
 None.
 Nick settled the last question of the third draft as D47.
+
+## Amendments
+
+**2026-11-29, after the RC-24b1 review (D48):**
+
+- A negative keyword or an `unless` entry with leading or trailing whitespace is a config error, reported like every other field problem with its location (for example `brands.rick_owens.negative_keywords[0].keyword` or `...negative_keywords[0].unless[1]`) and without echoing the value.
+  Whitespace inside a keyword, such as `box logo`, stays allowed.
+  Nick's reason: keywords are words; word-plus-space variants would bloat the list, and a typo must fail loudly instead of silently weakening the keyword.
+- The loader's "each exception contains its keyword" check uses exactly the same comparison as `KeywordRule` (both sides passed through `keywords.normalize_text`, with no stripping), so any config the loader accepts can be turned into gates without error.
+  The RC-24b1 review found the loader stripped the keyword while `KeywordRule` did not, so `keyword = "風 "` with `unless = ["風合い"]` loaded and then crashed `watch_run.py` with a traceback.
+- A config path that exists but cannot be read (for example a directory or a permission error) raises `WatchConfigError` with the message `Watch config at <path> could not be read (<ClassName>)`, so the command exits 1 with a clean `Error:` line.
+- New acceptance criteria, added to RC-24b1 without renumbering:
+  - 7a. A keyword with leading or trailing whitespace, and separately an `unless` entry with leading or trailing whitespace, each raise `WatchConfigError` naming the exact location; the message never contains the keyword text.
+  - 7b. A keyword with whitespace in the middle loads.
+  - 7c. Every config that `load_watch_config` accepts in the config tests also builds its shared gates with `build_shared_gates` without raising.
+  - 7d. `load_watch_config` pointed at a directory raises `WatchConfigError` with the "could not be read" message, and `watch_run.py` then exits 1 with one `Error:` line and no traceback.
+- `tests/rc24b_html.py` is added to "Files touched".
 
 ## Rollback
 
