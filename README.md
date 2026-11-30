@@ -57,23 +57,70 @@ Dry run suppresses email but still writes listing history, so keep both environm
 The jobs read tracked items from SQLite; `src/catalog.json` is seed input only.
 See [local usage and previews](docs/usage.md) for normal operation and [item management](docs/database.md#item-management) for CLI commands.
 
-## Watch pipeline (RC-24a)
+## Watch pipeline (RC-24a, RC-24b)
 
-The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, follows additional pages when they can contain listings with bids, and prints listings that have at least one bid.
-It is read-only: it does not open the RainCheck database or send email.
+The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
+It does not open the RainCheck database or send email.
 
 ```bash
 python3 src/watch_run.py --yahoo-brand-id 103538
 ```
 
-For the sanitized Rick Owens fixture, a survivor and the final funnel line look like this:
+### The config file
+
+`config/watches.toml` holds the watch settings, and the brand ID on the command line must name a brand in it.
+It lists four women's category IDs that apply to every brand, and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, and its negative keywords.
+Each negative keyword has an optional `unless` list of exceptions, a reason, and the date it was added.
+For example, `風` (as in "-style", a lookalike) has the exceptions `風合い` (texture) and `防風` (windproof), so those titles are not removed.
+An invalid file stops the run before anything is fetched, and the error lists every problem at once.
+List changes are proposed in a pull request, and nothing edits the file automatically.
+
+### What the gates do
+
+Listings with zero bids are only counted, because they were never really in consideration.
+Every listing with bids then goes through two gates, and each gate checks every listing:
+
+- `not_womens` fails a listing with a configured women's category ID anywhere in its category path.
+  A women's-sounding category name that is not configured only logs a warning naming its ID.
+- `negative_keywords` fails a listing whose title contains a keyword, unless every occurrence sits inside one of its exceptions.
+  English keywords must match whole words, so `hexa` does not match `hexagon`, while Japanese keywords match anywhere in the title.
+
+A gate that raises an error does not stop the run.
+It is recorded as a failed result such as `error: KeyError`, the run finishes, and the run exits with code 3.
+
+### The review page
+
+Every run writes an HTML page into the git-ignored `watch_review/` folder.
+It shows each listing a negative keyword removed, with its photo, the keyword that matched, a link, and the title, so a keyword that removes good listings is easy to spot.
+Listings where a gate raised an error appear on the page too.
+Open the page in Chrome and use its translate option to read the titles.
+
+When the page cannot be written, the run still finishes and prints its results.
+It writes a marker file, `watch_review_missing.json`, and exits with code 3.
+Every later run prints `REVIEW PAGE MISSING SINCE <date>, run --ack after checking` and exits with code 3 until you acknowledge it:
+
+```bash
+python3 src/watch_run.py --ack
+```
+
+`--ack` deletes the marker, prints what it cleared, and fetches nothing.
+
+### Output and exit codes
+
+Each survivor prints on its own line, followed by one funnel line that counts every stage, for example:
 
 ```
-bids=14 | ¥23,500 | 1円〜!! RICK OWENS リックオウエンス パンツ 22SS ドローストリング カーゴパンツ FOGACHINE ボトムス ジョガーパンツ チャコール | https://auctions.yahoo.co.jp/jp/auction/q1253457050
-funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 gate.bids_above_zero.pass=14 gate.bids_above_zero.fail=86 survivors=14 page_cap_reached=no
+funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bids=86 with_bids=14 gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 errors=0 unacked_review_failures=0 survivors=12 page_cap_reached=no
 ```
 
-The command currently accepts one Yahoo brand ID per run; later RC-24 stages add watch configuration and routing.
+| Code | Meaning |
+| --- | --- |
+| 0 | A clean run, or a successful `--ack`. |
+| 1 | A real failure: the config, the brand, or Yahoo failed, and nothing is printed to stdout. |
+| 2 | A usage error. |
+| 3 | The run finished, but a gate raised an error or a review page failure is still unacknowledged. |
+
+The command accepts one Yahoo brand ID per run.
 
 ## Running tests
 
