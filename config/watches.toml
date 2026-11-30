@@ -1,0 +1,22 @@
+# Watch settings for the RC-24 watch pipeline (docs/specs/RC-24b-shared-gates.md).
+# Every change to a list is proposed in a pull request and approved by Nick (D14).
+
+[not_womens]
+# Women's categories that are the same for every brand, checked on Yahoo on 2026-11-28 (D32).
+category_ids = [
+    23288,       # レディースファッション
+    23312,       # レディースシューズ
+    2084005069,  # レディースバッグ
+    2084005204,  # 女性和服、着物
+]
+
+[brands.rick_owens]
+name = "Rick Owens"
+yahoo_brand_id = "103538"
+womens_category_ids = [2084199089]  # 女性用 under リックオウエンス
+
+[[brands.rick_owens.negative_keywords]]
+keyword = "風"
+unless = ["風合い", "防風"]  # 風合い = texture, 防風 = windproof
+reason = "-style: marks a lookalike; 8 of 9 labeled titles with it are replicas"
+added = 2026-11-28

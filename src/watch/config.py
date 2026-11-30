@@ -1,0 +1,244 @@
+"""The watch config file: Pydantic models, a loader, and one error type (D14, D31, D32, D33)."""
+
+from dataclasses import dataclass
+from datetime import date
+import hashlib
+from pathlib import Path
+import tomllib
+from typing import Annotated
+import unicodedata
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
+
+from watch.keywords import normalize_text
+
+# Looked up at call time, so tests can point it at a temporary file (the db.CATALOG_PATH pattern).
+CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "watches.toml"
+
+# Every most-bid listing has 23000 in its path and every brand-branch listing has 23172,
+# so either as a women's category would remove nearly everything.
+_FORBIDDEN_CATEGORY_IDS = frozenset({23000, 23172})
+_MAX_KEYWORD_LENGTH = 40  # keeps "negative keyword <keyword>" within GateResult's 80 characters
+_MAX_REASON_LENGTH = 200
+
+
+class WatchConfigError(ValueError):
+    """The config file is missing, unreadable, not TOML, or invalid."""
+
+
+def _located_error(*problems: tuple[tuple, str]) -> ValidationError:
+    """A ValidationError whose problems point at an exact list position, such as unless[1].
+
+    Pydantic merges it into the surrounding error, so the final location is the full path.
+    The input is never included, so no config text is echoed.
+    """
+    return ValidationError.from_exception_data(
+        "WatchConfig",
+        [
+            {"type": PydanticCustomError("config_value", message), "loc": loc, "input": None}
+            for loc, message in problems
+        ],
+    )
+
+
+def _list_to_tuple(value):
+    # Strict mode rejects a list where a tuple is declared; only a real list is converted,
+    # so every other type (a string, for example) still fails.
+    return tuple(value) if isinstance(value, list) else value
+
+
+def _checked_text(value: str) -> str:
+    if not value.strip():
+        raise ValueError("text must not be blank")
+    # Edge whitespace (any str.isspace character, including U+3000) is a mistake: a keyword
+    # that silently never matches is worse than an error (D48). Whitespace inside is fine.
+    if value[0].isspace() or value[-1].isspace():
+        raise ValueError("text must not start or end with whitespace")
+    if any(unicodedata.category(character) == "Cc" for character in value):
+        raise ValueError("text must not contain control characters")
+    if len(value) > _MAX_KEYWORD_LENGTH:
+        raise ValueError(f"text must be at most {_MAX_KEYWORD_LENGTH} characters")
+    return value
+
+
+def _checked_name(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("name must not be blank")
+    return value
+
+
+def _checked_reason(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("reason must not be blank")
+    if len(value) > _MAX_REASON_LENGTH:
+        raise ValueError(f"reason must be at most {_MAX_REASON_LENGTH} characters")
+    return value
+
+
+def _checked_brand_id(value: str) -> str:
+    # The same rule as build_most_bid_url: non-empty ASCII digits.
+    if not value or not value.isascii() or not value.isdigit():
+        raise ValueError("Yahoo brand ID must be non-empty ASCII digits")
+    return value
+
+
+def _checked_category_id(value: int) -> int:
+    if value in _FORBIDDEN_CATEGORY_IDS:
+        raise ValueError("category ID is too broad: it would remove nearly every listing")
+    return value
+
+
+def _unique_ids(value: tuple[int, ...]) -> tuple[int, ...]:
+    if len(value) != len(set(value)):
+        raise ValueError("category IDs must not repeat")
+    return value
+
+
+StrictText = Annotated[str, StringConstraints(strict=True)]
+KeywordText = Annotated[StrictText, AfterValidator(_checked_text)]
+CategoryId = Annotated[int, Field(strict=True, ge=1), AfterValidator(_checked_category_id)]
+CategoryIds = Annotated[tuple[CategoryId, ...], BeforeValidator(_list_to_tuple), AfterValidator(_unique_ids)]
+BrandKey = Annotated[str, StringConstraints(strict=True, pattern=r"^[a-z][a-z0-9_]{0,39}$")]
+
+
+class _ConfigModel(BaseModel):
+    # extra="forbid" turns a typo such as "negative_keyword" into an error instead of "no keywords".
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+
+class NegativeKeyword(_ConfigModel):
+    keyword: KeywordText
+    unless: Annotated[tuple[KeywordText, ...], BeforeValidator(_list_to_tuple)] = ()
+    reason: Annotated[StrictText, AfterValidator(_checked_reason)]
+    added: date
+
+    @model_validator(mode="after")
+    def _check_exceptions(self):
+        # The same comparison as KeywordRule in watch/gates.py (normalize_text on both sides, no strip),
+        # so a config that loads can always build its gates.
+        keyword = normalize_text(self.keyword)
+        seen = set()
+        problems = []
+        for index, exception in enumerate(self.unless):
+            text = normalize_text(exception)
+            if text == keyword:
+                problems.append((("unless", index), "an exception equal to the keyword would cancel every match"))
+            elif keyword not in text:
+                problems.append((("unless", index), "an exception must contain the keyword"))
+            if text in seen:
+                problems.append((("unless", index), "exceptions must not repeat"))
+            seen.add(text)
+        if problems:
+            raise _located_error(*problems)
+        return self
+
+
+class NotWomensConfig(_ConfigModel):
+    category_ids: Annotated[CategoryIds, Field(min_length=1)]
+
+
+class BrandConfig(_ConfigModel):
+    name: Annotated[StrictText, AfterValidator(_checked_name)]
+    yahoo_brand_id: Annotated[StrictText, AfterValidator(_checked_brand_id)]
+    womens_category_ids: CategoryIds = ()
+    negative_keywords: Annotated[tuple[NegativeKeyword, ...], BeforeValidator(_list_to_tuple)] = ()
+
+    @model_validator(mode="after")
+    def _check_keywords_are_unique(self):
+        seen = set()
+        problems = []
+        for index, rule in enumerate(self.negative_keywords):
+            # No strip: the same comparison the gate makes (an NFKC edge space is a real difference).
+            text = normalize_text(rule.keyword)
+            if text in seen:
+                problems.append((("negative_keywords", index, "keyword"), "keywords must not repeat"))
+            seen.add(text)
+        if problems:
+            raise _located_error(*problems)
+        return self
+
+
+class WatchConfig(_ConfigModel):
+    not_womens: NotWomensConfig
+    brands: dict[BrandKey, BrandConfig]
+
+    @model_validator(mode="after")
+    def _check_brands(self):
+        problems = []
+        if not self.brands:
+            problems.append((("brands",), "at least one brand is required"))
+        general_ids = set(self.not_womens.category_ids)
+        names = set()
+        brand_ids = set()
+        for key, brand in self.brands.items():
+            if brand.name in names:
+                problems.append((("brands", key, "name"), "brand names must be unique"))
+            names.add(brand.name)
+            if brand.yahoo_brand_id in brand_ids:
+                problems.append((("brands", key, "yahoo_brand_id"), "Yahoo brand IDs must be unique"))
+            brand_ids.add(brand.yahoo_brand_id)
+            for index, category_id in enumerate(brand.womens_category_ids):
+                if category_id in general_ids:
+                    problems.append(
+                        (("brands", key, "womens_category_ids", index), "ID is already in not_womens.category_ids")
+                    )
+        if problems:
+            raise _located_error(*problems)
+        return self
+
+
+@dataclass(frozen=True)
+class LoadedWatchConfig:
+    config: WatchConfig
+    sha256: str  # ties a recorded run (RC-24b2) to the exact bytes that produced it
+    path: Path
+
+
+def _location(loc: tuple) -> str:
+    text = ""
+    for part in loc:
+        if isinstance(part, int):
+            text += f"[{part}]"
+        else:
+            text += f".{part}" if text else str(part)
+    return text
+
+
+def load_watch_config(path=None) -> LoadedWatchConfig:
+    """Read, hash, parse, and validate the config; every failure is a WatchConfigError."""
+    path = Path(CONFIG_PATH if path is None else path)
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError as error:
+        raise WatchConfigError(f"Watch config not found at {path}") from error
+    except OSError as error:
+        raise WatchConfigError(f"Watch config at {path} could not be read ({type(error).__name__})") from error
+
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise WatchConfigError(f"Watch config at {path} is not valid UTF-8") from error
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise WatchConfigError(f"Watch config at {path} is not valid TOML: {error}") from error
+
+    try:
+        config = WatchConfig.model_validate(data)
+    except ValidationError as error:
+        # Only each problem's location and message: the input is left out so no keyword text is echoed.
+        lines = [f"- {_location(problem['loc'])}: {problem['msg']}" for problem in error.errors(include_input=False)]
+        raise WatchConfigError(f"Watch config at {path} is invalid:\n" + "\n".join(lines)) from error
+    return LoadedWatchConfig(config, hashlib.sha256(raw).hexdigest(), path)

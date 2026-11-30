@@ -46,6 +46,28 @@ def _isolated_env(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_watch_review_files(monkeypatch, tmp_path):
+    """RC-24b: no test may write a review page or the failure marker into the repository.
+
+    Skipped only while the watch modules do not exist yet; once they exist, a missing
+    REVIEW_DIR or MARKER_PATH attribute fails loudly instead of being ignored.
+    """
+    import importlib
+
+    for module_name, attribute, relative in (
+        ("watch.review_page", "REVIEW_DIR", "watch_review"),
+        ("watch.review_latch", "MARKER_PATH", "watch_review_missing.json"),
+    ):
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError as error:
+            if error.name != module_name:
+                raise
+            continue
+        monkeypatch.setattr(module, attribute, tmp_path / relative)
+
+
+@pytest.fixture(autouse=True)
 def _block_network(monkeypatch):
     def _blocked(*args, **kwargs):
         raise RuntimeError("Network access is blocked in tests")
