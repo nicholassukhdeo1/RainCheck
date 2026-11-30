@@ -3,6 +3,8 @@
 Criteria 51, 52, 58 and 59 (which supersede RC-24a criteria 33, 34, 36 and 37) are
 checked in tests/test_rc24a_cli.py, as the RC-24b spec's "Files touched" table says.
 """
+import contextlib
+import io
 import json
 import logging
 import os
@@ -29,10 +31,11 @@ SURVIVORS = [
 FUNNEL = (
     "funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bids=86 with_bids=14 "
     "gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 "
-    "errors=0 unacked_review_failures={unacked} survivors=12 page_cap_reached=no"
+    "errors=0 unacked_review_failures={unacked} survivors=12 page_cap_reached=no run={run}"
 )
-FIRST_FAILURE = {"started_at": "2026-11-28T13:00:00+00:00", "yahoo_brand_id": "103538", "run_id": None, "error": "PermissionError"}
-SECOND_FAILURE = {**FIRST_FAILURE, "started_at": "2026-11-29T13:00:00+00:00"}
+# From RC-24b2 on, marker entries carry the stored run id (criterion 66: run=1 and run=2).
+FIRST_FAILURE = {"started_at": "2026-11-28T13:00:00+00:00", "yahoo_brand_id": "103538", "run_id": 1, "error": "PermissionError"}
+SECOND_FAILURE = {**FIRST_FAILURE, "started_at": "2026-11-29T13:00:00+00:00", "run_id": 2}
 
 
 def cli():
@@ -79,6 +82,11 @@ def set_now(monkeypatch, moment=NOW):
 def _config_and_clock(monkeypatch, tmp_path):
     install_test_config(monkeypatch, tmp_path)
     set_now(monkeypatch)
+    # RC-24b2: every main call checks the database first, so each test gets a fresh version 6 database.
+    import db
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        db.init_db()
 
 
 @pytest.fixture
@@ -273,7 +281,7 @@ def test_rc24b_c60_page_write_failure_finishes_the_run_records_the_marker_and_ex
     result = capsys.readouterr()
     lines = split(result.out)
     assert [line.rsplit("/", 1)[-1] for line in lines[:-1]] == SURVIVORS
-    assert lines[-1] == FUNNEL.format(unacked=1)
+    assert lines[-1] == FUNNEL.format(unacked=1, run=1)
     recorded = f"ERROR: REVIEW PAGE NOT WRITTEN (PermissionError), recorded in {marker_path()}"
     assert recorded in result.err
     assert NAG_1128 in result.err
@@ -283,7 +291,7 @@ def test_rc24b_c60_page_write_failure_finishes_the_run_records_the_marker_and_ex
     data = json.loads(marker_path().read_text(encoding="utf-8"))
     assert data["format"] == 1 and len(data["failures"]) == 1
     entry = data["failures"][0]
-    assert (entry["yahoo_brand_id"], entry["error"], entry["run_id"]) == ("103538", "PermissionError", None)
+    assert (entry["yahoo_brand_id"], entry["error"], entry["run_id"]) == ("103538", "PermissionError", 1)
     assert entry["started_at"] == "2026-11-28T13:00:00+00:00"
 
 
@@ -295,7 +303,7 @@ def test_rc24b_c60_a_real_unwritable_review_folder_is_handled_the_same_way(monke
     install_fetch(monkeypatch, fixture_page())
     assert cli().main(ARGV) == 3
     result = capsys.readouterr()
-    assert split(result.out)[-1] == FUNNEL.format(unacked=1)
+    assert split(result.out)[-1] == FUNNEL.format(unacked=1, run=1)
     assert json.loads(marker_path().read_text(encoding="utf-8"))["failures"][0]["error"] in (
         "NotADirectoryError", "FileNotFoundError", "PermissionError",
     )
@@ -306,7 +314,7 @@ def test_rc24b_c61_a_clean_later_run_still_nags_and_exits_3(monkeypatch, capsys,
     install_fetch(monkeypatch, fixture_page())
     assert cli().main(ARGV) == 3
     result = capsys.readouterr()
-    assert split(result.out)[-1] == FUNNEL.format(unacked=1)
+    assert split(result.out)[-1] == FUNNEL.format(unacked=1, run=1)
     files = review_files()
     assert len(files) == 1
     assert NAG_1128 in result.err and f"Review page: {files[0]}" in result.err
@@ -321,7 +329,7 @@ def test_rc24b_c62_a_second_page_failure_appends_a_second_entry(monkeypatch, cap
     fail_page_write(monkeypatch)
     assert cli().main(ARGV) == 3
     result = capsys.readouterr()
-    assert split(result.out)[-1] == FUNNEL.format(unacked=2)
+    assert split(result.out)[-1] == FUNNEL.format(unacked=2, run=1)
     assert NAG_1128 in result.err
     failures = json.loads(marker_path().read_text(encoding="utf-8"))["failures"]
     assert [f["started_at"] for f in failures] == ["2026-11-28T13:00:00+00:00", "2026-11-29T13:00:00+00:00"]
@@ -336,7 +344,7 @@ def test_rc24b_c63_when_the_marker_cannot_be_written_the_run_says_so_and_still_e
     result = capsys.readouterr()
     lines = split(result.out)
     assert [line.rsplit("/", 1)[-1] for line in lines[:-1]] == SURVIVORS
-    assert lines[-1] == FUNNEL.format(unacked=1)
+    assert lines[-1] == FUNNEL.format(unacked=1, run=1)
     first = "ERROR: REVIEW PAGE NOT WRITTEN (PermissionError)"
     second = (
         f"ERROR: could not write the review page failure marker at {marker_path()} (PermissionError); "
@@ -359,7 +367,7 @@ def test_rc24b_c63_with_no_further_latch_the_next_clean_run_exits_0(monkeypatch,
     set_now(monkeypatch, LATER)
     assert cli().main(ARGV) == 0
     result = capsys.readouterr()
-    assert split(result.out)[-1] == FUNNEL.format(unacked=0)
+    assert split(result.out)[-1] == FUNNEL.format(unacked=0, run=2)
     assert "REVIEW PAGE" not in result.err
 
 
@@ -372,7 +380,7 @@ def test_rc24b_c64_an_unreadable_marker_nags_with_an_unknown_date_and_exits_3(mo
         f"REVIEW PAGE MISSING SINCE AN UNKNOWN DATE (unreadable marker at {marker_path()}), run --ack after checking"
         in result.err
     )
-    assert split(result.out)[-1] == FUNNEL.format(unacked=1)
+    assert split(result.out)[-1] == FUNNEL.format(unacked=1, run=1)
     assert marker_path().read_bytes() == b"not json"
     assert len(review_files()) == 1
 
@@ -387,7 +395,7 @@ def test_rc24b_c64_a_page_failure_on_top_of_an_unreadable_marker_counts_two_and_
         f"ERROR: could not write the review page failure marker at {marker_path()} (ReviewMarkerError); "
         "later runs will not warn about this failure"
     ) in result.err
-    assert split(result.out)[-1] == FUNNEL.format(unacked=2)
+    assert split(result.out)[-1] == FUNNEL.format(unacked=2, run=1)
     assert marker_path().read_bytes() == b"not json"
 
 
@@ -420,8 +428,8 @@ def test_rc24b_c65_a_missing_config_exits_1_not_3_and_still_prints_the_nag(monke
 
 ACK_TWO = (
     "Acknowledged 2 review page failures since 2026-11-28:\n"
-    "- 2026-11-28T13:00:00+00:00 brand=103538 run=none error=PermissionError\n"
-    "- 2026-11-29T13:00:00+00:00 brand=103538 run=none error=PermissionError\n"
+    "- 2026-11-28T13:00:00+00:00 brand=103538 run=1 error=PermissionError\n"
+    "- 2026-11-29T13:00:00+00:00 brand=103538 run=2 error=PermissionError\n"
     "Cleared {path}.\n"
 )
 
@@ -447,7 +455,7 @@ def test_rc24b_c66_the_run_after_ack_is_clean(monkeypatch, capsys, stderr_log):
     install_fetch(monkeypatch, fixture_page())
     assert cli().main(ARGV) == 0
     result = capsys.readouterr()
-    assert split(result.out)[-1] == FUNNEL.format(unacked=0)
+    assert split(result.out)[-1] == FUNNEL.format(unacked=0, run=1)
     assert "REVIEW PAGE" not in result.err
 
 

@@ -13,6 +13,9 @@ TABLE_ORDER = {
     "listings": "id",
     "listing_matches": "listing_id, item_id",
     "ebay_listing_prices": "item_id, first_seen_at, ebay_listing_id",
+    "watch_runs": "id",
+    "watch_run_listings": "run_id, auction_id",
+    "watch_gate_results": "run_id, auction_id, gate",
 }
 
 

@@ -4,10 +4,10 @@ Every expected result in the RC-22 tests was worked out by hand from the literal
 this module (see docs/specs/RC-22-sql-reporting.md, "Test plan").  Nothing here
 aggregates, ranks, or otherwise computes a report value: the builders only INSERT.
 
-Version 5 databases are built from src/schema.sql and stamped 5 directly, so they do
-not depend on db.SCHEMA_VERSION.  Until the implementer lands schema version 5, the
-builders that insert deal-time values fail with "no column named deal_kind", which
-is the intended "feature missing" failure.
+Current-schema databases are built from src/schema.sql and stamped 6 directly (RC-24b2 moved
+the schema from version 5 to 6), so they do not depend on db.SCHEMA_VERSION.  The function
+and helper names keep "v5" and "F0".."F2" because the RC-22 tests refer to them; the shape
+they build is the current one, which still contains the six RC-22 tables unchanged.
 """
 import sqlite3
 from contextlib import contextmanager
@@ -48,16 +48,15 @@ NO_DEAL = (None, None, None, None, None, None)
 
 @contextmanager
 def _open_v5(path, *, foreign_keys):
-    """Create the version 5 schema, commit when the body succeeds, and always close the connection.
+    """Create the current (version 6) schema, commit when the body succeeds, and always close the connection.
 
-    Closing on failure matters: the builders fail on purpose until schema version 5 exists, and an
-    unclosed connection would surface as a ResourceWarning in some unrelated later test.
+    Closing on failure matters: an unclosed connection would surface as a ResourceWarning in some unrelated later test.
     """
     conn = sqlite3.connect(path)
     try:
         conn.execute(f"PRAGMA foreign_keys = {'ON' if foreign_keys else 'OFF'}")
         conn.executescript(SCHEMA_V5.read_text(encoding="utf-8"))
-        conn.execute("PRAGMA user_version = 5")
+        conn.execute("PRAGMA user_version = 6")
         yield conn
         conn.commit()
     finally:
