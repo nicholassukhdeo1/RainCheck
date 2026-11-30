@@ -60,6 +60,10 @@ def _list_to_tuple(value):
 def _checked_text(value: str) -> str:
     if not value.strip():
         raise ValueError("text must not be blank")
+    # Edge whitespace (any str.isspace character, including U+3000) is a mistake: a keyword
+    # that silently never matches is worse than an error (D48). Whitespace inside is fine.
+    if value[0].isspace() or value[-1].isspace():
+        raise ValueError("text must not start or end with whitespace")
     if any(unicodedata.category(character) == "Cc" for character in value):
         raise ValueError("text must not contain control characters")
     if len(value) > _MAX_KEYWORD_LENGTH:
@@ -122,12 +126,14 @@ class NegativeKeyword(_ConfigModel):
 
     @model_validator(mode="after")
     def _check_exceptions(self):
-        keyword = normalize_text(self.keyword).strip()
+        # The same comparison as KeywordRule in watch/gates.py (normalize_text on both sides, no strip),
+        # so a config that loads can always build its gates.
+        keyword = normalize_text(self.keyword)
         seen = set()
         problems = []
         for index, exception in enumerate(self.unless):
             text = normalize_text(exception)
-            if text == normalize_text(self.keyword):
+            if text == keyword:
                 problems.append((("unless", index), "an exception equal to the keyword would cancel every match"))
             elif keyword not in text:
                 problems.append((("unless", index), "an exception must contain the keyword"))

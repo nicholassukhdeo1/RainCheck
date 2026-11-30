@@ -109,6 +109,8 @@ def _entry_dict(failure: ReviewFailure) -> dict:
 def add_review_failure(failure: ReviewFailure) -> None:
     """Append one failure, writing the whole marker atomically so a crash never leaves half a file."""
     path = Path(MARKER_PATH)
+    # Single-writer assumption: there is no lock between this read and the write below,
+    # which is fine at one manual run a day (two runs at once could lose an entry).
     state = read_review_marker()
     if state.unreadable:
         # Never overwrite an unreadable marker: it is evidence of an earlier failure.
