@@ -1094,6 +1094,9 @@ Nick settled the last question of the third draft as D47.
   - 96a. `db.get_connection` raising `sqlite3.OperationalError` at the early check makes the command exit 1 with `Error: could not open the database (OperationalError)`, no fetch, and no exception text in the output.
   - 96b. `record_watch_run` raising `db.SchemaVersionError` makes the command exit 1 with `Error: <message>`, an empty stdout, and no review page left behind.
   - 96c. `record_watch_run` raising `ValueError` makes the command exit 1 with `Error: could not record the watch run (ValueError)`, an empty stdout, no review page left behind, and no marker entry.
+- Found while checking the amended procedure (2026-11-30): a copy of a `chmod 0400` backup is also read-only, so P2 as written failed with "attempt to write a readonly database" (reproduced with a version 5 test database).
+  P2 and L2 therefore make the working file writable with `chmod 0600 <working file>` right after copying it, before migrating; the backup stays read-only.
+  - 102b. The README's P2 and L2 each contain `chmod 0600` for the working file, after the copy and before the migration command.
   - 102a. The README procedure contains the `chmod 0400` step in P1 and L1, the full P3 command, the L4 journal and WAL check, and the P2 "only initialized means wrong path" warning; `docs/reports.md` and `docs/database.md` mention version 6.
 
 
