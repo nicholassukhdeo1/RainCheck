@@ -61,6 +61,9 @@ They require an initialized, current-version database.
   Until the database is upgraded, the jobs and `reports.py` refuse to run on it.
   The production database is the versioned S3 object, and its upgrade uses a different procedure that does not disable the schedule: steps U0 to U6 under [Production upgrade](specs/RC-22-sql-reporting.md#schema-changes-and-migration).
   Do not run the local-file steps above against production.
+- Schema version 6 (RC-24b2) adds the `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables, which store each watch run and a snapshot of its listings with bids.
+  Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 5 database until it is upgraded.
+  Follow the backup-first steps in [Upgrading a database to schema version 6](../README.md#upgrading-a-database-to-schema-version-6), including the separate production procedure.
 - To back it up safely, run `sqlite3 src/raincheck.db ".backup '<destination>'"`.
   This makes a consistent copy even if another process is writing, so store it outside the repository.
 - Warning: checking out a commit from before this change (before the RC-02 merge) replaces your local database with the old committed copy without asking.

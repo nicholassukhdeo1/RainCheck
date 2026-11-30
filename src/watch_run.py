@@ -232,7 +232,9 @@ def main(argv=None) -> int:
     except BaseException as error:
         # A failed run leaves no page behind and no marker entry; its Error: line is the report.
         _discard_page(page_path)
-        if isinstance(error, sqlite3.Error):
+        # A ValueError is the validation refusing the run (for example the clock stepping backwards
+        # between started_at and finished_at). It is reported like a database failure, class name only.
+        if isinstance(error, (sqlite3.Error, ValueError)):
             print(f"Error: could not record the watch run ({type(error).__name__})", file=sys.stderr)
             return 1
         if isinstance(error, db.SchemaVersionError):

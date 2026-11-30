@@ -143,14 +143,16 @@ The Lambda does not write the three new tables until RC-24d.
 - **P0.** Confirm the RC-24b2 merge is on `main`, no RC-21 keyword operation record is in a `prepared` or `dispatching` state, and the time is well away from the 09:00 `Asia/Tokyo` daily run.
   Do not run `src/live_keywords.py` between P4 and P5.
 - **P1.** Download the current S3 object version into a new directory under `~/RainCheck-backups` with mode 0700, and record its `VersionId`, `ETag`, and SHA-256.
+  Right after the download, make the backup read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails with "attempt to write a readonly database" instead of changing the backup.
   Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, or `watch_gate_results`.
   Record the row counts of `brands`, `items`, `item_keywords`, `listings`, `listing_matches`, and `ebay_listing_prices`.
   This file is the backup and is never modified.
 - **P2.** Copy the backup to a separate working file, then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/db.py` from the merged `main`, without `--seed`.
   It prints `Migrated database at <working file> from schema version 5 to 6.`
+  If it prints only `Database initialized at <path>.` and no `Migrated database ...` line, the path was wrong and a new empty database was created; stop.
 - **P3.** On the working file, require `user_version` 6, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
   Require every row of the six old tables to equal the backup's, and all three new tables to be present and empty.
-  Then run `reports.py doctor` against the working file as a read-only smoke test.
+  Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/reports.py doctor` as a read-only smoke test.
 - **P4.** Build and deploy the version 6 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
   From here until the next step finishes, a daily run fails at the schema check without changing S3, which is safe and raises the existing error alarm.
 - **P5.** Upload the working file with SSE-S3 and `If-Match` set to the `ETag` from P1, record the new `VersionId`, and download that exact version.
@@ -164,10 +166,14 @@ The Lambda does not write the three new tables until RC-24d.
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
 
 - **L1.** With no job running, make a SQLite online backup with `sqlite3 <db> ".backup <file>"` into a new 0700 directory under `~/RainCheck-backups`.
+  Keep every local job stopped from this step until L4 is done.
+  Right after the backup, make it read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails instead of changing the backup.
   Require the checks of P1 on the backup: version 5, integrity, foreign keys, and row counts.
 - **L2.** Copy the backup to a working file and migrate it as in P2.
 - **L3.** Apply the checks of P3 to the working file.
-- **L4.** Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=1`.
+- **L4.** Confirm there is no `<db>-journal` or `<db>-wal` file next to the database, because a leftover one would be applied to the wrong file.
+  Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=1`.
+  Only then may the local jobs run again.
 
 A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 6 directly.
 To undo the local upgrade, restore the backup from L1 over the database path with the previous release checked out.
