@@ -160,7 +160,8 @@ class BrandConfig(_ConfigModel):
         seen = set()
         problems = []
         for index, rule in enumerate(self.negative_keywords):
-            text = normalize_text(rule.keyword).strip()
+            # No strip: the same comparison the gate makes (an NFKC edge space is a real difference).
+            text = normalize_text(rule.keyword)
             if text in seen:
                 problems.append((("negative_keywords", index, "keyword"), "keywords must not repeat"))
             seen.add(text)
