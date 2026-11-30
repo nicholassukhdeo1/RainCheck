@@ -3,11 +3,15 @@
 import argparse
 from datetime import datetime, timezone
 import logging
+from pathlib import Path
+import sqlite3
 import sys
 import unicodedata
 
+from dotenv import load_dotenv
 import requests
 
+import db
 from watch import config as watch_config
 from watch import review_latch, review_page
 from watch.pipeline import build_shared_gates, run_shared_stage
@@ -41,6 +45,16 @@ def _setup_logging() -> None:
         root.setLevel(logging.INFO)
 
 
+def _discard_page(page_path) -> None:
+    """Delete the page written for a run that then failed to store, ignoring a failure to delete."""
+    if page_path is None:
+        return
+    try:
+        Path(page_path).unlink()
+    except OSError:
+        pass
+
+
 def _acknowledge() -> int:
     """--ack: clear the failure marker and do nothing else (no config, no fetch, no page)."""
     try:
@@ -66,9 +80,10 @@ def _acknowledge() -> int:
     return 0
 
 
-def _record_page_failure(started_at: datetime, brand_id: str, error_name: str, state):
+def _record_page_failure(started_at: datetime, brand_id: str, run_id: int, error_name: str, state):
     """Add this run's page failure to the marker; returns (unacked count, state to nag about)."""
-    failure = review_latch.ReviewFailure(started_at, brand_id, None, error_name)
+    # the run ID lets Nick find the run's stored snapshots and rebuild the page
+    failure = review_latch.ReviewFailure(started_at, brand_id, run_id, error_name)
     try:
         review_latch.add_review_failure(failure)
     except (OSError, review_latch.ReviewMarkerError) as marker_error:
@@ -108,6 +123,9 @@ def main(argv=None) -> int:
     if args.ack:
         return _acknowledge()
 
+    # Only a normal run needs the database, so only it reads .env for RAINCHECK_DB_PATH.
+    load_dotenv()
+
     # Read the marker first so even a run that fails later shows the nag line.
     marker_state = review_latch.read_review_marker()
     nag = review_latch.nag_line(marker_state)
@@ -128,10 +146,22 @@ def main(argv=None) -> int:
         return 1
     gate_list = build_shared_gates(loaded.config, brand)
 
+    # Open and close the database now, so a missing or wrong-version file fails before any Yahoo request.
+    try:
+        db.get_connection().close()
+    except db.SchemaVersionError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except sqlite3.Error as error:
+        # e.g. the file is locked: a clean line with the class name only, never a traceback
+        print(f"Error: could not open the database ({type(error).__name__})", file=sys.stderr)
+        return 1
+
     started_at = _utc_now()
     try:
         source = fetch_most_bid_listings(args.yahoo_brand_id)
         stage = run_shared_stage(source.listings, gate_list)
+        finished_at = _utc_now()
     except requests.HTTPError as error:
         status = getattr(getattr(error, "response", None), "status_code", None)
         if status is not None:
@@ -157,9 +187,64 @@ def main(argv=None) -> int:
     except OSError as error:
         page_error = type(error).__name__
 
+    # Store the run before printing, so printed output always matches a stored run.
+    survivor_count = sum(verdict.passed for verdict in stage.verdicts)
+    try:
+        run_id = db.record_watch_run(
+            db.WatchRunSummary(
+                yahoo_brand_id=args.yahoo_brand_id,
+                config_sha256=loaded.sha256,
+                started_at=started_at,
+                finished_at=finished_at,
+                pages_fetched=source.pages_fetched,
+                record_count=source.record_count,
+                parsed_count=len(source.listings),
+                invalid_count=source.invalid_count,
+                duplicate_count=source.duplicate_count,
+                zero_bid_count=stage.prefilter.zero_bid_count,
+                with_bids_count=len(stage.prefilter.with_bids),
+                survivor_count=survivor_count,
+                page_cap_reached=source.page_cap_reached,
+            ),
+            [
+                db.WatchListingSnapshot(
+                    auction_id=verdict.listing.auction_id,
+                    title=verdict.listing.title,
+                    bid_count=verdict.listing.bid_count,
+                    price_yen=verdict.listing.price_yen,
+                    leaf_category_id=None if verdict.listing.category is None else verdict.listing.category.id,
+                    image_url=verdict.listing.image_url,
+                )
+                for verdict in stage.verdicts
+            ],
+            [
+                db.WatchGateRow(
+                    auction_id=verdict.listing.auction_id,
+                    gate=result.gate,
+                    passed=result.passed,
+                    error=result.error,
+                    reason=result.reason,
+                )
+                for verdict in stage.verdicts
+                for result in verdict.results
+            ],
+        )
+    except BaseException as error:
+        # A failed run leaves no page behind and no marker entry; its Error: line is the report.
+        _discard_page(page_path)
+        if isinstance(error, sqlite3.Error):
+            print(f"Error: could not record the watch run ({type(error).__name__})", file=sys.stderr)
+            return 1
+        if isinstance(error, db.SchemaVersionError):
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+        raise
+
     unacked = marker_state.unacked_count
     if page_error is not None:
-        unacked, nag_state = _record_page_failure(started_at, args.yahoo_brand_id, page_error, marker_state)
+        unacked, nag_state = _record_page_failure(
+            started_at, args.yahoo_brand_id, run_id, page_error, marker_state
+        )
         print(review_latch.nag_line(nag_state), file=sys.stderr)
     else:
         logger.info("Review page: %s", page_path)
@@ -183,8 +268,8 @@ def main(argv=None) -> int:
     if gate_parts:
         line += f" {gate_parts}"
     line += f" errors={stage.error_count} unacked_review_failures={unacked}"
-    line += f" survivors={sum(verdict.passed for verdict in stage.verdicts)} "
-    line += f"page_cap_reached={'yes' if source.page_cap_reached else 'no'}"
+    line += f" survivors={survivor_count} "
+    line += f"page_cap_reached={'yes' if source.page_cap_reached else 'no'} run={run_id}"
     print(line)
 
     # 3 means "finished with errors": a gate raised, or a review page failure is still unacknowledged.
