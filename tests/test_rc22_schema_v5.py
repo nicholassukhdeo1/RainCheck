@@ -81,14 +81,15 @@ def _insert_pair(path, deal_values, *, listing_id=1, item_id=1):
 # --- Criterion 1 -------------------------------------------------------------
 
 
-def test_rc22_c1_schema_version_constant_is_5():
-    assert db.SCHEMA_VERSION == 5
+# RC-24b2: the constant check "SCHEMA_VERSION == 5" moved to RC-24b criterion 72
+# (tests/test_rc24b_schema_v6.py); the assertions below are relative to db.SCHEMA_VERSION.
 
 
+# The name is historical: this test now checks the current SCHEMA_VERSION, not literally version 5.
 def test_rc22_c1_fresh_init_creates_version_5_with_six_deal_columns_in_order(db_path):
     db.init_db()
 
-    assert user_version(db_path) == 5
+    assert user_version(db_path) == db.SCHEMA_VERSION
     info = rows(db_path, "PRAGMA table_info(listing_matches)")
     assert [r[1] for r in info] == OLD_COLUMNS + NEW_COLUMNS
     assert [r[2] for r in info[3:]] == NEW_TYPES
@@ -106,7 +107,7 @@ def test_rc22_c2_migrated_v4_database_matches_a_fresh_database(db_path, tmp_path
     assert user_version(db_path) == 4
 
     db.init_db()
-    assert user_version(db_path) == 5
+    assert user_version(db_path) == db.SCHEMA_VERSION
     migrated = _shape(db_path)
 
     fresh_path = tmp_path / "fresh_reference.db"
@@ -137,10 +138,11 @@ def test_rc22_c3_migration_keeps_every_row_and_nulls_the_new_columns(db_path):
     assert rows(db_path, "PRAGMA foreign_key_check") == []
 
 
+# The name is historical: this test now checks the current SCHEMA_VERSION, not literally version 5.
 def test_rc22_c3_init_db_on_a_version_5_database_is_a_no_op(v5_db):
     before = dump_all(v5_db)
     db.init_db()
-    assert user_version(v5_db) == 5
+    assert user_version(v5_db) == db.SCHEMA_VERSION
     assert dump_all(v5_db) == before
 
 
@@ -263,19 +265,20 @@ def test_rc22_c7_version_4_database_is_refused_with_the_back_up_message(db_path,
     rc22_fixtures.build_v4_database(db_path)
     message = _refusal_message(_read_only if opener == "read_only" else opener)
     assert "schema version 4" in message
-    assert "expects version 5" in message
+    assert f"expects version {db.SCHEMA_VERSION}" in message
     assert BACK_UP_MESSAGE in message
     assert user_version(db_path) == 4
 
 
 @pytest.mark.parametrize("opener", [db.get_connection, "read_only"], ids=["get_connection", "get_read_only_connection"])
-def test_rc22_c7_version_6_database_is_refused_as_from_a_newer_raincheck(db_path, opener):
+def test_rc22_c7_a_database_newer_than_current_is_refused_as_from_a_newer_raincheck(db_path, opener):
+    newer = db.SCHEMA_VERSION + 1
     rc22_fixtures.build_f0(db_path)
-    set_user_version(db_path, 6)
+    set_user_version(db_path, newer)
     message = _refusal_message(_read_only if opener == "read_only" else opener)
-    assert "schema version 6" in message
+    assert f"schema version {newer}" in message
     assert "newer RainCheck" in message
-    assert user_version(db_path) == 6
+    assert user_version(db_path) == newer
 
 
 # --- Read-only connection contract (Interfaces) ------------------------------

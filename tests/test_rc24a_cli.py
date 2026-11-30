@@ -1,5 +1,7 @@
 """RC-24a command behavior and isolation (criteria 33-43, 54-55)."""
 import ast
+import contextlib
+import io
 from pathlib import Path
 
 import pytest
@@ -28,6 +30,18 @@ def _watch_test_config(monkeypatch, tmp_path):
         if error.name != "watch.config":
             raise
         # Before RC-24b1 exists, the old command reads no config; once it does, a missing module is a failure.
+
+
+@pytest.fixture(autouse=True)
+def _version_6_database():
+    """RC-24b2: every main call checks the database first, so each test gets a fresh version 6 database.
+
+    init_db prints a line; it is swallowed here so it cannot reach a test's captured stdout.
+    """
+    import db
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        db.init_db()
 
 
 def command():
@@ -70,11 +84,11 @@ def test_rc24a_c34_superseded_by_rc24b_c52_fixture_command_formats_listing_and_f
     lines = capsys.readouterr().out.splitlines()
     expected_title = "1円〜!! RICK OWENS リックオウエンス パンツ 22SS ドローストリング カーゴパンツ FOGACHINE ボトムス ジョガーパンツ チャコール"
     assert lines[0] == f"bids=14 | ¥23,500 | {expected_title} | https://auctions.yahoo.co.jp/jp/auction/q1253457050"
-    # RC-24b1 prints no run= field; RC-24b2 appends " run=1".
+    # RC-24b2 appends " run=1" (the first run on a new database).
     assert lines[-1] == (
         "funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bids=86 with_bids=14 "
         "gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 "
-        "errors=0 unacked_review_failures=0 survivors=12 page_cap_reached=no"
+        "errors=0 unacked_review_failures=0 survivors=12 page_cap_reached=no run=1"
     )
 
 
@@ -97,7 +111,7 @@ def test_rc24a_c36_superseded_by_rc24b_c58_zero_bid_listings_give_only_the_funne
     assert out == [
         "funnel brand=103538 pages=1 records=3 parsed=3 invalid=0 duplicate=0 zero_bids=3 with_bids=0 "
         "gate.not_womens.pass=0 gate.not_womens.fail=0 gate.negative_keywords.pass=0 gate.negative_keywords.fail=0 "
-        "errors=0 unacked_review_failures=0 survivors=0 page_cap_reached=no"
+        "errors=0 unacked_review_failures=0 survivors=0 page_cap_reached=no run=1"
     ]
     import watch.review_page as review_page
 
@@ -181,6 +195,7 @@ def test_rc24a_c41_bad_or_missing_brand_id_is_usage_error_before_fetch(monkeypat
 
 
 def test_rc24a_c42_superseded_by_rc24b_c69_watch_code_has_no_imports_from_legacy_or_side_effect_modules():
+    # RC-24b2 relaxes this: only src/watch_run.py may import db and sqlite3; src/watch/ may not.
     forbidden = {
         "matching", "db", "sendemail", "digest", "yahoo_scrape", "ebay_pricing", "lambda_handler",
         "listing_images", "sqlite3", "smtplib", "boto3",
@@ -195,17 +210,12 @@ def test_rc24a_c42_superseded_by_rc24b_c69_watch_code_has_no_imports_from_legacy
                 imported.update(alias.name.split(".", 1)[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.split(".", 1)[0])
-        # RC-24b2 will allow src/watch_run.py (only) to import db and sqlite3; RC-24b1 allows neither.
-        assert imported.isdisjoint(forbidden), f"{path.name} imports {sorted(imported & forbidden)}"
+        allowed = {"db", "sqlite3"} if path == ROOT / "src/watch_run.py" else set()
+        assert imported.isdisjoint(forbidden - allowed), f"{path.name} imports {sorted(imported & (forbidden - allowed))}"
 
 
-def test_rc24a_c43_successful_command_does_not_create_configured_database(monkeypatch, tmp_path, capsys):
-    db_path = tmp_path / "should-not-exist.db"
-    monkeypatch.setenv("RAINCHECK_DB_PATH", str(db_path))
-    install_fixture_fetch(monkeypatch)
-    assert command().main(["--yahoo-brand-id", "103538"]) == 0
-    capsys.readouterr()
-    assert not db_path.exists()
+# RC-24a criterion 43 (the command uses no database) is superseded by RC-24b criterion 94
+# (a missing database fails the run), checked in tests/test_rc24b_recording.py.
 
 
 def test_rc24a_c54_renamed_required_field_error_reaches_command_without_warning(monkeypatch, capsys, caplog):

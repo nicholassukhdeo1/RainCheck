@@ -70,7 +70,7 @@ def test_rc22_c47_two_builds_have_identical_contents_and_the_documented_shape(tm
 
     conn = sqlite3.connect(f"{first.resolve().as_uri()}?mode=ro", uri=True)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
         # the spec's benchmark parameters
         assert conn.execute("SELECT COUNT(*) FROM brands").fetchone()[0] == 5
         assert conn.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 200

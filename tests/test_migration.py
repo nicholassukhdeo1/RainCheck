@@ -16,7 +16,10 @@ from dbhelpers import (
     user_version,
 )
 
-TABLES = ("brands", "items", "item_keywords", "listings", "listing_matches", "ebay_listing_prices")
+TABLES = (
+    "brands", "items", "item_keywords", "listings", "listing_matches", "ebay_listing_prices",
+    "watch_runs", "watch_run_listings", "watch_gate_results",
+)
 ITEMS_COLUMNS = [
     "id", "brand_id", "name", "market_price_usd", "search_query", "manual_price_usd", "active", "config_source",
 ]

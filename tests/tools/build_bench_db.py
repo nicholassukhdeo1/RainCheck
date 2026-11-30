@@ -2,7 +2,7 @@
 
 Usage: python3 tests/tools/build_bench_db.py <new database path>
 
-The database is at schema version 5 and holds 5 brands, 200 items (180 active), 3 include and 1
+The database is at schema version 6 (the three watch tables are created empty) and holds 5 brands, 200 items (180 active), 3 include and 1
 exclude keyword per item, 500,000 eBay observations (2,500 per item, in batches of 50 that share
 one canonical first_seen_at), 50,000 listings, and 55,000 listing matches (10 percent of listings
 match two items, 80 percent of pairs carry deal-time values, 10 percent of those are watches).
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "src" / "schema.sql"
 REAL_DB_PATH = ROOT / "src" / "raincheck.db"
 SEED = 20261110
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 BRANDS = 5
 ITEMS = 200

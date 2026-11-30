@@ -1080,6 +1080,29 @@ Nick settled the last question of the third draft as D47.
   - 7d. `load_watch_config` pointed at a directory raises `WatchConfigError` with the "could not be read" message, and `watch_run.py` then exits 1 with one `Error:` line and no traceback.
 - `tests/rc24b_html.py` is added to "Files touched".
 
+**2026-11-30, after the RC-24b2 review (approved with minor findings):**
+
+- `src/watch_run.py`: any `ValueError` from `record_watch_run` (for example the clock stepping backwards between `started_at` and `finished_at`) is reported like a database failure: the page is deleted, no marker entry is added, stderr gets `Error: could not record the watch run (ValueError)`, stdout stays empty, and the run exits 1.
+  The existing clean errors for an unopenable database at the early check (`Error: could not open the database (<Class>)`) and for `SchemaVersionError` during recording (`Error: <message>`) are now specified and tested.
+- README upgrade procedure, so a person following it cannot slip:
+  - P1 and L1: after copying, make the backup read-only with `chmod 0400`, so a mistaken path in a later step fails with "attempt to write a readonly database" instead of changing the backup.
+  - P3: give the full smoke-test command, `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/reports.py doctor`, in the same form as P2.
+  - L1 to L4: keep every local job stopped from L1 until L4 is done, and before replacing the file confirm there is no `<db>-journal` or `<db>-wal` file next to it.
+  - P2: if `db.py` prints only `Database initialized at <path>.` and no `Migrated database ...` line, the path was wrong and a new empty database was created; stop.
+- `docs/reports.md` and `docs/database.md` are updated for version 6 (they are added to "Files touched" for RC-24b2), and `tests/test_rc24b_cli.py` is listed for RC-24b2 as well as RC-24b1.
+- New acceptance criteria, added to RC-24b2 without renumbering:
+  - 96a. `db.get_connection` raising `sqlite3.OperationalError` at the early check makes the command exit 1 with `Error: could not open the database (OperationalError)`, no fetch, and no exception text in the output.
+  - 96b. `record_watch_run` raising `db.SchemaVersionError` makes the command exit 1 with `Error: <message>`, an empty stdout, and no review page left behind.
+  - 96c. `record_watch_run` raising `ValueError` makes the command exit 1 with `Error: could not record the watch run (ValueError)`, an empty stdout, no review page left behind, and no marker entry.
+- Found while checking the amended procedure (2026-11-30): a copy of a `chmod 0400` backup is also read-only, so P2 as written failed with "attempt to write a readonly database" (reproduced with a version 5 test database).
+  P2 and L2 therefore make the working file writable with `chmod 0600 <working file>` right after copying it, before migrating; the backup stays read-only.
+  - 102b. The README's P2 and L2 each contain `chmod 0600` for the working file, after the copy and before the migration command.
+  - 102a. The README procedure contains the `chmod 0400` step in P1 and L1, the full P3 command, the L4 journal and WAL check, and the P2 "only initialized means wrong path" warning; `docs/reports.md` and `docs/database.md` mention version 6.
+
+- Found by the verifier's rehearsal of L1 to L4 (2026-11-30): a successful migration prints two lines, `Migrated database ...` and then `Database initialized at <path>.`, and on data with existing findings `reports.py doctor` exits 3, which a reader could mistake for a failed migration.
+  - 102c. The README's P2 says a successful migration prints the `Migrated database ...` line followed by `Database initialized at <path>.`.
+  - 102d. The README's P3 says doctor exits 0 with no error findings and 3 with at least one, that its findings describe the existing deal data rather than the migration, and that the checks above are what decide whether the migration succeeded; only an `Error:` line with exit 1 means stop.
+
 ## Rollback
 
 - **RC-24b1:** revert its merge commit; it writes no database, so no data changes, and reverting restores RC-24a's command exactly.
