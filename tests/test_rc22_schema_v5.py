@@ -85,6 +85,7 @@ def _insert_pair(path, deal_values, *, listing_id=1, item_id=1):
 # (tests/test_rc24b_schema_v6.py); the assertions below are relative to db.SCHEMA_VERSION.
 
 
+# The name is historical: this test now checks the current SCHEMA_VERSION, not literally version 5.
 def test_rc22_c1_fresh_init_creates_version_5_with_six_deal_columns_in_order(db_path):
     db.init_db()
 
@@ -137,6 +138,7 @@ def test_rc22_c3_migration_keeps_every_row_and_nulls_the_new_columns(db_path):
     assert rows(db_path, "PRAGMA foreign_key_check") == []
 
 
+# The name is historical: this test now checks the current SCHEMA_VERSION, not literally version 5.
 def test_rc22_c3_init_db_on_a_version_5_database_is_a_no_op(v5_db):
     before = dump_all(v5_db)
     db.init_db()

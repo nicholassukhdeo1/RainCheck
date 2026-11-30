@@ -840,3 +840,139 @@ def test_rc24b_c66_b2_ack_succeeds_with_no_database_and_never_opens_one(tmp_path
     assert not marker.exists()
     assert not (tmp_path / "test.db").exists()
     assert review_files() == []
+
+
+# ================================================================ amendment 2026-11-30 (criteria 96a-96c, 102a)
+
+
+def test_rc24b_c96a_an_unopenable_database_at_the_early_check_exits_1_with_the_class_name_only(
+    db_path, config_path, fetch_calls, monkeypatch, capsys
+):
+    def locked(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(db, "get_connection", locked)
+
+    code = run_main()
+
+    result = capsys.readouterr()
+    assert code == 1
+    assert "Error: could not open the database (OperationalError)" in result.err.splitlines()
+    assert "database is locked" not in result.err
+    assert "database is locked" not in result.out
+    assert result.out == ""
+    assert fetch_calls.urls == []
+    assert review_files() == []
+
+
+def test_rc24b_c96b_a_schema_version_error_while_recording_exits_1_with_its_message_and_no_page(
+    db_path, config_path, fetch_calls, monkeypatch, capsys
+):
+    def refuse(*args, **kwargs):
+        raise db.SchemaVersionError("x")
+
+    monkeypatch.setattr(db, "record_watch_run", refuse)
+
+    code = run_main()
+
+    result = capsys.readouterr()
+    assert code == 1
+    assert "Error: x" in result.err.splitlines()
+    assert result.out == ""
+    assert review_files() == []
+    assert not Path(latch().MARKER_PATH).exists()
+
+
+def test_rc24b_c96c_a_value_error_while_recording_exits_1_with_the_class_name_only_and_no_page_or_marker(
+    db_path, config_path, fetch_calls, monkeypatch, capsys
+):
+    def clock_stepped_back(*args, **kwargs):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(db, "record_watch_run", clock_stepped_back)
+
+    code = run_main()
+
+    result = capsys.readouterr()
+    assert code == 1
+    assert "Error: could not record the watch run (ValueError)" in result.err.splitlines()
+    assert "boom" not in result.err
+    assert "boom" not in result.out
+    assert result.out == ""
+    assert review_files() == []
+    assert not Path(latch().MARKER_PATH).exists()
+
+
+def test_rc24b_c96c_a_value_error_adds_no_marker_entry_even_when_the_page_write_failed(
+    db_path, config_path, fetch_calls, monkeypatch, capsys
+):
+    def clock_stepped_back(*args, **kwargs):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(db, "record_watch_run", clock_stepped_back)
+    fail_page_write(monkeypatch)
+
+    code = run_main()
+
+    result = capsys.readouterr()
+    assert code == 1
+    assert "Error: could not record the watch run (ValueError)" in result.err.splitlines()
+    assert "ERROR: REVIEW PAGE NOT WRITTEN" not in result.err
+    assert result.out == ""
+    assert not Path(latch().MARKER_PATH).exists()
+    assert all_empty(db_path)
+
+
+# ---------------------------------------------------------------- criterion 102a (documentation)
+
+DOC_ROOT = Path(__file__).resolve().parent.parent
+README_HEADING = "## Upgrading a database to schema version 6"
+
+
+def _upgrade_section():
+    text = (DOC_ROOT / "README.md").read_text(encoding="utf-8")
+    assert README_HEADING in text, "README upgrade section is missing"
+    section = text.split(README_HEADING, 1)[1]
+    return section.split("\n## ", 1)[0]
+
+
+def _step(label):
+    """The text of one step such as P1 or L4: from its bullet to the next bullet or heading."""
+    section = _upgrade_section()
+    marker = f"- **{label}.**"
+    assert marker in section, f"step {label} is missing from the README upgrade section"
+    rest = section.split(marker, 1)[1]
+    # continuation lines are indented, so only the next bullet or the next heading ends a step
+    end = len(rest)
+    for stop in ("\n- **", "\n### "):
+        index = rest.find(stop)
+        if index != -1:
+            end = min(end, index)
+    return rest[:end]
+
+
+@pytest.mark.parametrize("label", ["P1", "L1"])
+def test_rc24b_c102a_the_readme_backup_steps_make_the_backup_read_only(label):
+    assert "chmod 0400" in _step(label)
+
+
+def test_rc24b_c102a_the_readme_p3_gives_the_full_doctor_command():
+    assert "RAINCHECK_DB_PATH=<working file> .venv/bin/python src/reports.py doctor" in _step("P3")
+
+
+def test_rc24b_c102a_the_readme_l4_checks_for_a_journal_and_wal_file():
+    step = _step("L4")
+    assert "-journal" in step
+    assert "-wal" in step
+
+
+def test_rc24b_c102a_the_readme_p2_warns_that_only_initialized_means_the_wrong_path():
+    step = _step("P2")
+    assert "Database initialized at" in step
+    assert "Migrated database" in step
+
+
+@pytest.mark.parametrize("name", ["reports.md", "database.md"])
+def test_rc24b_c102a_the_guides_mention_schema_version_6(name):
+    text = (DOC_ROOT / "docs" / name).read_text(encoding="utf-8")
+    assert "schema version 6" in text.lower()
