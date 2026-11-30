@@ -987,3 +987,19 @@ def test_rc24b_c102b_the_readme_working_copy_is_made_writable(label):
 def test_rc24b_c102a_the_guides_mention_schema_version_6(name):
     text = (DOC_ROOT / "docs" / name).read_text(encoding="utf-8")
     assert "schema version 6" in text.lower()
+
+
+# ---------------------------------------------------------------- criteria 102c and 102d (documentation)
+
+def test_rc24b_c102c_the_readme_p2_shows_both_success_lines_in_order():
+    step = _step("P2")
+    assert "followed by `Database initialized at <path>.`" in step
+    assert step.index("Migrated database at <working file>") < step.index("followed by `Database initialized")
+
+
+def test_rc24b_c102d_the_readme_p3_explains_the_doctor_exit_codes():
+    step = _step("P3")
+    assert "exits 0" in step
+    assert "exits 3" in step
+    assert "not the migration" in step
+    assert "exit 1" in step
