@@ -7,6 +7,7 @@ from typing import Iterable
 
 import argparse
 import math
+import re
 import sqlite3
 import json
 import os
@@ -1211,6 +1212,202 @@ def record_listing_matches(
                 )
             conn.commit()
             return inserted_count
+        except BaseException:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+
+@dataclass(frozen=True)
+class WatchRunSummary:
+    """The funnel counts of one watch run. Plain values, so db.py never imports the watch package."""
+    yahoo_brand_id: str
+    config_sha256: str
+    started_at: datetime        # timezone-aware; stored converted to UTC
+    finished_at: datetime       # timezone-aware, not before started_at
+    pages_fetched: int
+    record_count: int
+    parsed_count: int
+    invalid_count: int
+    duplicate_count: int
+    zero_bid_count: int
+    with_bids_count: int
+    survivor_count: int
+    page_cap_reached: bool
+
+
+@dataclass(frozen=True)
+class WatchListingSnapshot:
+    """One listing with bids, as it looked in the run (the raw title is kept on purpose)."""
+    auction_id: str
+    title: str
+    bid_count: int              # at least 1
+    price_yen: int              # at least 1
+    leaf_category_id: int | None
+    image_url: str | None
+
+
+@dataclass(frozen=True)
+class WatchGateRow:
+    """One shared gate's verdict on one snapshot."""
+    auction_id: str
+    gate: str
+    passed: bool
+    error: bool
+    reason: str
+
+
+def _is_plain_int(value, minimum):
+    # bool is a subclass of int, so True would otherwise pass as 1
+    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
+def _aware_utc(value, label):
+    if not isinstance(value, datetime) or value.utcoffset() is None:
+        raise ValueError(f"{label} must be a timezone-aware datetime")
+    return value.astimezone(timezone.utc)
+
+
+def _validate_watch_run(summary, listings, gate_results):
+    """
+    Checks a whole watch run before any connection is opened, so bad input raises ValueError
+    instead of an IntegrityError halfway through a write. Returns the values to insert.
+    The CHECK constraints in the schema are the second line of defense, not the first.
+    """
+    for name in (
+        "record_count", "parsed_count", "invalid_count", "duplicate_count",
+        "zero_bid_count", "with_bids_count", "survivor_count",
+    ):
+        if not _is_plain_int(getattr(summary, name), 0):
+            raise ValueError(f"{name} must be an integer of at least 0")
+    if not _is_plain_int(summary.pages_fetched, 1):
+        raise ValueError("pages_fetched must be an integer of at least 1")
+    if type(summary.page_cap_reached) is not bool:
+        raise ValueError("page_cap_reached must be a bool")
+    if summary.record_count != summary.parsed_count + summary.invalid_count + summary.duplicate_count:
+        raise ValueError("record_count must equal parsed_count + invalid_count + duplicate_count")
+    if summary.parsed_count != summary.zero_bid_count + summary.with_bids_count:
+        raise ValueError("parsed_count must equal zero_bid_count + with_bids_count")
+    if summary.survivor_count > summary.with_bids_count:
+        raise ValueError("survivor_count must not exceed with_bids_count")
+
+    # fullmatch with explicit ASCII classes: str.isdigit() would accept other scripts' digits
+    if not isinstance(summary.yahoo_brand_id, str) or re.fullmatch(r"[0-9]+", summary.yahoo_brand_id) is None:
+        raise ValueError("yahoo_brand_id must contain only ASCII digits")
+    if not isinstance(summary.config_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", summary.config_sha256) is None:
+        raise ValueError("config_sha256 must be 64 lowercase hex characters")
+    started = _aware_utc(summary.started_at, "started_at")
+    finished = _aware_utc(summary.finished_at, "finished_at")
+    if finished < started:
+        raise ValueError("finished_at must not be before started_at")
+
+    snapshots = []
+    for item in listings:
+        if not isinstance(item.auction_id, str) or re.fullmatch(r"[A-Za-z0-9]+", item.auction_id) is None:
+            raise ValueError("auction_id must contain ASCII letters and digits only")
+        if not isinstance(item.title, str) or not item.title.strip():
+            raise ValueError("title must be a non-blank string")
+        if not _is_plain_int(item.bid_count, 1):
+            raise ValueError("bid_count must be an integer of at least 1")
+        if not _is_plain_int(item.price_yen, 1):
+            raise ValueError("price_yen must be an integer of at least 1")
+        if item.leaf_category_id is not None and (
+            not isinstance(item.leaf_category_id, int) or isinstance(item.leaf_category_id, bool)
+        ):
+            raise ValueError("leaf_category_id must be an integer or None")
+        if item.image_url is not None and (not isinstance(item.image_url, str) or not item.image_url.strip()):
+            raise ValueError("image_url must be a non-blank string or None")
+        snapshots.append(item)
+    auction_ids = [item.auction_id for item in snapshots]
+    if len(set(auction_ids)) != len(auction_ids):
+        raise ValueError("snapshot auction IDs must be unique")
+    if len(snapshots) != summary.with_bids_count:
+        raise ValueError("the number of snapshots must equal with_bids_count")
+
+    # gate name -> passed, kept per snapshot so the same-gates and survivor checks below are one pass
+    gates_by_listing = {auction_id: {} for auction_id in auction_ids}
+    gate_rows = []
+    for row in gate_results:
+        if row.auction_id not in gates_by_listing:
+            raise ValueError("every gate row must belong to one of the snapshots")
+        if not isinstance(row.gate, str) or re.fullmatch(r"[a-z][a-z0-9_]{0,39}", row.gate) is None:
+            raise ValueError("gate must be a lowercase identifier of at most 40 characters")
+        if not isinstance(row.reason, str) or not row.reason.strip() or len(row.reason) > 80:
+            raise ValueError("reason must be non-blank and at most 80 characters")
+        if type(row.passed) is not bool or type(row.error) is not bool:
+            raise ValueError("passed and error must be bools")
+        # the same rules GateResult enforces, repeated here because db.py cannot import the watch package
+        if row.error and (row.passed or not row.reason.startswith("error: ")):
+            raise ValueError("an error row must fail and its reason must start with 'error: '")
+        if not row.error and row.reason.startswith("error: "):
+            raise ValueError("only an error row may have a reason starting with 'error: '")
+        if row.gate in gates_by_listing[row.auction_id]:
+            raise ValueError("each (auction_id, gate) pair may appear only once")
+        gates_by_listing[row.auction_id][row.gate] = row.passed
+        gate_rows.append(row)
+
+    # every snapshot must have been run through the same gates (D24 at the storage boundary)
+    if len({frozenset(gates) for gates in gates_by_listing.values()}) > 1:
+        raise ValueError("every snapshot must have a gate row for the same set of gates")
+    survivors = sum(1 for gates in gates_by_listing.values() if all(gates.values()))
+    if survivors != summary.survivor_count:
+        raise ValueError("survivor_count must equal the number of snapshots that passed every gate")
+
+    return started, finished, snapshots, gate_rows
+
+
+def record_watch_run(
+    summary: WatchRunSummary,
+    listings: Iterable[WatchListingSnapshot],
+    gate_results: Iterable[WatchGateRow],
+) -> int:
+    """
+    Store one watch run, its snapshots, and its gate rows in a single transaction.
+    Returns the new run's id. Everything is validated first (ValueError, no connection opened),
+    and a failure while writing rolls back, so a run is stored completely or not at all.
+    """
+    # tuple() consumes each iterable exactly once, so generators work
+    started, finished, snapshots, gate_rows = _validate_watch_run(
+        summary, tuple(listings), tuple(gate_results)
+    )
+
+    with closing(get_connection()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            run_id = conn.execute(
+                "INSERT INTO watch_runs "
+                "(yahoo_brand_id, config_sha256, started_at, finished_at, pages_fetched, record_count, "
+                "parsed_count, invalid_count, duplicate_count, zero_bid_count, with_bids_count, "
+                "survivor_count, page_cap_reached) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    summary.yahoo_brand_id, summary.config_sha256,
+                    started.isoformat(), finished.isoformat(),
+                    summary.pages_fetched, summary.record_count, summary.parsed_count,
+                    summary.invalid_count, summary.duplicate_count, summary.zero_bid_count,
+                    summary.with_bids_count, summary.survivor_count, int(summary.page_cap_reached),
+                ),
+            ).lastrowid
+            conn.executemany(
+                "INSERT INTO watch_run_listings "
+                "(run_id, auction_id, title, bid_count, price_yen, leaf_category_id, image_url) "
+                "VALUES (?,?,?,?,?,?,?)",
+                [
+                    (run_id, item.auction_id, item.title, item.bid_count, item.price_yen,
+                     item.leaf_category_id, item.image_url)
+                    for item in snapshots
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO watch_gate_results (run_id, auction_id, gate, passed, error, reason) "
+                "VALUES (?,?,?,?,?,?)",
+                [
+                    (run_id, row.auction_id, row.gate, int(row.passed), int(row.error), row.reason)
+                    for row in gate_rows
+                ],
+            )
+            conn.commit()
+            return run_id
         except BaseException:
             if conn.in_transaction:
                 conn.rollback()
