@@ -29,3 +29,7 @@ sqlTips.txt
 
 # RC-23a: saved evaluation predictions are local run artifacts.
 eval/runs/
+
+# RC-24b: local review pages and the marker that nags when a page could not be written.
+watch_review/
+watch_review_missing.json*
