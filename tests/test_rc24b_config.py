@@ -474,6 +474,11 @@ def _accepted_configs():
         keyword(d)["keyword"] = "box logo"
         keyword(d)["unless"] = ["box logo tee"]
 
+    @case("keyword whose NFKC form starts with a space")
+    def _(d):
+        keyword(d)["keyword"] = "\u00a8x"
+        keyword(d)["unless"] = ["a\u00a8x"]
+
     @case("two distinct keywords")
     def _(d):
         d["brands"]["rick_owens"]["negative_keywords"].append(
@@ -495,6 +500,17 @@ def test_rc24b_c7c_every_accepted_config_builds_its_shared_gates(tmp_path, name)
     config = load_data(tmp_path, data).config
     for brand_config in config.brands.values():
         build_shared_gates(config, brand_config)
+
+
+def test_rc24b_c7c_keywords_differing_only_by_nfkc_edge_space_are_not_duplicates(tmp_path):
+    data = config_data()
+    keyword(data)["keyword"] = "\u00a8x"
+    keyword(data)["unless"] = []
+    data["brands"]["rick_owens"]["negative_keywords"].append(
+        {"keyword": "\u0308x", "reason": "r", "added": date(2026, 11, 28)}
+    )
+    rules = load_data(tmp_path, data).config.brands["rick_owens"].negative_keywords
+    assert [rule.keyword for rule in rules] == ["\u00a8x", "\u0308x"]
 
 
 def test_rc24b_c7d_a_directory_is_a_could_not_be_read_error(tmp_path):
