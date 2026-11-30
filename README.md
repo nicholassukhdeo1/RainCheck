@@ -150,11 +150,13 @@ The Lambda does not write the three new tables until RC-24d.
 - **P2.** Copy the backup to a separate working file.
   A copy of the read-only backup is read-only too, so make the working file writable with `chmod 0600 <working file>`; the backup stays read-only.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/db.py` from the merged `main`, without `--seed`.
-  It prints `Migrated database at <working file> from schema version 5 to 6.`
+  It prints `Migrated database at <working file> from schema version 5 to 6.`, followed by `Database initialized at <path>.`
   If it prints only `Database initialized at <path>.` and no `Migrated database ...` line, the path was wrong and a new empty database was created; stop.
 - **P3.** On the working file, require `user_version` 6, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
   Require every row of the six old tables to equal the backup's, and all three new tables to be present and empty.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/reports.py doctor` as a read-only smoke test.
+  Doctor exits 0 with no error findings and exits 3 with at least one; its findings describe the existing deal data, not the migration, so an exit 3 alone is not a reason to stop.
+  The checks above decide whether the migration succeeded; only an `Error:` line with exit 1 means doctor could not read the working file, so stop.
 - **P4.** Build and deploy the version 6 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
   From here until the next step finishes, a daily run fails at the schema check without changing S3, which is safe and raises the existing error alarm.
 - **P5.** Upload the working file with SSE-S3 and `If-Match` set to the `ETag` from P1, record the new `VersionId`, and download that exact version.
