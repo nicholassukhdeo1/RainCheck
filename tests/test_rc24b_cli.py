@@ -511,3 +511,21 @@ def test_rc24b_c68_fetch_failures_keep_the_rc24a_output_and_write_no_page_or_mar
     assert expected in result.err
     assert review_files() == []
     assert not marker_path().exists()
+
+
+# ---------------------------------------------------------------- criterion 7d (2026-11-29 amendment)
+
+
+def test_rc24b_c7d_a_config_path_that_is_a_directory_exits_1_with_one_error_line_and_no_traceback(monkeypatch, tmp_path, capsys):
+    import watch.config
+
+    folder = tmp_path / "a_directory"
+    folder.mkdir()
+    monkeypatch.setattr(watch.config, "CONFIG_PATH", folder)
+    calls = install_fetch(monkeypatch, fixture_page())
+    code = cli().main(ARGV)
+    result = capsys.readouterr()
+    _assert_failed_before_any_work(code, result, calls)
+    error_lines = [line for line in result.err.splitlines() if line.startswith("Error:")]
+    assert error_lines == [f"Error: Watch config at {folder} could not be read (IsADirectoryError)"]
+    assert "Traceback" not in result.err

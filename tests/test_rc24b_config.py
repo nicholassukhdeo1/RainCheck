@@ -366,3 +366,140 @@ def test_rc24b_helper_renders_dates_and_raw_values_unquoted():
     # Guards the test helper itself: a Raw fragment is written unquoted.
     assert "added = 2026-11-28" in config_text()
     assert 'x = 1' in render_toml({"x": Raw("1")})
+
+
+# ---------------------------------------------------------------- criteria 7a to 7d (2026-11-29 amendment)
+
+EDGE_SPACES = [
+    pytest.param(" ", id="space"),
+    pytest.param("　", id="fullwidth-space"),
+    pytest.param("\t", id="tab"),
+    pytest.param("\n", id="newline"),
+]
+
+
+@pytest.mark.parametrize("space", EDGE_SPACES)
+@pytest.mark.parametrize("side", ["leading", "trailing"])
+def test_rc24b_c7a_keyword_with_edge_whitespace_is_an_error_at_its_location(tmp_path, space, side):
+    data = config_data()
+    keyword(data)["keyword"] = f"{space}SECRETKW" if side == "leading" else f"SECRETKW{space}"
+    keyword(data)["unless"] = []
+    message = str(error_for(tmp_path, data))
+    assert "brands.rick_owens.negative_keywords[0].keyword" in message
+    assert "SECRETKW" not in message
+
+
+@pytest.mark.parametrize("space", EDGE_SPACES)
+@pytest.mark.parametrize("side", ["leading", "trailing"])
+def test_rc24b_c7a_unless_entry_with_edge_whitespace_is_an_error_at_its_location(tmp_path, space, side):
+    data = config_data()
+    keyword(data)["keyword"] = "風"
+    bad = f"{space}風SECRETEX" if side == "leading" else f"風SECRETEX{space}"
+    keyword(data)["unless"] = ["風合い", bad]
+    message = str(error_for(tmp_path, data))
+    assert "brands.rick_owens.negative_keywords[0].unless[1]" in message
+    assert "unless[0]" not in message
+    assert "SECRETEX" not in message
+
+
+def test_rc24b_c7a_reviewer_reproduction_trailing_space_keyword_with_an_exception(tmp_path):
+    data = config_data()
+    keyword(data)["keyword"] = "風 "
+    keyword(data)["unless"] = ["風合い"]
+    message = str(error_for(tmp_path, data))
+    assert "brands.rick_owens.negative_keywords[0].keyword" in message
+
+
+def test_rc24b_c7b_keyword_with_whitespace_in_the_middle_loads(tmp_path):
+    data = config_data()
+    keyword(data)["keyword"] = "box logo"
+    keyword(data)["unless"] = ["box logo tee"]
+    rule = load_data(tmp_path, data).config.brands["rick_owens"].negative_keywords[0]
+    assert rule.keyword == "box logo"
+    assert rule.unless == ("box logo tee",)
+
+
+def test_rc24b_c7b_keyword_with_a_fullwidth_space_in_the_middle_loads(tmp_path):
+    data = config_data()
+    keyword(data)["keyword"] = "ボックス　ロゴ"
+    keyword(data)["unless"] = []
+    assert load_data(tmp_path, data).config.brands["rick_owens"].negative_keywords[0].keyword == "ボックス　ロゴ"
+
+
+def _accepted_configs():
+    """Configs the existing config tests expect load_watch_config to accept, as mutators of the test config."""
+    cases = {}
+
+    def case(name):
+        def register(function):
+            cases[name] = function
+            return function
+        return register
+
+    @case("untouched test config")
+    def _(d):
+        pass
+
+    @case("optional keys omitted")
+    def _(d):
+        d["brands"]["chrome_hearts"] = {"name": "Chrome Hearts", "yahoo_brand_id": "103539"}
+        del keyword(d)["unless"]
+
+    @case("boundary lengths")
+    def _(d):
+        keyword(d)["keyword"] = "k" * 40
+        keyword(d)["unless"] = []
+        keyword(d)["reason"] = "r" * 200
+
+    @case("forty character exception")
+    def _(d):
+        keyword(d)["unless"] = ["風" + "x" * 39]
+
+    @case("two brands")
+    def _(d):
+        d["brands"]["chrome_hearts"] = {"name": "Chrome Hearts", "yahoo_brand_id": "103539"}
+
+    @case("fullwidth keyword stored as written")
+    def _(d):
+        keyword(d)["keyword"] = "ＲＩＣＫ"
+        keyword(d)["unless"] = []
+
+    @case("exception contains the keyword only after normalization")
+    def _(d):
+        keyword(d)["keyword"] = "ＲＩＣＫ"
+        keyword(d)["unless"] = ["rick tee", "ＲＩＣＫ ＢＡＧ"]
+
+    @case("whitespace inside the keyword")
+    def _(d):
+        keyword(d)["keyword"] = "box logo"
+        keyword(d)["unless"] = ["box logo tee"]
+
+    @case("two distinct keywords")
+    def _(d):
+        d["brands"]["rick_owens"]["negative_keywords"].append(
+            {"keyword": "偽", "reason": "r", "added": date(2026, 11, 28)}
+        )
+
+    return cases
+
+
+ACCEPTED = _accepted_configs()
+
+
+@pytest.mark.parametrize("name", sorted(ACCEPTED))
+def test_rc24b_c7c_every_accepted_config_builds_its_shared_gates(tmp_path, name):
+    from watch.pipeline import build_shared_gates
+
+    data = config_data()
+    ACCEPTED[name](data)
+    config = load_data(tmp_path, data).config
+    for brand_config in config.brands.values():
+        build_shared_gates(config, brand_config)
+
+
+def test_rc24b_c7d_a_directory_is_a_could_not_be_read_error(tmp_path):
+    from watch.config import WatchConfigError, load_watch_config
+
+    with pytest.raises(WatchConfigError) as caught:
+        load_watch_config(tmp_path)
+    assert str(caught.value) == f"Watch config at {tmp_path} could not be read (IsADirectoryError)"
