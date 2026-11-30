@@ -972,6 +972,17 @@ def test_rc24b_c102a_the_readme_p2_warns_that_only_initialized_means_the_wrong_p
     assert "Migrated database" in step
 
 
+# ---------------------------------------------------------------- criterion 102b (documentation)
+
+@pytest.mark.parametrize("label", ["P2", "L2"])
+def test_rc24b_c102b_the_readme_working_copy_is_made_writable(label):
+    step = _step(label)
+    assert "chmod 0600" in step
+    if label == "P2":
+        # the working copy must be writable before the migration command runs
+        assert step.index("chmod 0600") < step.index("src/db.py")
+
+
 @pytest.mark.parametrize("name", ["reports.md", "database.md"])
 def test_rc24b_c102a_the_guides_mention_schema_version_6(name):
     text = (DOC_ROOT / "docs" / name).read_text(encoding="utf-8")
