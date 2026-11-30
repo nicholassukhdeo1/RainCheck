@@ -634,6 +634,7 @@ Each piece gets its own spec, with acceptance criteria and its own open question
 - **Goal:** add the remaining shared gates and record every gate result, so the daily funnel shows where listings drop out and whether something broke.
 - **Gates:** not women's (by category path names such as 女性用 and レディース, which the fixture already shows, for example `Category(2084199089, "女性用")`); seller blocklist (by `seller_id`); brand negative keywords such as 風.
   Keyword gates reuse the NFKC and word-boundary rules of `src/matching.py` rather than a second matcher.
+  Superseded on 2026-11-29 by D45 in `docs/specs/RC-24b-shared-gates.md`: the watch package carries its own small copy of those rules in `src/watch/keywords.py` and never imports `src/matching.py`.
 - **Config file:** one file in the repository, for example `config/watches.toml`, listing each brand's Yahoo ID, women's category rules, negative keywords, and blocked sellers.
   It is validated at load with every problem reported at once, like `db.validate_catalog`.
   Questions for that spec: TOML (supports comments, so each keyword can carry its reason; read by the standard library `tomllib`) versus JSON (matches `src/catalog.json`, no comments); and how a blocked seller ID is kept out of the public repository, since seller IDs are personal data (for example a hash, or a private SSM parameter).
@@ -653,6 +654,7 @@ Each piece gets its own spec, with acceptance criteria and its own open question
 - **Watch gates:** for example the Rick Owens sneakers out list (Hexa, adidas, Veja, Converse, in English and katakana such as アディダス, ヴェジャ, コンバース), read from the config file.
 - **Report once:** a new table keyed by watch and auction ID, so a listing is reported at most once per watch, written only after a successful send (the RC-10 rule).
 - **Preview email:** a watch digest built by a new pure builder, viewable with the existing preview safety rules, before any scheduled send.
+- **Review page nag in the subject (D42, decided 2026-11-29):** while the RC-24b review page failure marker has unacknowledged failures, the preview email's subject carries the nag, for example `REVIEW PAGE MISSING SINCE 2026-11-30`, until Nick runs `src/watch_run.py --ack`.
 - **Touches:** `src/schema.sql`, `src/db.py`, `src/watch/`, a new email builder, requirements files, tests.
   The planner should consider splitting it into classifier and routing first, then storage and email.
 
@@ -663,12 +665,15 @@ Each piece gets its own spec, with acceptance criteria and its own open question
   The spec must confirm current limits from AWS documentation, including that a zip package is limited to 250 MB unzipped, which scikit-learn with NumPy and SciPy may not fit, while a container image may be up to 10 GB.
   The 840-second timeout stays.
 - **Safety:** the old deal email stops only at this switch; eBay tables and data are not touched; rollback is redeploying the previous zip version.
+- **Review page and its failure marker (D41, D42, decided 2026-11-29):** on Lambda only `/tmp` is writable, and it does not survive between invocations, so this spec decides where the review page and the review page failure marker live and how an acknowledgment works there.
+  The live daily email's subject carries the nag while failures are unacknowledged.
 - **Touches:** `template.yaml`, `Makefile` or a new `Dockerfile`, `src/lambda_handler.py`, the README AWS sections, tests.
 
 ### RC-24e: park the old pricing and deal code
 
 - **Goal:** move the deal path (`find_item_deals`, the deal parts of `src/digest.py`, `src/ebay_pricing.py`, and their tests) into its own folder, with its tests still running, so the active code is only the watch pipeline.
 - **Rule:** no eBay table, migration, or data is changed or removed.
+- **Parity test:** once `src/matching.py` is retired with the deal path, delete `tests/test_rc24b_matching_parity.py` (RC-24b decision D46).
 - **Touches:** `src/yahoo_scrape.py`, `src/digest.py`, `src/ebay_pricing.py`, imports in `src/db.py` and `src/lambda_handler.py`, tests, README.
 
 ## Decisions on the RC-24a open questions
