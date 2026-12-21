@@ -418,20 +418,27 @@ def _open_log(settings):
 
 
 def _stop_process_group(proc):
-    """SIGTERM the whole group, wait, then SIGKILL whatever is left (the job may have started children)."""
+    """SIGTERM the whole group, wait, then SIGKILL whatever is left (the job may have started children).
+
+    Returns False when the first signal could not be delivered, which means the job had already exited.
+    """
+    delivered = True
     try:
         os.killpg(proc.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
+    except (ProcessLookupError, PermissionError):
+        # macOS raises PermissionError, not ProcessLookupError, for a group whose only process
+        # has exited but has not been waited for yet.  Either way there is nothing left to stop.
+        delivered = False
     try:
         proc.wait(timeout=KILL_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
         pass
     try:
         os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
     proc.wait()
+    return delivered
 
 
 def _wait_for_child(proc, timeout_seconds, stop):
@@ -448,8 +455,8 @@ def _wait_for_child(proc, timeout_seconds, stop):
             _stop_process_group(proc)
             return False
         if monotonic_time.monotonic() >= deadline:
-            _stop_process_group(proc)
-            return True
+            # If nothing was left to signal, the job finished just before the deadline: keep its real exit code.
+            return _stop_process_group(proc)
 
 
 def _tail_since(fd, offset):
@@ -771,7 +778,12 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
                 retry,
                 timed_out=result.timed_out,
             )
-        if not stop.requested:
+        if stop.requested:
+            # A deliberate stop sends no email, but the problem must still be findable in the log.
+            # The job's output tail is already in the log, so only a stamp_failed notice repeats its text.
+            detail = f": {notice.output_tail}" if notice.outcome == "stamp_failed" else ""
+            _log(settings, f"notice suppressed by the stop: {job.name} {notice.outcome}{detail}")
+        else:
             _send(notify, settings, notice)
 
     still_pending = any(not _stamp_exists(settings, window.key, job.name) for job in jobs)
@@ -843,11 +855,20 @@ def command_install(settings, run_command):
     if problem:
         print(problem, file=sys.stderr)
         return 1
-    path.parent.mkdir(parents=True, exist_ok=True)
-    Path(settings.log_dir).mkdir(parents=True, exist_ok=True)
-    path.write_bytes(
-        render_plist(python=Path(sys.executable), repo_root=settings.repo_root, log_dir=settings.log_dir)
-    )
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Path(settings.log_dir).mkdir(parents=True, exist_ok=True)
+        path.write_bytes(
+            render_plist(python=Path(sys.executable), repo_root=settings.repo_root, log_dir=settings.log_dir)
+        )
+    except OSError as error:
+        # bootout already ran, so say plainly that nothing is installed now.
+        print(
+            f"Error: could not write the launch agent ({type(error).__name__}), so it is not installed. "
+            "Fix the folder and run install again.",
+            file=sys.stderr,
+        )
+        return 1
     result, problem = _launchctl(run_command, "bootstrap", [domain, str(path)])
     if problem:
         print(problem, file=sys.stderr)

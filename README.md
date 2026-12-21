@@ -201,7 +201,8 @@ A job that fails is retried every hour on the hour until it succeeds or the wind
 Every failed attempt sends you an email.
 A watch run that finishes with errors (exit code 3) counts as done for the day and is not retried, but you are still emailed.
 Two runs never overlap: a second runner sees the lock and exits quietly.
-Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run can never send a digest that is then sent again.
+Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
+The one exception: a stop that lands after Gmail accepted the digest but before the job finished can lead to a second digest at the next start.
 A job that was already finishing with a complete result is still marked done.
 Before the deal job starts, the runner also sets aside a small `deals.reserve` file next to its stamp, so that a full disk cannot stop the stamp from being saved.
 If that file cannot be written, the deal job does not start and you are emailed.
