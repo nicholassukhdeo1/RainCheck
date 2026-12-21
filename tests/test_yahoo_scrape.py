@@ -1686,7 +1686,7 @@ def test_rc10_c21_c22_batch_failure_rolls_back_then_next_run_resends_all_deals(
     monkeypatch.setattr(db, "record_listing_matches", fail_first_batch)
     with pytest.raises(SystemExit) as exc:
         yahoo_scrape.main()
-    assert exc.value.code == 1
+    assert exc.value.code == 4  # RC-25 D62: the digest was already sent
     assert len(delivered) == 1
     assert [r[0] for r in sql_rows(seeded_db, "SELECT url FROM listings")] == []
 
@@ -1856,7 +1856,7 @@ def test_rc10_c18_c19_item_calculation_error_does_not_claim_url_and_keeps_one_di
     monkeypatch.setattr(yahoo_scrape, "find_item_deals", fail_middle)
     with pytest.raises(SystemExit) as exc:
         yahoo_scrape.main()
-    assert exc.value.code == 1
+    assert exc.value.code == 4  # RC-25 D62: the digest was already sent
     assert len(sent_emails) == 1
     assert _row_urls(sent_emails[0][1]) == [
         "https://auctions.yahoo.co.jp/jp/auction/ramones",
@@ -1890,7 +1890,7 @@ def test_rc10_c19_failed_earlier_item_does_not_claim_listing_from_later_healthy_
     with pytest.raises(SystemExit) as exc:
         yahoo_scrape.main()
 
-    assert exc.value.code == 1
+    assert exc.value.code == 4  # RC-25 D62: the digest was already sent
     assert len(sent_emails) == 1
     assert _row_urls(sent_emails[0][1]) == [shared_url]
     assert [tuple(row) for row in db_conn.execute(
@@ -1926,7 +1926,7 @@ def test_rc10_c21_atomic_batch_failure_rolls_back_every_displayed_deal(
     monkeypatch.setattr(db, "record_listing_matches", fail_batch, raising=False)
     with pytest.raises(SystemExit) as exc:
         yahoo_scrape.main()
-    assert exc.value.code == 1
+    assert exc.value.code == 4  # RC-25 D62: the digest was already sent
     assert len(calls) == 1 and len(calls[0]) == 2
     assert db_conn.execute("SELECT COUNT(*) FROM listings").fetchone()[0] == 0
     assert db_conn.execute("SELECT COUNT(*) FROM listing_matches").fetchone()[0] == 0

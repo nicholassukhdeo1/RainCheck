@@ -43,6 +43,41 @@ def _isolated_env(monkeypatch, tmp_path):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("RAINCHECK_DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("RAINCHECK_DRY_RUN", "1")
+    # RC-25: the local runner's folders live in tmp_path, and Nick's .env job list never leaks in.
+    monkeypatch.setenv("RAINCHECK_STATE_DIR", str(tmp_path / "runner_state"))
+    monkeypatch.setenv("RAINCHECK_LOG_DIR", str(tmp_path / "runner_logs"))
+    monkeypatch.delenv("RAINCHECK_LOCAL_JOBS", raising=False)
+
+
+# Resolved once at import, so a test that points HOME elsewhere cannot hide a write to the real one.
+_REAL_HOME = Path.home()
+
+
+def _runner_guard_snapshot():
+    home = _REAL_HOME
+    paths = (
+        home / "Library" / "Application Support" / "RainCheck",
+        home / "Library" / "Logs" / "RainCheck",
+        home / "Library" / "LaunchAgents" / "com.raincheck.local-runner.plist",
+    )
+    snapshot = {}
+    for path in paths:
+        try:
+            info = path.stat()
+        except FileNotFoundError:
+            snapshot[path] = None
+        else:
+            snapshot[path] = (info.st_mtime_ns, info.st_size)
+    return snapshot
+
+
+@pytest.fixture(autouse=True)
+def _guard_real_runner_locations():
+    """RC-25 criterion 57: no test may create or modify the runner's real macOS folders or agent."""
+    before = _runner_guard_snapshot()
+    yield
+    after = _runner_guard_snapshot()
+    assert after == before, "a test touched the real RainCheck runner state, log, or LaunchAgent location"
 
 
 @pytest.fixture(autouse=True)
