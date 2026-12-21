@@ -14,6 +14,7 @@ from pathlib import Path
 
 from rc24b_db import OLD_TABLES, WATCH_TABLES, build_v5_database, dump_tables, table_names
 from dbhelpers import rows, user_version
+from rc24c1_helpers import build_v6_database
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
@@ -119,3 +120,38 @@ def test_rc24b_c103_rehearsal_is_repeatable_a_second_run_changes_nothing(tmp_pat
     assert "Migrated database" not in second.stdout
     assert user_version(working) == 7
     assert dump_tables(working, OLD_TABLES + WATCH_TABLES) == migrated_rows
+
+
+# ---------------------------------------------------------------- RC-24c1: the same steps on a Mac at version 6
+
+
+V6_WATCH_TABLES = ("watch_runs", "watch_run_listings", "watch_gate_results")
+
+
+def test_rc24c1_c37_step_l3_expects_stored_runs_to_survive_and_only_the_new_table_to_be_empty():
+    section = _upgrade_section()
+    l3 = section[section.index("**L3.**"):section.index("**L4.**")]
+    for table in V6_WATCH_TABLES:
+        assert table in l3, table
+    assert "must not be empty" in l3
+    assert "Only the new `watch_emailed_listings` table must be present and empty." in l3
+
+
+def test_rc24c1_c37_rehearsal_of_l2_and_l3_keeps_the_stored_runs_of_a_version_6_database(tmp_path):
+    original = tmp_path / "original_v6.db"
+    build_v6_database(original)
+    working = tmp_path / "working_copy.db"
+    shutil.copyfile(original, working)
+    kept = tuple(OLD_TABLES) + V6_WATCH_TABLES
+    before = dump_tables(original, kept)
+    assert all(before[table] for table in V6_WATCH_TABLES), "the rehearsal needs stored runs"
+
+    result = _run_db_script(working)
+
+    assert result.returncode == 0, result.stderr
+    assert "from schema version 6 to 7." in result.stdout
+    assert user_version(working) == 7
+    assert rows(working, "PRAGMA integrity_check") == [("ok",)]
+    assert rows(working, "PRAGMA foreign_key_check") == []
+    assert dump_tables(working, kept) == before
+    assert rows(working, "SELECT COUNT(*) FROM watch_emailed_listings") == [(0,)]

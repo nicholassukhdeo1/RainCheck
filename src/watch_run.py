@@ -7,6 +7,7 @@ and neither of those stores a run or marks anything as emailed.
 import argparse
 from datetime import datetime, timezone
 import logging
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -197,7 +198,11 @@ def _send_bids_email(brand, source, stage, survivors, run_id, nag_state) -> int:
     brand_id = brand.yahoo_brand_id
 
     def finish(new, already, no_photo, result, code):
-        print(f"email brand={brand_id} new={new} already_emailed={already} no_photo={no_photo} result={result}")
+        try:
+            print(f"email brand={brand_id} new={new} already_emailed={already} no_photo={no_photo} result={result}")
+        except OSError as error:
+            # a log that cannot be written must not replace the exit code, which says whether to retry
+            logger.error("Could not print the email result (%s)", type(error).__name__)
         return code
 
     try:
@@ -244,10 +249,8 @@ def _send_bids_email(brand, source, stage, survivors, run_id, nag_state) -> int:
     except Exception as error:
         if sent:
             # Gmail accepted it but the commit failed: exit 4, so the runner stamps the day and does not retry
-            print(
-                f"ERROR: the email was sent but could not be marked as emailed ({type(error).__name__})",
-                file=sys.stderr,
-            )
+            # logger, not print: logging never raises when the log cannot be written
+            logger.error("The email was sent but could not be marked as emailed (%s)", type(error).__name__)
             return finish(len(new), already, no_photo, "sent_not_recorded", 4)
         print(f"Error: could not prepare to mark the listings ({type(error).__name__})", file=sys.stderr)
         return finish(len(new), already, no_photo, "failed", 1)
@@ -476,5 +479,17 @@ def main(argv=None) -> int:
     return 3 if stage.error_count > 0 or unacked > 0 else 0
 
 
+def _exit_with(code: int):
+    """End the process with exactly this exit code, even when the log cannot be written."""
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except OSError:
+        # Output to a file is held back until now, so a full disk shows up here. A normal exit would
+        # try to flush again, fail, and exit 120 instead; the runner would read that as "not sent" and retry.
+        os._exit(code)
+    raise SystemExit(code)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    _exit_with(main())

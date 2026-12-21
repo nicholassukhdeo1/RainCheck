@@ -209,9 +209,12 @@ Run these in order:
   Keep every local job stopped from this step until L4 is done.
   Right after the backup, make it read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails instead of changing the backup.
   Require the checks of P1 on the backup: the version (6 on your Mac), integrity, foreign keys, and row counts.
+  A version 6 database already has `watch_runs`, `watch_run_listings`, and `watch_gate_results`, so record their row counts too; only `watch_emailed_listings` must be missing.
 - **L2.** Copy the backup to a working file, and make the working file writable with `chmod 0600 <working file>` before migrating, because the copy inherits the read-only mode.
   Then migrate it as in P2; on a version 6 file it prints `from schema version 6 to 7.`
-- **L3.** Apply the checks of P3 to the working file.
+- **L3.** Apply the checks of P3 to the working file, with one difference for a version 6 database.
+  Its `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables hold your stored runs, so they must not be empty: require the same row counts as in L1 and every row to equal the backup's.
+  Only the new `watch_emailed_listings` table must be present and empty.
 - **L4.** Confirm there is no `<db>-journal` or `<db>-wal` file next to the database, because a leftover one would be applied to the wrong file.
   Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=<id>` (`run=1` for a new file).
   Only then may the local jobs run again.
@@ -334,7 +337,8 @@ rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch-103538.j
 
 Only the job without a stamp runs.
 Be careful with the deal job: deleting `<date>.deals.json` lets the next run email the deals again.
-Deleting a watch stamp is safe: the next run emails only the listings not yet marked as emailed.
+Deleting a watch stamp is safe after a normal run: the next run emails only the listings not yet marked as emailed.
+The exception is a stamp that says `sent_then_failed` (exit code 4): its listings were emailed but not marked, so the next run emails them again.
 
 ### When AWS returns
 

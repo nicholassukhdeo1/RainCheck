@@ -240,7 +240,7 @@ def test_rc24c1_c33_when_the_stamp_cannot_be_written_the_reserve_takes_its_place
     assert WATCH not in executor.names
 
 
-def test_rc24c1_c33_when_the_stamp_and_the_reserve_both_fail_the_notice_says_to_remove_watch(
+def test_rc24c1_c33_when_the_stamp_and_the_reserve_both_fail_the_notice_names_the_value_to_set(
     lr, settings, watch_cfg, monkeypatch
 ):
     executor, notifier = FakeExecutor(lr), FakeNotifier()
@@ -252,8 +252,8 @@ def test_rc24c1_c33_when_the_stamp_and_the_reserve_both_fail_the_notice_says_to_
     assert len(notices) == 1
     text = notices[0].output_tail
     lowered = text.lower()
-    assert "RAINCHECK_LOCAL_JOBS" in text
-    assert "remove" in lowered and "watch" in lowered
+    # the exact value: an empty list means all three jobs, which would turn the old deal email back on
+    assert "RAINCHECK_LOCAL_JOBS=ebay in .env" in text
     assert "RAINCHECK_LOCAL_JOBS=watch" not in text  # that advice is for the deal job only
     assert "digest" not in lowered
     assert "email" in lowered and "again" in lowered

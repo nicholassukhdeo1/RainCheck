@@ -668,16 +668,13 @@ def _stamp_or_notice(settings, window, job, outcome, result, started_at, finishe
             will_retry = False
             text += "; the reserved file was renamed into its place, so the email will not be sent again"
         except OSError as rename_error:
-            # each job's own advice: the deal job is switched off by leaving "deals" for "watch" only,
-            # and a watch job by removing "watch" from the list
-            if job.name == "deals":
-                advice = "set RAINCHECK_LOCAL_JOBS=watch in .env"
-            else:
-                advice = "remove watch from RAINCHECK_LOCAL_JOBS in .env"
+            # Name the exact value: an empty RAINCHECK_LOCAL_JOBS means all three jobs, so "remove watch"
+            # could turn the old deal email back on.
+            keep = "watch" if job.name == "deals" else "ebay"
             text += (
                 f" and the reserved file could not be renamed either ({type(rename_error).__name__}). "
                 "The email was sent and may be sent again at the next hourly start. "
-                f"To prevent that, free disk space, or {advice}"
+                f"To prevent that, free disk space, or set RAINCHECK_LOCAL_JOBS={keep} in .env"
             )
     return Notice(window.key, job.name, "stamp_failed", result.exit_code, text, will_retry)
 

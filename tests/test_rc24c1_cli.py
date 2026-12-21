@@ -12,8 +12,11 @@ import io
 import itertools
 import json
 import logging
+import os
 import re
 import sqlite3
+import subprocess
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -429,7 +432,8 @@ def test_rc24c1_c22_a_gate_error_with_a_successful_send_exits_3_and_leaves_that_
     (sent,) = env.sender.calls
     assert sent.subject.startswith("RainCheck: 5 listings with bids - Rick Owens - ")
     assert "g1257010302" not in sent.text and "g1257010302" not in sent.html
-    assert re.search(r"\b1 gate error", sent.text)
+    # the gate that raised is counted as an error only, never also as "women's"
+    assert "Removed: 2 women's, 0 negative keyword, 1 gate errors." in sent.text
     assert [row[0] for row in emailed(env.db)] == sorted(set(SURVIVOR_IDS) - {"g1257010302"})
     assert lines[-1] == email_line(new=5)
 
@@ -774,3 +778,98 @@ def test_rc24c1_c30_listing_images_still_makes_100_by_100_thumbnails():
     assert "thumbnail((100, 100)" in source
     assert 'Image.new("RGBA", (100, 100)' in source
 
+
+
+# ---------------------------------------------------------------- gaps found in review
+
+
+def test_rc24c1_c29_all_photos_of_a_run_share_one_budget(env, monkeypatch):
+    import listing_images
+
+    budgets = []
+
+    def photo(listing_url, image_url):
+        budgets.append(listing_images._current_budget.get())
+        return None
+
+    patch_photos(monkeypatch, photo)
+    assert cli().main(EMAIL_ARGV) == 0
+    # one shared budget caps the whole run at 300 seconds; one per photo could outlast the runner's timeout
+    assert len(budgets) == 6 and budgets[0] is not None
+    assert all(budget is budgets[0] for budget in budgets)
+
+
+def test_rc24c1_c22_the_nag_is_in_the_email_even_when_the_marker_cannot_be_written(env, monkeypatch):
+    import watch.review_latch as latch
+    import watch.review_page as review_page
+
+    def denied(*args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(review_page, "write_review_page", denied)
+    monkeypatch.setattr(latch, "add_review_failure", denied)
+    assert cli().main(EMAIL_ARGV) == 3
+    (sent,) = env.sender.calls
+    assert sent.subject.startswith("RainCheck: REVIEW PAGE MISSING SINCE 2026-11-28 - ")
+
+
+# ---------------------------------------------------------------- review findings: the exit code survives a log that cannot be written
+
+# Runs src/watch_run.py as a real process, the way the runner does, with fakes only at the edges.
+# The commit fails after the send (as on a full disk), so the only right answer is exit code 4.
+FULL_LOG_DRIVER = """
+import resource, runpy, sys
+from pathlib import Path
+sys.path[:0] = [{src!r}, {tests!r}]
+import db, listing_images, sendemail
+import watch.review_latch as latch
+import watch.review_page as review_page
+import watch.yahoo_source as source
+from rc24c1_helpers import page_html
+
+work = Path({work!r})
+db.init_db()
+review_page.REVIEW_DIR = work / "review"
+latch.MARKER_PATH = work / "marker.json"
+source.fetch_page = lambda url: page_html()
+listing_images.prepare_listing_image = lambda url, image_url: None
+state = {{"sent": False}}
+
+def send_email(*args, **kwargs):
+    state["sent"] = True
+    (work / "sent").write_text("sent")
+    return True
+
+class Connection:
+    def __init__(self, conn):
+        self._conn = conn
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+    def commit(self):
+        if state["sent"]:
+            raise db.sqlite3.OperationalError("database or disk is full")
+        self._conn.commit()
+
+sendemail.send_email = send_email
+real_connection = db.get_connection
+db.get_connection = lambda: Connection(real_connection())
+sys.stdout.flush()
+# no file may grow past 1 MiB from here on, and the log is already that big: every write to it fails
+resource.setrlimit(resource.RLIMIT_FSIZE, (1 << 20, 1 << 20))
+sys.argv = ["watch_run.py", "--yahoo-brand-id", "103538", "--email"]
+runpy.run_path({script!r}, run_name="__main__")
+"""
+
+
+def test_rc24c1_c21_exit_4_survives_a_log_file_that_cannot_grow(tmp_path):
+    log_path = tmp_path / "runner.log"
+    log_path.write_bytes(b"x" * (1 << 20))
+    code = FULL_LOG_DRIVER.format(
+        src=str(ROOT / "src"), tests=str(ROOT / "tests"), work=str(tmp_path), script=str(ROOT / "src" / "watch_run.py")
+    )
+    env = {**os.environ, "RAINCHECK_DB_PATH": str(tmp_path / "test.db"), "RAINCHECK_DRY_RUN": "0"}
+    with open(log_path, "ab") as log:
+        result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, stdout=log, stderr=log, timeout=60)
+    assert (tmp_path / "sent").exists(), "the email must have been sent before the commit failed"
+    # anything but 4 makes the runner retry, which would email the same listings again
+    assert result.returncode == 4

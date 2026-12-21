@@ -266,7 +266,9 @@ Then:
 | Process killed between Gmail's acceptance and the commit | none | No | Runs again | Can be sent twice. |
 | Gmail refused the "nothing new" email | 1 | No | Runs again | Tried again; any listing that appeared since is in it. |
 
-The exit 4 row and the killed-process row are the only ways to get a listing twice, and no row loses a listing.
+The exit 4 row and the killed-process row can repeat a listing, and no row loses one.
+There is one more rare repeat: Gmail accepts the message but its answer never arrives, so `send_email` reports a failure and the next start sends again.
+No program can tell that case from a real failure, and D62 already chose a repeat over a loss.
 If, in the exit 4 case, the stamp and the reserve also both fail, the repeat can come at the next hourly start instead of the next day.
 The kill case is the cost Nick already accepted for the deal job (D62): no program can make "Gmail accepted it" and "the database saved it" happen in one step, so it must risk either a repeat or a loss, and D62 chose the repeat.
 
@@ -274,7 +276,9 @@ The kill case is the cost Nick already accepted for the deal job (D62): no progr
 The table protects against a lost stamp in every case except exit 4.
 A full disk could cause both the failed commit and a failed stamp, and the job would then email every hour, so watch jobs also get the 4,096-byte reserve before they start.
 The runner's messages that say "digest" become "email".
-For a watch job, the "both failed" message says to remove `watch` from `RAINCHECK_LOCAL_JOBS`, instead of the deal job's advice.
+For a watch job, the "both failed" message says to set `RAINCHECK_LOCAL_JOBS=ebay`, instead of the deal job's advice.
+It names the exact value because an empty list means all three jobs, which would turn the old deal email back on.
+The watch command also keeps its exit code when its log cannot be written: Python would otherwise exit 120, and the runner would retry an email that was already sent.
 
 If Gmail itself is down, the runner's failure notice cannot arrive either; it is only in `runner.log` (D59, unchanged).
 
@@ -348,7 +352,7 @@ The outline in `docs/specs/RC-24-watch-pipeline.md` was updated together with th
 18. An emailed listing whose bids rise from 1 to 16 is not emailed again.
 19. When `send_email` returns False or raises, the exit code is 1, the run is stored and printed, nothing is marked, and stderr holds no exception text beyond the class name; the next run with a working sender emails all six.
 20. When the database is locked at `BEGIN IMMEDIATE`, `send_email` is never called and the exit code is 1.
-21. When the commit fails after a successful send, the exit code is 4, also when a gate error happened in the same run.
+21. When the commit fails after a successful send, the exit code is 4, also when a gate error happened in the same run, and also when the log file cannot be written.
 22. A gate error or an unacknowledged marker with a successful send gives exit 3, and the listing whose gate raised is not emailed or marked.
 23. With dry run on, `--email` prints the email, marks nothing, prints `result=dry_run`, and exits 0.
 24. Without `--email`, no photo is fetched, `send_email` is not called, nothing is marked, and stdout is the same as before this piece.
