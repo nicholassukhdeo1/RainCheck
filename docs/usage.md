@@ -59,6 +59,7 @@ Both can be run from any directory.
   Requests retain their explicit per-call timeouts, and server `Retry-After` delays above five seconds stop that request from retrying.
 - Job status and failures are logged to stderr.
   A job exits with status 1 after a terminal failure, including an isolated item failure; successful no-work runs exit 0.
+  The deal job exits with status 4 instead of 1 when the failure happens after its digest email was sent, so the local runner (RC-25) never sends that digest twice.
 - eBay item failures leave that item's prior data intact and do not stop later item searches, except a final HTTP 429 stops further eBay searches.
 - Yahoo sends at most one digest per run and records all displayed deals together only after a successful send.
   If SMTP accepts a message and the later database transaction fails, the deals can be emailed again on a later run.

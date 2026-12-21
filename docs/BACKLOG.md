@@ -313,3 +313,19 @@ The project is locked to Region `us-east-2`.
   RC-24a is a read-only walking skeleton that prints survivors and a funnel line; RC-24b adds shared gates, a watch config file, and gate reason recording; RC-24c adds the type classifier, routing, report-once storage, and a preview email; RC-24d switches the daily Lambda to a container image running the watch pipeline; RC-24e parks the old pricing and deal code with its tests still running.
   eBay price tables and data are never touched.
 - **Resume angle:** Refactored a monolithic scraper into a staged, testable pipeline with an incremental strangler-fig migration, per-gate funnel metrics, and a rule-plus-model classifier deployed as a container-image Lambda.
+
+### RC-25: Local daily runner on macOS
+
+- **Size:** M
+- **Depends on:** RC-24b merged
+- **Touches:** new `src/local_runner.py`, `src/yahoo_scrape.py` (exit code 4 after a sent digest only), `.env.example`, `README.md`, `docs/usage.md`, `AGENTS.md`, `CLAUDE.md`, tests; `src/schema.sql`, `src/db.py`, and `src/catalog.json` are untouched
+- **Why:** The AWS account is suspended, so the daily Lambda does not run, and the watch pipeline has never had a scheduler.
+  The jobs need a daily run on the Mac that survives sleep and shutdown, retries failures, never resends the deal digest, and tells the user about every problem.
+- **Scope:** A runner started by macOS launchd at login and at the top of every hour.
+  A day's window opens at 09:00 JST (19:00 EST, 20:00 EDT) and closes at the Mac's local midnight, with no catch-up of a missed evening.
+  It runs the eBay refresh, the deal digest, and one watch run per configured brand as child processes, records a completion stamp per job per day, retries failed jobs hourly, and emails every failure.
+  A file lock prevents overlapping runs, and `RAINCHECK_LOCAL_JOBS` switches the deal jobs off when AWS returns.
+  The deal job exits 4 when it fails after sending its digest, which the runner treats as done for the day.
+  Stopping the runner stops its job, and a reserved file next to the deal stamp keeps a full disk from causing a resend.
+  Install refuses to run from a privacy-protected folder such as `~/Desktop`; the README documents moving the checkout.
+- **Resume angle:** Built a sleep-tolerant local job scheduler on macOS launchd with per-job idempotent completion stamps, a crash-safe file lock, and failure notification, without any new dependencies.

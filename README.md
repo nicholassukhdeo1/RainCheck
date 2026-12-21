@@ -183,6 +183,123 @@ This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` 
 A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 6 directly.
 To undo the local upgrade, restore the backup from L1 over the database path with the previous release checked out.
 
+## Running daily on your Mac (RC-25)
+
+While the AWS account is unavailable, `src/local_runner.py` runs the daily jobs on your Mac, started by macOS launchd.
+Each day it runs, in this order, the eBay price refresh, the Yahoo deal digest, and the watch pipeline for every brand in `config/watches.toml`.
+A failure in one job never stops the next one.
+The deal job exits with code 4 when it fails after the digest email was sent, so the runner knows never to send that digest again.
+
+### When it runs
+
+The day's run opens at 09:00 JST, the old Lambda time.
+Japan has no daylight saving time, so on your Mac that is 19:00 EST in winter and 20:00 EDT in summer.
+The window closes at your Mac's local midnight.
+If the Mac was off or asleep when the window opened, the run starts as soon as the Mac is back on, as long as that is before midnight.
+There is no catch-up for a missed evening: if the Mac is off from the opening time until midnight, that day has no run, and the next morning does not make it up.
+A job that fails is retried every hour on the hour until it succeeds or the window closes, which gives a failing job at most 5 attempts in winter and 4 in summer.
+Every failed attempt sends you an email.
+A watch run that finishes with errors (exit code 3) counts as done for the day and is not retried, but you are still emailed.
+Two runs never overlap: a second runner sees the lock and exits quietly.
+Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
+The one exception: a stop that lands after Gmail accepted the digest but before the job finished can lead to a second digest at the next start.
+A job that was already finishing with a complete result is still marked done.
+Before the deal job starts, the runner also sets aside a small `deals.reserve` file next to its stamp, so that a full disk cannot stop the stamp from being saved.
+If that file cannot be written, the deal job does not start and you are emailed.
+
+### One-time setup
+
+1. Move the checkout out of `~/Desktop`.
+   macOS keeps `~/Desktop`, `~/Documents`, and `~/Downloads` private from background jobs, so a launchd job could not even read its own code there.
+   `install` refuses to run from those folders (and from iCloud Drive) until you do this step.
+   For example:
+
+   ```bash
+   mkdir -p ~/Developer
+   mv ~/Desktop/RainCheck-main ~/Developer/RainCheck
+   cd ~/Developer/RainCheck
+   ```
+
+   The `.env` file moves with the checkout.
+2. Rebuild the virtual environment, because its paths still point at the old location:
+
+   ```bash
+   rm -rf .venv
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
+   ```
+
+3. Fill in `.env` (copy `.env.example`) with the Gmail and eBay keys.
+4. Create the local database.
+   It is a fresh schema version 6 database and is never uploaded to the AWS copy:
+
+   ```bash
+   .venv/bin/python src/db.py --seed
+   ```
+
+   The first deal digest from a new database can be larger than a normal day's, because every current matching listing counts as new.
+5. Install the agent from the virtual environment, so the jobs use its packages:
+
+   ```bash
+   .venv/bin/python src/local_runner.py install
+   ```
+
+   If today's window is already open, the first run starts right away.
+
+   Running `install` again replaces the installed copy, for example after you move the checkout or change the virtual environment.
+   `install` and `uninstall` stop a run in progress, and the next hourly start picks up what is left.
+   If `install` says `launchctl bootstrap` failed, wait a few seconds and run `install` again.
+
+### Everyday commands
+
+```bash
+.venv/bin/python src/local_runner.py status      # today's window and each job: pending, done, or not selected
+.venv/bin/python src/local_runner.py run --now   # run pending jobs now, even before the window opens
+.venv/bin/python src/local_runner.py uninstall   # remove the agent (stamps and logs stay)
+```
+
+Plain `run`, without `--now`, is what launchd starts every hour; before the window opens it does nothing.
+A job that finishes under `run --now` counts as done for that local day, so running it in the morning means that evening's scheduled run skips that job.
+In a terminal, `run` shows only the runner's own progress lines.
+Each job's full output goes to `runner.log`, which you can follow with:
+
+```bash
+tail -f ~/Library/Logs/RainCheck/runner.log
+```
+
+### Where things are stored
+
+- `STATE_DIR` is `~/Library/Application Support/RainCheck/`, or `RAINCHECK_STATE_DIR` if set.
+  It holds the lock file and one small stamp file per job per day in `stamps/`, such as `2026-12-20.deals.json`.
+  A stamp's existence means that job is complete for that day.
+- `LOG_DIR` is `~/Library/Logs/RainCheck/`, or `RAINCHECK_LOG_DIR` if set.
+  `runner.log` holds the runner's lines and every job's output, and `launchd.log` holds anything launchd captured before the runner started, such as an import error.
+  RainCheck never deletes or truncates either file; they grow by roughly 7 to 18 MB a year.
+
+### Running a job again
+
+To rerun a job that is already done today, delete its stamp and run again:
+
+```bash
+rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch-103538.json"
+.venv/bin/python src/local_runner.py run --now
+```
+
+Only the job without a stamp runs.
+Be careful with the deal job: deleting `<date>.deals.json` lets the next run email the digest again.
+
+### When AWS returns
+
+The Lambda schedule resumes on its own once the account is reinstated, and the Lambda's S3 database does not know which deals your local database already emailed.
+To avoid two digests, add this line to `.env` so the local runner keeps running only the watch pipeline:
+
+```text
+RAINCHECK_LOCAL_JOBS=watch
+```
+
+`RAINCHECK_LOCAL_JOBS` is a comma-separated list of `ebay`, `deals`, and `watch`; unset or empty means all three.
+A name that does not exist is reported by email and nothing runs until you fix it.
+
 ## Running tests
 
 The suite runs offline, blocks network access, and uses throwaway databases and fake email delivery.
@@ -205,6 +322,7 @@ src/
   reports.py, sql/                  # read-only SQL reports and data-quality checks
   eval_matching.py                 # offline keyword and Claude evaluation
   lambda_handler.py                # scheduled AWS entry point
+  local_runner.py                  # local daily runner started by macOS launchd
 tests/                             # offline regression suite and fixtures
 docs/                              # user guides, operations, backlog, and specs
 eval/listing_match/                 # evaluation formats and labeling guide
