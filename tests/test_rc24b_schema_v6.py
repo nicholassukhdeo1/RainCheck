@@ -47,17 +47,17 @@ def v6_path(db_path):
 # ---------------------------------------------------------------- criterion 72
 
 
-def test_rc24b_c72_schema_version_constant_is_6():
-    assert db.SCHEMA_VERSION == 6
+def test_rc24b_c72_schema_version_constant_is_7():
+    assert db.SCHEMA_VERSION == 7
 
 
-def test_rc24b_c72_schema_sql_header_says_version_6():
+def test_rc24b_c72_schema_sql_header_says_version_7():
     first_line = (ROOT / "src" / "schema.sql").read_text(encoding="utf-8").splitlines()[0]
-    assert first_line == "-- Schema version 6 (PRAGMA user_version = 6)."
+    assert first_line == "-- Schema version 7 (PRAGMA user_version = 7)."
 
 
-def test_rc24b_c72_migrations_run_from_1_to_6():
-    assert sorted(db.MIGRATIONS) == [1, 2, 3, 4, 5, 6]
+def test_rc24b_c72_migrations_run_from_1_to_7():
+    assert sorted(db.MIGRATIONS) == [1, 2, 3, 4, 5, 6, 7]
 
 
 # ---------------------------------------------------------------- criterion 73
@@ -100,8 +100,8 @@ def _foreign_keys(path, table):
     return [(r[2], r[3], r[4], r[6]) for r in rows(path, f"PRAGMA foreign_key_list({table})")]
 
 
-def test_rc24b_c75_fresh_database_is_version_6_with_the_exact_watch_columns(v6_path):
-    assert user_version(v6_path) == 6
+def test_rc24b_c75_fresh_database_is_version_7_with_the_exact_watch_columns(v6_path):
+    assert user_version(v6_path) == 7
     cols = lambda table: [r[1] for r in rows(v6_path, f"PRAGMA table_info({table})")]
     assert cols("watch_runs") == [
         "id", "yahoo_brand_id", "config_sha256", "started_at", "finished_at", "pages_fetched",
@@ -156,8 +156,8 @@ def test_rc24b_c76_a_version_5_database_migrates_keeping_rows_and_matching_a_fre
     db.init_db()
 
     out = capsys.readouterr().out
-    assert f"Migrated database at {db_path} from schema version 5 to 6." in out
-    assert user_version(db_path) == 6
+    assert f"Migrated database at {db_path} from schema version 5 to 7." in out
+    assert user_version(db_path) == 7
     assert dump_tables(db_path, OLD_TABLES) == before
     assert all(rows(db_path, f"SELECT COUNT(*) FROM {t}") == [(0,)] for t in WATCH_TABLES)
     assert rows(db_path, "PRAGMA integrity_check") == [("ok",)]
@@ -181,8 +181,8 @@ def test_rc24b_c77_a_version_4_database_migrates_through_5_to_6_in_one_call(db_p
 
     db.init_db()
 
-    assert "from schema version 4 to 6." in capsys.readouterr().out
-    assert user_version(db_path) == 6
+    assert "from schema version 4 to 7." in capsys.readouterr().out
+    assert user_version(db_path) == 7
     after = dump_all(db_path)
     for table in OLD_TABLES:
         if table == "listing_matches":
@@ -238,14 +238,14 @@ def _insert_run(path, run_id=1):
     )
 
 
-def test_rc24b_c80_init_db_on_a_version_6_database_is_a_no_op(v6_path):
+def test_rc24b_c80_init_db_on_a_current_database_is_a_no_op(v6_path):
     _insert_run(v6_path)
     before = dump_all(v6_path)
     assert before["watch_runs"], "the probe run must be stored"
 
     db.init_db()
 
-    assert user_version(v6_path) == 6
+    assert user_version(v6_path) == 7
     assert dump_all(v6_path) == before
 
 
@@ -270,19 +270,19 @@ def test_rc24b_c81_a_version_5_database_is_refused_with_the_back_up_message(db_p
     build_v5_database(db_path)
     message = _refusal_message(_read_only if opener == "read_only" else opener)
     assert "schema version 5" in message
-    assert "expects version 6" in message
+    assert "expects version 7" in message
     assert BACK_UP_MESSAGE in message
     assert user_version(db_path) == 5
 
 
 @pytest.mark.parametrize("opener", [db.get_connection, "read_only"], ids=["get_connection", "get_read_only_connection"])
-def test_rc24b_c81_a_version_7_database_is_refused_as_from_a_newer_raincheck(db_path, opener):
+def test_rc24b_c81_a_version_8_database_is_refused_as_from_a_newer_raincheck(db_path, opener):
     build_v5_database(db_path)
-    set_user_version(db_path, 7)
+    set_user_version(db_path, 8)
     message = _refusal_message(_read_only if opener == "read_only" else opener)
-    assert "schema version 7" in message
+    assert "schema version 8" in message
     assert "newer RainCheck" in message
-    assert user_version(db_path) == 7
+    assert user_version(db_path) == 8
 
 
 # ---------------------------------------------------------------- criterion 82 (watch_runs constraints)
