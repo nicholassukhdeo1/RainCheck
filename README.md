@@ -60,15 +60,39 @@ See [local usage and previews](docs/usage.md) for normal operation and [item man
 ## Watch pipeline (RC-24a, RC-24b)
 
 The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
-It does not send email.
-Since RC-24b2, a normal run needs a RainCheck database at schema version 6, and it checks that before its first Yahoo request.
+By default it does not send email; the flags below add the bids email (RC-24c1).
+Since RC-24b2, a normal run needs a RainCheck database at the current schema version (7), and it checks that before its first Yahoo request.
 It stores every successful run there: one row of funnel counts, plus a snapshot and the gate results of each listing with bids.
 The `run=<id>` at the end of the funnel line names the stored run.
-An existing database must be upgraded first; see [Upgrading a database to schema version 6](#upgrading-a-database-to-schema-version-6).
+An existing database must be upgraded first; see [Upgrading a database to schema version 7](#upgrading-a-database-to-schema-version-7).
 
 ```bash
 python3 src/watch_run.py --yahoo-brand-id 103538
 ```
+
+### The bids email (RC-24c1)
+
+The bids email lists every survivor of a brand's most-bid page: at least one bid, not women's wear, and no negative keyword.
+Each row has a photo, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
+Each listing is emailed once per brand, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
+The subject has the Mac's local date, for example `RainCheck: 6 listings with bids - Rick Owens - 2026-12-21`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
+The footer counts the page (listings read, with and without bids, removed as women's or by a keyword, and gate errors), so you can compare the email with the Yahoo page yourself.
+A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
+When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
+
+| Command | Stores a run | Sends | Marks as emailed |
+| --- | --- | --- | --- |
+| `--yahoo-brand-id 103538` | Yes | No | No |
+| `--yahoo-brand-id 103538 --email` | Yes | Yes | Yes |
+| `--yahoo-brand-id 103538 --preview` | No | No, prints the email | No |
+| `--yahoo-brand-id 103538 --send-preview` | No | Yes, labeled PREVIEW | No |
+
+Only the daily runner uses `--email`, so typing the plain command by hand can never send anything or use up a listing.
+The three flags exclude each other and `--ack`.
+A preview shows every current survivor, opens no database, writes no review page, and leaves the failure marker alone.
+`--send-preview` needs `RAINCHECK_DRY_RUN` off, because a dry run would only print the email, and it is refused with exit code 1 before anything is fetched.
+A listing is marked as emailed only after Gmail accepted the email.
+With `RAINCHECK_DRY_RUN` on, `--email` prints the email and marks nothing.
 
 ### The config file
 
@@ -120,75 +144,96 @@ funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bi
 | Code | Meaning |
 | --- | --- |
 | 0 | A clean run, or a successful `--ack`. |
-| 1 | A real failure: the config, the brand, the database, Yahoo, or recording the run failed, and nothing is printed to stdout. |
+| 1 | A real failure: the config, the brand, the database, Yahoo, or recording the run failed, and nothing is printed to stdout. With `--email`, also when the email was not sent; the run is still stored and printed. |
 | 2 | A usage error. |
-| 3 | The run finished, but a gate raised an error or a review page failure is still unacknowledged. |
+| 3 | The run finished, but a gate raised an error or a review page failure is still unacknowledged. With `--email`, the email part succeeded. |
+| 4 | Only with `--email`: the email was sent, but marking its listings as emailed failed. The runner does not retry it, and the next day's email can repeat those listings once. |
 
+With `--email` the last line is `email brand=103538 new=6 already_emailed=0 no_photo=0 result=sent`, where `result` is `sent`, `nothing_new`, `dry_run`, `failed`, or `sent_not_recorded`.
+Exit code 4 wins over 1, and 1 wins over 3.
 The command accepts one Yahoo brand ID per run.
 
-## Upgrading a database to schema version 6
+## Upgrading a database to schema version 7
 
-RC-24b2 moves the database from schema version 5 to 6 by adding three tables, `watch_runs`, `watch_run_listings`, and `watch_gate_results`.
+RC-24b2 moved the database from schema version 5 to 6 by adding three tables, `watch_runs`, `watch_run_listings`, and `watch_gate_results`.
+RC-24c1 moves it from 6 to 7 by adding one more, `watch_emailed_listings`, which remembers which listings the bids email already sent.
 Nothing else in the database changes.
-Version 6 code refuses a version 5 database and version 5 code refuses version 6, so a mismatch fails loudly instead of corrupting anything.
+Version 7 code refuses an older database and older code refuses version 7, so a mismatch fails loudly instead of corrupting anything.
+A version 5 database reaches 7 in one run of `src/db.py`, and a version 6 database (your Mac) needs only the last step.
 Each step below is run one at a time, and you stop at the first unexpected result.
 
 ### Production
 
 The production database is the versioned S3 object that the daily Lambda uses, in `us-east-2`.
-The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`.
+The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`; while AWS is unavailable it waits for the account to return, and then one run on a copy applies migrations 6 and 7 together.
 It works by redeploying the unchanged Lambda from `main`: the function's logic does not change, only `db.py` and `schema.sql` in its package differ.
-The Lambda does not write the three new tables until RC-24d.
+The Lambda does not write the new tables until RC-24d.
 
 - **P0.** Confirm the RC-24b2 merge is on `main`, no RC-21 keyword operation record is in a `prepared` or `dispatching` state, and the time is well away from the 09:00 `Asia/Tokyo` daily run.
   Do not run `src/live_keywords.py` between P4 and P5.
 - **P1.** Download the current S3 object version into a new directory under `~/RainCheck-backups` with mode 0700, and record its `VersionId`, `ETag`, and SHA-256.
   Right after the download, make the backup read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails with "attempt to write a readonly database" instead of changing the backup.
-  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, or `watch_gate_results`.
+  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, `watch_gate_results`, or `watch_emailed_listings`.
   Record the row counts of `brands`, `items`, `item_keywords`, `listings`, `listing_matches`, and `ebay_listing_prices`.
   This file is the backup and is never modified.
 - **P2.** Copy the backup to a separate working file.
   A copy of the read-only backup is read-only too, so make the working file writable with `chmod 0600 <working file>`; the backup stays read-only.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/db.py` from the merged `main`, without `--seed`.
-  It prints `Migrated database at <working file> from schema version 5 to 6.`, followed by `Database initialized at <path>.`
+  It prints `Migrated database at <working file> from schema version 5 to 7.`, followed by `Database initialized at <path>.`
   If it prints only `Database initialized at <path>.` and no `Migrated database ...` line, the path was wrong and a new empty database was created; stop.
-- **P3.** On the working file, require `user_version` 6, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
-  Require every row of the six old tables to equal the backup's, and all three new tables to be present and empty.
+- **P3.** On the working file, require `user_version` 7, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
+  Require every row of the six old tables to equal the backup's, and all four watch tables to be present and empty.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/reports.py doctor` as a read-only smoke test.
   Doctor exits 0 with no error findings and exits 3 with at least one; its findings describe the existing deal data, not the migration, so an exit 3 alone is not a reason to stop.
   The checks above decide whether the migration succeeded; only an `Error:` line with exit 1 means doctor could not read the working file, so stop.
-- **P4.** Build and deploy the version 6 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
+- **P4.** Build and deploy the version 7 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
   From here until the next step finishes, a daily run fails at the schema check without changing S3, which is safe and raises the existing error alarm.
 - **P5.** Upload the working file with SSE-S3 and `If-Match` set to the `ETag` from P1, record the new `VersionId`, and download that exact version.
   Repeat the version, integrity, and foreign key checks of P3 on the downloaded bytes.
   A `412 Precondition Failed` means something wrote the object after P1; stop and restart from P1.
-- **P6.** After the next daily run, confirm it succeeded, the deal tables changed only as a normal run changes them, and all three watch tables are still empty.
+- **P6.** After the next daily run, confirm it succeeded, the deal tables changed only as a normal run changes them, and all four watch tables are still empty.
   Keep the P1 backup at least until then.
 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
+On your Mac the database is at version 6, and the hourly runner uses the main checkout, so pulling the new code first would make every start fail its database check and send an email.
+Run these in order:
+
+1. Stop the runner: `.venv/bin/python src/local_runner.py uninstall`.
+2. Pull `main`.
+3. Upgrade the database with steps L1 to L4 below, now from version 6 to 7 (L1 requires version 6 on the backup and no `watch_emailed_listings` table).
+4. See the email, then start the runner again; both commands are given after L4.
 
 - **L1.** With no job running, make a SQLite online backup with `sqlite3 <db> ".backup <file>"` into a new 0700 directory under `~/RainCheck-backups`.
   Keep every local job stopped from this step until L4 is done.
   Right after the backup, make it read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails instead of changing the backup.
-  Require the checks of P1 on the backup: version 5, integrity, foreign keys, and row counts.
+  Require the checks of P1 on the backup: the version (6 on your Mac), integrity, foreign keys, and row counts.
 - **L2.** Copy the backup to a working file, and make the working file writable with `chmod 0600 <working file>` before migrating, because the copy inherits the read-only mode.
-  Then migrate it as in P2.
+  Then migrate it as in P2; on a version 6 file it prints `from schema version 6 to 7.`
 - **L3.** Apply the checks of P3 to the working file.
 - **L4.** Confirm there is no `<db>-journal` or `<db>-wal` file next to the database, because a leftover one would be applied to the wrong file.
-  Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=1`.
+  Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=<id>` (`run=1` for a new file).
   Only then may the local jobs run again.
 
-A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 6 directly.
-To undo the local upgrade, restore the backup from L1 over the database path with the previous release checked out.
+After L4, on your Mac:
+
+- See the email with `.venv/bin/python src/watch_run.py --yahoo-brand-id 103538 --preview`.
+- Start the runner again with `.venv/bin/python src/local_runner.py install`.
+
+A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 7 directly.
+The first scheduled email after the upgrade carries every current survivor, because the new table is empty.
+If that day's watch job already has a stamp, the email comes the next day, unless you delete that stamp as described in "Running a job again".
+To undo the local upgrade, uninstall the agent, revert the merge, restore the backup from L1 over the database path with the previous release checked out, and install the agent again.
+Keep a copy of the version 7 file first, because watch runs recorded since the backup are lost from the live file.
 
 ## Running daily on your Mac (RC-25)
 
 While the AWS account is unavailable, `src/local_runner.py` runs the daily jobs on your Mac, started by macOS launchd.
-Each day it runs, in this order, the eBay price refresh, the Yahoo deal digest, and the watch pipeline for every brand in `config/watches.toml`.
+Each day it runs, in this order, the eBay price refresh, the Yahoo deal email, and the watch pipeline for every brand in `config/watches.toml`.
+The `watch` job sends the bids email, one per brand, so `watch` in `RAINCHECK_LOCAL_JOBS` is what makes it arrive; your `.env` should say `RAINCHECK_LOCAL_JOBS=ebay,watch`, which leaves the old deal email off.
 A failure in one job never stops the next one.
-The deal job exits with code 4 when it fails after the digest email was sent, so the runner knows never to send that digest again.
+The deal job and each watch job exit with code 4 when they fail after the email was sent, so the runner knows never to send that email again.
 
 ### When it runs
 
@@ -200,12 +245,14 @@ There is no catch-up for a missed evening: if the Mac is off from the opening ti
 A job that fails is retried every hour on the hour until it succeeds or the window closes, which gives a failing job at most 5 attempts in winter and 4 in summer.
 Every failed attempt sends you an email.
 A watch run that finishes with errors (exit code 3) counts as done for the day and is not retried, but you are still emailed.
+A watch run whose email was sent but not marked (exit code 4) is also done for the day; the next day's email can repeat those listings once, and the notice says so.
+A watch run whose email Gmail refused exits 1 and is retried at the next start, which fetches the page again and sends the listings still on it.
 Two runs never overlap: a second runner sees the lock and exits quietly.
 Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
-The one exception: a stop that lands after Gmail accepted the digest but before the job finished can lead to a second digest at the next start.
+The one exception: a stop that lands after Gmail accepted the digest (or a bids email) but before the job finished can lead to a second digest, or a repeated bids email, at the next start.
 A job that was already finishing with a complete result is still marked done.
-Before the deal job starts, the runner also sets aside a small `deals.reserve` file next to its stamp, so that a full disk cannot stop the stamp from being saved.
-If that file cannot be written, the deal job does not start and you are emailed.
+Before the deal job and each watch job start, the runner also sets aside a small reserve file next to its stamp, so that a full disk cannot stop the stamp from being saved.
+If that file cannot be written, the job does not start and you are emailed.
 
 ### One-time setup
 
@@ -231,7 +278,7 @@ If that file cannot be written, the deal job does not start and you are emailed.
 
 3. Fill in `.env` (copy `.env.example`) with the Gmail and eBay keys.
 4. Create the local database.
-   It is a fresh schema version 6 database and is never uploaded to the AWS copy:
+   It is a fresh schema version 7 database and is never uploaded to the AWS copy:
 
    ```bash
    .venv/bin/python src/db.py --seed
@@ -286,16 +333,23 @@ rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch-103538.j
 ```
 
 Only the job without a stamp runs.
-Be careful with the deal job: deleting `<date>.deals.json` lets the next run email the digest again.
+Be careful with the deal job: deleting `<date>.deals.json` lets the next run email the deals again.
+Deleting a watch stamp is safe: the next run emails only the listings not yet marked as emailed.
 
 ### When AWS returns
 
-The Lambda schedule resumes on its own once the account is reinstated, and the Lambda's S3 database does not know which deals your local database already emailed.
-To avoid two digests, add this line to `.env` so the local runner keeps running only the watch pipeline:
+The Lambda's daily schedule restarts on its own when the account is reinstated, and it would email the old deal digest again.
+The old deal email stays off (D76).
+Do these steps in order:
 
-```text
-RAINCHECK_LOCAL_JOBS=watch
-```
+1. First, turn off the `DailySchedule` schedule in the AWS console (Amazon EventBridge Scheduler, Region `us-east-2`).
+2. Before the next deployment, change its `State` in `template.yaml` to `DISABLED` in its own small pull request, because a deployment of today's template turns it on again.
+3. Leave `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the bids email keeps coming from the local runner.
+
+If a 09:00 JST run comes before step 1, one old deal email can still arrive.
+With the schedule off, the Lambda also stops collecting eBay prices; the Mac's `ebay` job keeps collecting them in the local database.
+The Lambda has no watch code until RC-24d, so the bids email cannot be sent twice.
+When RC-24d moves the watch run to AWS, the production `watch_emailed_listings` table will be empty, so that spec must stop the local watch job and decide how to carry the emailed IDs over, never by uploading the local database.
 
 `RAINCHECK_LOCAL_JOBS` is a comma-separated list of `ebay`, `deals`, and `watch`; unset or empty means all three.
 A name that does not exist is reported by email and nothing runs until you fix it.
