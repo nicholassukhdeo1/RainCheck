@@ -70,6 +70,9 @@ def _group_alive(pgid):
         os.killpg(pgid, 0)
     except ProcessLookupError:
         return False
+    except PermissionError:
+        # macOS: a group holding only an unreaped zombie answers EPERM.  It is not gone yet, so keep polling.
+        return True
     return True
 
 
