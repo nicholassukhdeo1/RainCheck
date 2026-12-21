@@ -811,10 +811,19 @@ def _protected_folder(settings):
     repo = Path(settings.repo_root).resolve()
     home = Path(settings.home).resolve()
     for parts in PROTECTED_FOLDERS:
-        folder = home.joinpath(*parts)
+        # Resolved too: ~/Desktop can be a symlink, and the checkout's real path is inside its target.
+        folder = home.joinpath(*parts).resolve()
         if repo == folder or repo.is_relative_to(folder):
             return folder
     return None
+
+
+def _launchctl(run_command, verb, argv_tail):
+    """Run one launchctl command.  Returns (result, None), or (None, a one-line error) if it could not run."""
+    try:
+        return run_command(["launchctl", verb, *argv_tail]), None
+    except (subprocess.TimeoutExpired, OSError) as error:
+        return None, f"Error: launchctl {verb} could not run ({type(error).__name__})."
 
 
 def command_install(settings, run_command):
@@ -827,16 +836,27 @@ def command_install(settings, run_command):
         )
         return 1
     path = _plist_path(settings)
+    domain = f"gui/{os.getuid()}"
+    # Boot out any installed copy first (D69), which also stops a run in progress.
+    # A non-zero exit is normal here: it means nothing was installed.
+    _, problem = _launchctl(run_command, "bootout", [f"{domain}/{LABEL}"])
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
     path.parent.mkdir(parents=True, exist_ok=True)
     Path(settings.log_dir).mkdir(parents=True, exist_ok=True)
     path.write_bytes(
         render_plist(python=Path(sys.executable), repo_root=settings.repo_root, log_dir=settings.log_dir)
     )
-    result = run_command(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)])
+    result, problem = _launchctl(run_command, "bootstrap", [domain, str(path)])
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
     if result.returncode != 0:
+        # bootout can return before launchd has fully finished, so a second try usually works.
         print(
             f"Error: launchctl bootstrap failed (exit {result.returncode}). "
-            "If the agent is already installed, run uninstall first.",
+            "Wait a few seconds and run install again.",
             file=sys.stderr,
         )
         return 1
@@ -846,7 +866,11 @@ def command_install(settings, run_command):
 
 
 def command_uninstall(settings, run_command):
-    result = run_command(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"])
+    result, problem = _launchctl(run_command, "bootout", [f"gui/{os.getuid()}/{LABEL}"])
+    if problem:
+        # Keep the plist: removing it while the agent may still be loaded would leave it half uninstalled.
+        print(problem, file=sys.stderr)
+        return 1
     if result.returncode != 0:
         # Most often "not loaded", which is fine: the goal is that it is not loaded.
         print(f"launchctl bootout returned {result.returncode} (the agent was probably not loaded)")

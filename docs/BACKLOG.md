@@ -326,5 +326,6 @@ The project is locked to Region `us-east-2`.
   It runs the eBay refresh, the deal digest, and one watch run per configured brand as child processes, records a completion stamp per job per day, retries failed jobs hourly, and emails every failure.
   A file lock prevents overlapping runs, and `RAINCHECK_LOCAL_JOBS` switches the deal jobs off when AWS returns.
   The deal job exits 4 when it fails after sending its digest, which the runner treats as done for the day.
+  Stopping the runner stops its job, and a reserved file next to the deal stamp keeps a full disk from causing a resend.
   Install refuses to run from a privacy-protected folder such as `~/Desktop`; the README documents moving the checkout.
 - **Resume angle:** Built a sleep-tolerant local job scheduler on macOS launchd with per-job idempotent completion stamps, a crash-safe file lock, and failure notification, without any new dependencies.
