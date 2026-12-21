@@ -69,6 +69,9 @@ def send_email(subject, html_body, text_body, *, inline_images=()):
     else:
         msg.attach(MIMEText(html_body, 'html', 'utf-8'))
 
+    # set once Gmail has accepted the message, so an error while closing the connection afterwards
+    # cannot turn a delivered email into a "failed" one (the caller would then send it again)
+    accepted = False
     try:
         # timeout so a hung mail server can't stall the run forever
         with smtplib.SMTP('smtp.gmail.com', 587, timeout=30) as server:
@@ -80,6 +83,7 @@ def send_email(subject, html_body, text_body, *, inline_images=()):
             server.esmtp_features["auth"] = "PLAIN"
             server.login(sender_email, sender_password)
             server.sendmail(sender_email, receiver_email, msg.as_string())
+            accepted = True
             logger.info("Digest email sent")
         return True
     except smtplib.SMTPAuthenticationError as exc:
@@ -91,6 +95,10 @@ def send_email(subject, html_body, text_body, *, inline_images=()):
         )
         return False
     except Exception as exc:
+        if accepted:
+            # the message is already delivered: only the goodbye failed
+            logger.warning("Email sent, but closing the connection failed (%s)", type(exc).__name__)
+            return True
         logger.error("Unable to send email (%s)", type(exc).__name__)
         # the caller must know, so it doesn't record deals that were never emailed
         return False

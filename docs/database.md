@@ -63,7 +63,11 @@ They require an initialized, current-version database.
   Do not run the local-file steps above against production.
 - Schema version 6 (RC-24b2) adds the `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables, which store each watch run and a snapshot of its listings with bids.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 5 database until it is upgraded.
-  Follow the backup-first steps in [Upgrading a database to schema version 6](../README.md#upgrading-a-database-to-schema-version-6), including the separate production procedure.
+  Follow the backup-first steps in [Upgrading a database to schema version 7](../README.md#upgrading-a-database-to-schema-version-7), including the separate production procedure.
+- Schema version 7 (RC-24c1) adds the `watch_emailed_listings` table, which remembers which listings the bids email already sent, so each listing is emailed once per brand.
+  Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 6 database until it is upgraded.
+  A version 5 database reaches 7 in one run of `src/db.py`.
+  The table has no `ON DELETE CASCADE` on purpose: deleting an old run that has an emailed listing fails instead of erasing that memory.
 - To back it up safely, run `sqlite3 src/raincheck.db ".backup '<destination>'"`.
   This makes a consistent copy even if another process is writing, so store it outside the repository.
 - Warning: checking out a commit from before this change (before the RC-02 merge) replaces your local database with the old committed copy without asking.

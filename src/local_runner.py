@@ -45,12 +45,12 @@ JOB_TIMEOUT_SECONDS = 1800
 # After SIGTERM, how long a child gets to exit before SIGKILL.
 KILL_GRACE_SECONDS = 10
 TAIL_LINES = 20
-# One runaway line (for example a dry-run HTML digest) must not fill a notice email.
+# One runaway line (for example a dry-run HTML email) must not fill a notice email.
 TAIL_LINE_CHARS = 500
 TAIL_READ_BYTES = 64 * 1024
 # How often the wait for a child looks at the stop flag.
 POLL_SECONDS = 0.2
-# The deals stamp reserve (D68): space set aside so the stamp can always be written.
+# The stamp reserve (D68): space set aside so a stamp can always be written, for the jobs that send email.
 RESERVE_BYTES = 4096
 # launchctl bootout (install, uninstall) sends SIGTERM; a closed terminal sends SIGHUP.
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
@@ -70,7 +70,10 @@ PROTECTED_FOLDERS = (
 OUTCOME_NOTES = {
     "failed": "The job failed.",
     "finished_with_errors": "The watch run finished but reported errors. It counts as done for today.",
-    "sent_then_failed": "The digest email was sent, then a later step failed. It will not be sent again today.",
+    "sent_then_failed": (
+        "The email was sent, then a later step failed. It will not be sent again today, "
+        "but the next day's email may repeat some of its listings."
+    ),
     "stamp_failed": "The job finished but its completion stamp could not be written.",
 }
 
@@ -354,7 +357,14 @@ def build_jobs(settings, kinds):
                 jobs.append(
                     Job(
                         f"watch-{brand.yahoo_brand_id}",
-                        [sys.executable, str(src / "watch_run.py"), "--yahoo-brand-id", brand.yahoo_brand_id],
+                        [
+                            sys.executable,
+                            str(src / "watch_run.py"),
+                            "--yahoo-brand-id",
+                            brand.yahoo_brand_id,
+                            # only the runner sends: typing the plain command by hand never uses up a listing
+                            "--email",
+                        ],
                         cwd,
                     )
                 )
@@ -529,7 +539,8 @@ def classify(job_name, result):
         return "ok"
     if result.exit_code == 3 and job_name.startswith("watch-"):
         return "finished_with_errors"
-    if result.exit_code == 4 and job_name == "deals":
+    # exit 4 means "the email was sent, but marking it as sent failed", so a retry would send it twice
+    if result.exit_code == 4 and (job_name == "deals" or job_name.startswith("watch-")):
         return "sent_then_failed"
     return "failed"
 
@@ -623,7 +634,7 @@ def _reserve_path(settings, day, job_name):
 
 
 def _write_reserve(settings, day, job_name):
-    """Set aside disk space before the digest can be sent, so that its stamp can always be written (D68)."""
+    """Set aside disk space before the email can be sent, so that its stamp can always be written (D68)."""
     path = _reserve_path(settings, day, job_name)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as reserve_file:
@@ -655,12 +666,15 @@ def _stamp_or_notice(settings, window, job, outcome, result, started_at, finishe
             # A rename needs no new disk space, and any file at the stamp path counts as complete.
             os.replace(_reserve_path(settings, window.key, job.name), _stamp_path(settings, window.key, job.name))
             will_retry = False
-            text += "; the reserved file was renamed into its place, so the digest will not be sent again"
+            text += "; the reserved file was renamed into its place, so the email will not be sent again"
         except OSError as rename_error:
+            # Name the exact value: an empty RAINCHECK_LOCAL_JOBS means all three jobs, so "remove watch"
+            # could turn the old deal email back on.
+            keep = "watch" if job.name == "deals" else "ebay"
             text += (
                 f" and the reserved file could not be renamed either ({type(rename_error).__name__}). "
-                "The digest was sent and may be sent again at the next hourly start. "
-                "To prevent that, free disk space, or set RAINCHECK_LOCAL_JOBS=watch in .env"
+                "The email was sent and may be sent again at the next hourly start. "
+                f"To prevent that, free disk space, or set RAINCHECK_LOCAL_JOBS={keep} in .env"
             )
     return Notice(window.key, job.name, "stamp_failed", result.exit_code, text, will_retry)
 
@@ -726,8 +740,8 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
     for job in pending:
         if stop.requested:
             break
-        # Only the deal job needs a reserve: the other jobs are safe to rerun if their stamp is lost.
-        reserved = job.name == "deals"
+        # Only the jobs that send email need a reserve: the eBay job is safe to rerun if its stamp is lost.
+        reserved = job.name == "deals" or job.name.startswith("watch-")
         if reserved:
             try:
                 _write_reserve(settings, window.key, job.name)
@@ -741,7 +755,7 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
                         job.name,
                         "failed",
                         None,
-                        "The digest was not sent because its completion stamp could not be saved "
+                        "The email was not sent because its completion stamp could not be saved "
                         f"({type(error).__name__}).",
                         _will_retry(current(), window, settings),
                     ),
@@ -767,7 +781,7 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
         if notice is None:
             if outcome == "ok":
                 continue
-            # Exit 3 from watch and exit 4 from deals are done for the day, so they are not retried.
+            # Exit 3 and exit 4 from a watch job, and exit 4 from deals, are done for the day, so they are not retried.
             retry = outcome == "failed" and _will_retry(finished_at, window, settings)
             notice = Notice(
                 window.key,

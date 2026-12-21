@@ -462,3 +462,85 @@ def test_accepted_login_still_sends_through_real_smtplib(monkeypatch):
 
     assert gmail.commands.count("AUTH PLAIN") == 1
     assert "DATA" in gmail.commands
+
+
+# ---------------------------------------------------------------- RC-24c1 criterion 35: success is reported once Gmail accepted the message
+
+
+class QuitFailsGmailSocket(ScriptedGmailSocket):
+    """Accepts the message, then answers QUIT with 421, so smtplib's close raises SMTPResponseException."""
+
+    def sendall(self, data):
+        super().sendall(data)
+        if data.strip().upper().startswith(b"QUIT"):
+            self.replies[-1] = b"421 4.4.2 closing connection\r\n"
+
+
+def test_rc24c1_c35_true_when_gmail_accepted_the_message_and_closing_the_real_connection_then_failed(monkeypatch, caplog):
+    monkeypatch.setitem(globals(), "ScriptedGmailSocket", QuitFailsGmailSocket)
+    gmail = _install_scripted_gmail(monkeypatch, accept_login=True)
+
+    assert sendemail.send_email("Subject", "<p>html</p>", "text") is True
+
+    # the message really went through: DATA was sent and answered 250, and QUIT is what failed
+    assert "DATA" in gmail.commands
+    assert "QUIT" in gmail.commands
+    assert "Unable to send email" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "close_error",
+    [
+        smtplib.SMTPServerDisconnected("connection unexpectedly closed"),
+        smtplib.SMTPResponseException(421, b"closing"),
+        OSError("broken pipe"),
+    ],
+    ids=["disconnected", "bad-quit-reply", "os-error"],
+)
+def test_rc24c1_c35_true_when_sendmail_succeeded_and_leaving_the_connection_raises(monkeypatch, close_error):
+    sent = _recording_smtp(monkeypatch)
+
+    # reuse the recording fake, but make leaving the `with` block fail
+    fake_class = smtplib.SMTP
+
+    class FailingExitSMTP(fake_class):
+        def __exit__(self, *exc):
+            raise close_error
+
+    monkeypatch.setattr(smtplib, "SMTP", FailingExitSMTP)
+
+    assert sendemail.send_email("Subject", "<p>html</p>", "text") is True
+    assert len(sent) == 1
+
+
+def test_rc24c1_c35_false_when_sendmail_itself_failed_even_if_closing_also_fails(monkeypatch):
+    sent = _recording_smtp(monkeypatch, fail_in="sendmail")
+    fake_class = smtplib.SMTP
+
+    class FailingExitSMTP(fake_class):
+        def __exit__(self, *exc):
+            raise smtplib.SMTPServerDisconnected("closing failed too")
+
+    monkeypatch.setattr(smtplib, "SMTP", FailingExitSMTP)
+
+    assert sendemail.send_email("Subject", "<p>html</p>", "text") is False
+    assert sent == []
+
+
+def test_rc24c1_c35_false_when_gmail_refuses_the_message_in_the_real_protocol(monkeypatch):
+    class RefusesDataGmailSocket(ScriptedGmailSocket):
+        def sendall(self, data):
+            was_in_message = self.in_message
+            super().sendall(data)
+            if was_in_message and data.decode("utf-8").endswith("\r\n.\r\n"):
+                self.replies[-1] = b"554 5.7.1 message refused\r\n"
+
+    monkeypatch.setitem(globals(), "ScriptedGmailSocket", RefusesDataGmailSocket)
+    _install_scripted_gmail(monkeypatch, accept_login=True)
+
+    assert sendemail.send_email("Subject", "<p>html</p>", "text") is False
+
+
+def test_rc24c1_c35_false_when_the_login_fails_before_anything_is_sent(monkeypatch):
+    _install_scripted_gmail(monkeypatch, accept_login=False)
+    assert sendemail.send_email("Subject", "<p>html</p>", "text") is False

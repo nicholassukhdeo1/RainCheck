@@ -1,4 +1,4 @@
--- Schema version 6 (PRAGMA user_version = 6).
+-- Schema version 7 (PRAGMA user_version = 7).
 -- This file always describes the LATEST version, and it is only used to create
 -- a brand new database. An existing database is upgraded by MIGRATIONS in
 -- db.py instead, because CREATE TABLE IF NOT EXISTS cannot add a column to a
@@ -143,4 +143,17 @@ CREATE TABLE IF NOT EXISTS watch_gate_results (
     FOREIGN KEY (run_id, auction_id) REFERENCES watch_run_listings(run_id, auction_id) ON DELETE CASCADE,
     CHECK (error = 0 OR passed = 0),
     CHECK ((error = 1) = (reason GLOB 'error: *'))
+);
+
+-- watch_emailed_listings: which listings the bids email already sent (RC-24c1).
+-- The primary key is the "email each listing once" rule, kept per brand.
+-- run_id names the run whose email carried the listing, so its bids and price then can be looked up.
+-- No ON DELETE CASCADE on purpose: deleting an old run must fail loudly instead of erasing this memory.
+CREATE TABLE IF NOT EXISTS watch_emailed_listings (
+    yahoo_brand_id  TEXT NOT NULL CHECK (length(yahoo_brand_id) > 0 AND yahoo_brand_id NOT GLOB '*[^0-9]*'),
+    auction_id      TEXT NOT NULL,
+    run_id          INTEGER NOT NULL,
+    emailed_at      TEXT NOT NULL,
+    PRIMARY KEY (yahoo_brand_id, auction_id),
+    FOREIGN KEY (run_id, auction_id) REFERENCES watch_run_listings(run_id, auction_id)
 );

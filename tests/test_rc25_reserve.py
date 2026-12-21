@@ -218,13 +218,13 @@ def test_rc25_c68_when_the_stamp_and_the_reserve_rename_both_fail_the_notice_war
 # ---- Criterion 69: reserve lifecycle ------------------------------------------------------------
 
 
-def test_rc25_c69_the_reserve_is_4096_bytes_while_deals_runs_and_only_for_deals(lr, settings, watch_cfg):
-    """Criterion 69 (and D68): a 4096-byte reserve exists while deals runs; other jobs have none."""
+def test_rc25_c69_the_reserve_is_4096_bytes_while_deals_and_watch_run_but_not_ebay(lr, settings, watch_cfg):
+    """Criterion 69 (D68), changed by RC-24c1 criteria 33 and 34: deals and watch jobs have a reserve; ebay has none."""
     executor = ReserveSpy(lr, settings)
     attempt(lr, settings, dec20(19, 0), executor)
     assert executor.reserve_size["deals"] == 4096
     assert executor.reserve_size["ebay"] is None
-    assert executor.reserve_size["watch-103538"] is None
+    assert executor.reserve_size["watch-103538"] == 4096
 
 
 @pytest.mark.parametrize("deals_exit", [0, 4, 1, 3])

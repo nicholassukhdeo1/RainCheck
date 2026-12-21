@@ -196,6 +196,7 @@ def test_rc24a_c41_bad_or_missing_brand_id_is_usage_error_before_fetch(monkeypat
 
 def test_rc24a_c42_superseded_by_rc24b_c69_watch_code_has_no_imports_from_legacy_or_side_effect_modules():
     # RC-24b2 relaxes this: only src/watch_run.py may import db and sqlite3; src/watch/ may not.
+    # RC-24c1 relaxes it again: src/watch_run.py may also import sendemail and listing_images.
     forbidden = {
         "matching", "db", "sendemail", "digest", "yahoo_scrape", "ebay_pricing", "lambda_handler",
         "listing_images", "sqlite3", "smtplib", "boto3",
@@ -210,7 +211,7 @@ def test_rc24a_c42_superseded_by_rc24b_c69_watch_code_has_no_imports_from_legacy
                 imported.update(alias.name.split(".", 1)[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.split(".", 1)[0])
-        allowed = {"db", "sqlite3"} if path == ROOT / "src/watch_run.py" else set()
+        allowed = {"db", "sqlite3", "sendemail", "listing_images"} if path == ROOT / "src/watch_run.py" else set()
         assert imported.isdisjoint(forbidden - allowed), f"{path.name} imports {sorted(imported & (forbidden - allowed))}"
 
 

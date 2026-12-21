@@ -154,3 +154,12 @@ def nag_line(state: ReviewMarkerState) -> str | None:
             f"(unreadable marker at {Path(MARKER_PATH)}), run --ack after checking"
         )
     return f"REVIEW PAGE MISSING SINCE {state.since.isoformat()}, run --ack after checking"
+
+
+def nag_subject(state: ReviewMarkerState) -> str | None:
+    """The short nag for an email subject: no marker path or advice, so a phone does not cut it off."""
+    if state.unacked_count == 0:
+        return None
+    if state.unreadable:
+        return "REVIEW PAGE MISSING SINCE AN UNKNOWN DATE"
+    return f"REVIEW PAGE MISSING SINCE {state.since.isoformat()}"

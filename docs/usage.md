@@ -90,6 +90,26 @@ The send-preview command rejects dry-run mode, a missing or invalid database, an
 Both modes use verified listing photos and omit rows whose photos cannot be retrieved.
 The photo fallback only uses a Yahoo detail page whose canonical listing identity matches the requested listing.
 
+### Bids email (watch pipeline)
+
+`src/watch_run.py` emails the listings with bids that pass the watch gates.
+Only the daily runner sends it, with `--email`, which also marks each listing as emailed so it is sent once per brand.
+To see the email without sending anything or touching a database, use `--preview`; it prints the subject and the text version:
+
+```bash
+python3 src/watch_run.py --yahoo-brand-id 103538 --preview
+```
+
+To email yourself one preview, turn dry run off; the subject starts with `RainCheck PREVIEW:` and nothing is marked as emailed:
+
+```bash
+RAINCHECK_DRY_RUN=0 python3 src/watch_run.py --yahoo-brand-id 103538 --send-preview
+```
+
+`--send-preview` is refused with exit code 1 while dry run is on.
+With dry run on, `--email` prints the email and marks nothing.
+Exit code 4 means the email was sent but marking its listings failed; see the README's "Output and exit codes".
+
 For item add, update, remove, and adopt commands, see [Item management](database.md#item-management).
 
 ## Configuration
