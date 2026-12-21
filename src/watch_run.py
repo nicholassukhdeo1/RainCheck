@@ -1,4 +1,8 @@
-"""Run the watch pipeline for one Yahoo brand, or acknowledge review page failures with --ack."""
+"""Run the watch pipeline for one Yahoo brand, or acknowledge review page failures with --ack.
+
+--email also sends the bids email (RC-24c1); --preview prints it and --send-preview sends it as a preview,
+and neither of those stores a run or marks anything as emailed.
+"""
 
 import argparse
 from datetime import datetime, timezone
@@ -12,12 +16,18 @@ from dotenv import load_dotenv
 import requests
 
 import db
+import listing_images
+import sendemail
+from watch import bids_email
 from watch import config as watch_config
 from watch import review_latch, review_page
 from watch.pipeline import build_shared_gates, run_shared_stage
 from watch.yahoo_source import YahooSourceError, fetch_most_bid_listings
 
 logger = logging.getLogger(__name__)
+
+# Photos past this many bytes in total count as "no photo" (the same limit as the deal email, RC-19).
+MAX_PHOTO_BYTES = 8 * 1024 * 1024
 
 
 def _brand_id(value: str) -> str:
@@ -107,6 +117,161 @@ def _record_page_failure(started_at: datetime, brand_id: str, run_id: int, error
     return updated.unacked_count, updated
 
 
+class _SendFailed(Exception):
+    """Raised inside recording_watch_email so Gmail refusing the email rolls the marking back."""
+
+
+def _send(email) -> bool:
+    """Send one built email; any failure is False, logged with the class name only (never server text)."""
+    try:
+        return bool(
+            sendemail.send_email(email.subject, email.html, email.text, inline_images=email.inline_images)
+        )
+    except Exception as error:
+        logger.error("Unable to send email (%s)", type(error).__name__)
+        return False
+
+
+def _prepare_photos(listings) -> dict:
+    """Photos for the listings to be emailed; a listing that gets no photo is simply left out of the result."""
+    photos = {}
+    total_bytes = 0
+    # one budget for the whole run: the module limits it to 60 requests and 300 seconds
+    with listing_images.image_budget():
+        for listing in listings:
+            try:
+                photo = listing_images.prepare_listing_image(listing.url, listing.image_url)
+            except Exception as error:
+                # a broken photo only costs that row its photo
+                logger.warning("Photo failed (%s)", type(error).__name__)
+                photo = None
+            if photo is None or total_bytes + len(photo.data) > MAX_PHOTO_BYTES:
+                continue
+            total_bytes += len(photo.data)
+            photos[listing.auction_id] = photo
+    return photos
+
+
+def _page_summary(source, stage, survivors, already_emailed_count) -> bids_email.PageSummary:
+    def removed_by(gate_name):
+        # a gate that raised is counted as an error, not as a removal
+        return sum(
+            1
+            for verdict in stage.verdicts
+            for result in verdict.results
+            if result.gate == gate_name and not result.passed and not result.error
+        )
+
+    return bids_email.PageSummary(
+        listings_read=len(source.listings),
+        zero_bid_count=stage.prefilter.zero_bid_count,
+        with_bids_count=len(stage.prefilter.with_bids),
+        womens_removed=removed_by("not_womens"),
+        keyword_removed=removed_by("negative_keywords"),
+        gate_error_count=stage.error_count,
+        passed_count=len(survivors),
+        already_emailed_count=already_emailed_count,
+        invalid_count=source.invalid_count,
+        page_cap_reached=source.page_cap_reached,
+    )
+
+
+def _build_email(brand_name, listings, photos, summary, nag_state, *, preview):
+    created_at = _utc_now()
+    return bids_email.build_bids_email(
+        listings,
+        photos,
+        summary,
+        brand_name=brand_name,
+        # the Mac's local date: the daily run opens at 19:00 New York time, already tomorrow in UTC
+        run_date=created_at.astimezone().date(),
+        created_at=created_at,
+        nag_subject=review_latch.nag_subject(nag_state),
+        nag_line=review_latch.nag_line(nag_state),
+        preview=preview,
+    )
+
+
+def _send_bids_email(brand, source, stage, survivors, run_id, nag_state) -> int:
+    """--email: send the survivors not emailed before and mark them. Returns 0, 1, or 4."""
+    brand_id = brand.yahoo_brand_id
+
+    def finish(new, already, no_photo, result, code):
+        print(f"email brand={brand_id} new={new} already_emailed={already} no_photo={no_photo} result={result}")
+        return code
+
+    try:
+        already_ids = db.get_emailed_auction_ids(brand_id)
+    except Exception as error:
+        print(f"Error: could not read the emailed listings ({type(error).__name__})", file=sys.stderr)
+        return finish(0, 0, 0, "failed", 1)
+    new = [listing for listing in survivors if listing.auction_id not in already_ids]
+    already = len(survivors) - len(new)
+
+    # no photo is fetched for a listing that is not going to be emailed
+    photos = _prepare_photos(new)
+    no_photo = len(new) - len(photos)
+    # created_at is taken after the photos, because they can take minutes
+    summary = _page_summary(source, stage, survivors, already)
+    email = _build_email(brand.name, new, photos, summary, nag_state, preview=False)
+
+    if sendemail.is_dry_run():
+        # print it through send_email and mark nothing, so a dry run never uses up a listing
+        if not _send(email):
+            return finish(len(new), already, no_photo, "failed", 1)
+        return finish(len(new), already, no_photo, "dry_run", 0)
+
+    if not new:
+        # the "nothing new" email (D73): there is nothing to mark
+        if not _send(email):
+            print("Error: the email was not sent", file=sys.stderr)
+            return finish(0, already, no_photo, "failed", 1)
+        return finish(0, already, no_photo, "nothing_new", 0)
+
+    # The rows go in before the send and commit after it: almost everything that can fail fails
+    # before the email leaves, so a retry is safe (see db.recording_watch_email).
+    sent = False
+    try:
+        with db.recording_watch_email(
+            brand_id, run_id, [listing.auction_id for listing in new], _utc_now()
+        ):
+            if not _send(email):
+                raise _SendFailed
+            sent = True
+    except _SendFailed:
+        print("Error: the email was not sent", file=sys.stderr)
+        return finish(len(new), already, no_photo, "failed", 1)
+    except Exception as error:
+        if sent:
+            # Gmail accepted it but the commit failed: exit 4, so the runner stamps the day and does not retry
+            print(
+                f"ERROR: the email was sent but could not be marked as emailed ({type(error).__name__})",
+                file=sys.stderr,
+            )
+            return finish(len(new), already, no_photo, "sent_not_recorded", 4)
+        print(f"Error: could not prepare to mark the listings ({type(error).__name__})", file=sys.stderr)
+        return finish(len(new), already, no_photo, "failed", 1)
+    return finish(len(new), already, no_photo, "sent", 0)
+
+
+def _preview(args, brand, source, stage, survivors, nag_state) -> int:
+    """--preview prints the email and --send-preview sends it; neither opens a database or marks anything."""
+    if not survivors:
+        print("No listings to preview")
+        return 0
+    photos = _prepare_photos(survivors)
+    email = _build_email(brand.name, survivors, photos, _page_summary(source, stage, survivors, 0), nag_state, preview=True)
+    if args.send_preview:
+        if not _send(email):
+            print("Error: the preview email was not sent", file=sys.stderr)
+            return 1
+        print("Preview email sent.")
+    else:
+        print(f"Subject: {email.subject}\n")
+        print(email.text)
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Read Yahoo's most-bid listings for one brand.")
     # Exactly one of the two: a normal run for a brand, or acknowledging review page failures.
@@ -117,7 +282,17 @@ def main(argv=None) -> int:
         action="store_true",
         help="clear the review page failure marker; fetches nothing",
     )
+    # At most one of the three email flags. They only make sense with a brand (and never with --ack).
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--email", action="store_true", help="also send the bids email and mark its listings as emailed")
+    action.add_argument("--preview", action="store_true", help="print the bids email; stores and sends nothing")
+    action.add_argument(
+        "--send-preview", action="store_true", help="send the bids email labeled PREVIEW; stores and marks nothing"
+    )
     args = parser.parse_args(argv)
+    if (args.email or args.preview or args.send_preview) and args.yahoo_brand_id is None:
+        parser.error("--email, --preview, and --send-preview need --yahoo-brand-id")
+    preview = args.preview or args.send_preview
     _setup_logging()
 
     if args.ack:
@@ -125,6 +300,11 @@ def main(argv=None) -> int:
 
     # Only a normal run needs the database, so only it reads .env for RAINCHECK_DB_PATH.
     load_dotenv()
+
+    # A preview that went to the dry-run printer would look sent but not be; refuse before any fetch.
+    if args.send_preview and sendemail.is_dry_run():
+        print("Error: --send-preview needs RAINCHECK_DRY_RUN off, or it would send nothing", file=sys.stderr)
+        return 1
 
     # Read the marker first so even a run that fails later shows the nag line.
     marker_state = review_latch.read_review_marker()
@@ -147,15 +327,17 @@ def main(argv=None) -> int:
     gate_list = build_shared_gates(loaded.config, brand)
 
     # Open and close the database now, so a missing or wrong-version file fails before any Yahoo request.
-    try:
-        db.get_connection().close()
-    except db.SchemaVersionError as error:
-        print(f"Error: {error}", file=sys.stderr)
-        return 1
-    except sqlite3.Error as error:
-        # e.g. the file is locked: a clean line with the class name only, never a traceback
-        print(f"Error: could not open the database ({type(error).__name__})", file=sys.stderr)
-        return 1
+    # A preview never touches a database, so it works before the first database exists.
+    if not preview:
+        try:
+            db.get_connection().close()
+        except db.SchemaVersionError as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+        except sqlite3.Error as error:
+            # e.g. the file is locked: a clean line with the class name only, never a traceback
+            print(f"Error: could not open the database ({type(error).__name__})", file=sys.stderr)
+            return 1
 
     started_at = _utc_now()
     try:
@@ -175,6 +357,14 @@ def main(argv=None) -> int:
     except YahooSourceError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
+
+    survivors = [verdict.listing for verdict in stage.verdicts if verdict.passed]
+    if preview:
+        # no review page, no marker entry, no stored run: a preview cannot change real history
+        code = _preview(args, brand, source, stage, survivors, marker_state)
+        if code == 0 and (stage.error_count > 0 or marker_state.unacked_count > 0):
+            return 3
+        return code
 
     # A page that cannot be written does not fail the run (D41); it goes into the marker instead (D42).
     page_path = None
@@ -243,6 +433,7 @@ def main(argv=None) -> int:
         raise
 
     unacked = marker_state.unacked_count
+    nag_state = marker_state
     if page_error is not None:
         unacked, nag_state = _record_page_failure(
             started_at, args.yahoo_brand_id, run_id, page_error, marker_state
@@ -274,6 +465,13 @@ def main(argv=None) -> int:
     line += f"page_cap_reached={'yes' if source.page_cap_reached else 'no'} run={run_id}"
     print(line)
 
+    email_code = 0
+    if args.email:
+        email_code = _send_bids_email(brand, source, stage, survivors, run_id, nag_state)
+
+    # 4 (sent, but not marked) wins over 1 (not sent), and 1 wins over 3.
+    if email_code != 0:
+        return email_code
     # 3 means "finished with errors": a gate raised, or a review page failure is still unacknowledged.
     return 3 if stage.error_count > 0 or unacked > 0 else 0
 
