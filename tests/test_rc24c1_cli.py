@@ -9,12 +9,13 @@ without bids (100 records, one request).
 """
 import contextlib
 import io
+import itertools
 import json
 import logging
 import re
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -86,7 +87,10 @@ class Fetch:
 @pytest.fixture(autouse=True)
 def _config_and_clock(monkeypatch, tmp_path):
     install_test_config(monkeypatch, tmp_path)
-    monkeypatch.setattr(cli(), "_utc_now", lambda: NOW)
+    # one second later on every reading: review pages are named after the start time and never
+    # overwritten, so two runs at the same frozen instant would fail in a way real runs cannot
+    ticks = itertools.count()
+    monkeypatch.setattr(cli(), "_utc_now", lambda: NOW + timedelta(seconds=next(ticks)))
 
 
 @pytest.fixture

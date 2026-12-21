@@ -102,9 +102,10 @@ def test_rc24c1_c2_every_listing_appears_once_in_each_body_in_the_given_order():
     for body in (html_facts(email.html).text, email.text):
         positions = []
         for _id, _bids, price in ROWS:
-            marker = f"Current price ¥{price:,}"
-            assert body.count(marker) == 1, marker
-            positions.append(body.index(marker))
+            # the whole price: "¥23" must not also match the start of "¥23,000"
+            found = re.findall(rf"Current price ¥{price:,}(?![\d,])", body)
+            assert len(found) == 1, price
+            positions.append(re.search(rf"Current price ¥{price:,}(?![\d,])", body).start())
         assert positions == sorted(positions)
 
 
