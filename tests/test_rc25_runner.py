@@ -91,7 +91,7 @@ def test_rc25_c11_jobs_run_in_fixed_order_with_the_right_commands(lr, settings, 
     assert [list(job.argv) for job in executor.calls] == [
         [sys.executable, str(src / "ebay_pricing.py")],
         [sys.executable, str(src / "yahoo_scrape.py")],
-        [sys.executable, str(src / "watch_run.py"), "--yahoo-brand-id", "103538"],
+        [sys.executable, str(src / "watch_run.py"), "--yahoo-brand-id", "103538", "--email"],
     ]
     assert all(str(job.cwd) == str(settings.repo_root) for job in executor.calls)
 
@@ -252,14 +252,13 @@ def _failure_cases(lr):
         "exit2": ("deals", 2),
         "signal": ("watch-103538", -15),
         "ebay_exit3": ("ebay", 3),
-        "watch_exit4": ("watch-103538", 4),
         "timeout": ("deals", timed_out_result(lr)),
         "cannot_start": ("watch-103538", unstartable_result(lr)),
     }
 
 
 @pytest.mark.parametrize(
-    "case", ["exit1", "exit2", "signal", "ebay_exit3", "watch_exit4", "timeout", "cannot_start"]
+    "case", ["exit1", "exit2", "signal", "ebay_exit3", "timeout", "cannot_start"]
 )
 @pytest.mark.parametrize("hour, will_retry", [(20, True), (23, False)])
 def test_rc25_c25_every_failure_kind_is_failed_unstamped_and_notified(

@@ -32,7 +32,7 @@ def _section():
         "19:00 EST",
         "20:00 EDT",
         "midnight",
-        "RAINCHECK_LOCAL_JOBS=watch",
+        "RAINCHECK_LOCAL_JOBS=ebay,watch",
     ],
 )
 def test_rc25_c61_section_contains(needle):
