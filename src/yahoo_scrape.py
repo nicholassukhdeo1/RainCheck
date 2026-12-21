@@ -519,6 +519,9 @@ def main(*, preview=False, send_preview=False):
         root.addHandler(handler)
         root.setLevel(logging.INFO)
     logger.info("Yahoo deals job started")
+    # RC-25 D62: once the digest is out, a retry would email it again, so every later failure
+    # exits 4 instead of 1 and the local runner can tell "failed before sending" from "sent, then failed".
+    digest_sent = False
     try:
         # read the items first: opening the database checks its schema version,
         # so an outdated database fails before any network call
@@ -596,6 +599,7 @@ def main(*, preview=False, send_preview=False):
         if preview:
             logger.info("Preview email sent with %d displayed deals", len(digest.deals))
             return 0
+        digest_sent = True
         # record only after a successful send, and only the deals that were shown
         try:
             record_listing_matches(
@@ -606,14 +610,14 @@ def main(*, preview=False, send_preview=False):
             )
         except Exception as exc:
             logger.error("Post-send listing batch recording failed (%s)", type(exc).__name__)
-            raise SystemExit(1)
+            raise SystemExit(4)
         logger.info("Yahoo digest sent and %d displayed deals recorded", len(digest.deals))
         if failed_item_count:
             logger.error(
                 "Yahoo deals job failed: %d deals sent, %d item failures",
                 len(digest.deals), failed_item_count,
             )
-            raise SystemExit(1)
+            raise SystemExit(4)
         logger.info("Yahoo deals job finished: %d deals, 0 item failures", len(digest.deals))
         return 0
     except SchemaVersionError as exc:
@@ -623,7 +627,7 @@ def main(*, preview=False, send_preview=False):
         raise
     except Exception as exc:
         logger.error("Yahoo deals job failed (%s)", type(exc).__name__)
-        raise SystemExit(1)
+        raise SystemExit(4 if digest_sent else 1)
 
 
 if __name__ == "__main__":
