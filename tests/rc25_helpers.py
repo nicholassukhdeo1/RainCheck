@@ -21,6 +21,18 @@ implementer can read it all at once:
   preflight=None, run_command=None)` returns the exit code (or raises SystemExit).
   `run_command(argv_list)` returns a `subprocess.CompletedProcess`.
 - `local_runner.load_settings(environ, home)` builds Settings from an environment mapping.
+
+Names the spec's review amendment (criteria 62 to 75) does not give, chosen here:
+
+- `local_runner.system_zone(environ=None, localtime_path="/etc/localtime")`: the second keyword
+  parameter is the injectable `localtime` symlink path of criterion 71.
+- The reserve file is `STATE_DIR/stamps/<day>.deals.reserve` (named in the spec); a stamp
+  failure notice carries its text in `Notice.output_tail`, like preflight notices do.
+- The runner's signal line in `runner.log` contains the signal name (`SIGTERM`, `SIGINT`,
+  `SIGHUP`) on exactly one line.
+- Signal tests run `tests/rc25_signal_driver.py` as a real subprocess; it calls the real
+  `local_runner.main(["run"], settings=..., clock=..., notify=..., preflight=...)` so the real
+  handler installation is exercised, with the real `make_executor` and fake job scripts.
 """
 import datetime as dt
 import json
@@ -214,3 +226,26 @@ class RecordingCommands:
     def __call__(self, argv):
         self.commands.append(list(argv))
         return subprocess.CompletedProcess(argv, self.returncode, stdout="", stderr="")
+
+
+class ScriptedCommands:
+    """Like RecordingCommands, but with a return code per launchctl verb and optional raising.
+
+    `returncodes` maps "bootout" or "bootstrap" to an exit code (default 0); `raises` maps a verb
+    to an exception instance to raise instead of returning.  `on_call(verb)` runs before each call.
+    """
+
+    def __init__(self, returncodes=None, raises=None, on_call=None):
+        self.commands = []
+        self.returncodes = returncodes or {}
+        self.raises = raises or {}
+        self.on_call = on_call
+
+    def __call__(self, argv):
+        verb = argv[1]
+        self.commands.append(list(argv))
+        if self.on_call:
+            self.on_call(verb)
+        if verb in self.raises:
+            raise self.raises[verb]
+        return subprocess.CompletedProcess(argv, self.returncodes.get(verb, 0), stdout="", stderr="")

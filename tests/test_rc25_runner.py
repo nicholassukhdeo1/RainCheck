@@ -45,6 +45,8 @@ def test_rc25_c8_stamp_write_failure_leaves_no_stamp_logs_class_and_notifies(
     notifier = FakeNotifier()
     with monkeypatch.context() as patch:
         patch.setattr(os, "replace", broken_replace)
+        # D68: the deals reserve may be renamed onto its stamp; a disk that refuses os.replace refuses os.rename too.
+        patch.setattr(os, "rename", broken_replace)
         attempt(lr, settings, dec20(19, 0), FakeExecutor(lr), notifier)
     assert [name for name in stamp_files(settings) if name.startswith(DAY)] == []
     assert "OSError" in read_log(settings)

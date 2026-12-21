@@ -54,3 +54,19 @@ def test_rc25_c61_section_explains(pattern):
 
 def test_rc25_c61_the_deal_job_description_mentions_exit_4():
     assert re.search(r"exit(s| code)?( with code)? 4\b", README, re.I)
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        r"\b5 attempts\b",
+        r"\b4\b[^.\n]{0,40}\bsummer\b|\bsummer\b[^.\n]{0,40}\b4\b",
+        r"\bwinter\b",
+        r"(re-?running|running)\s+`?(python src/local_runner\.py )?install`?[^.]*replac\w+|replac\w+[^.]*installed copy",
+        r"\b(install|uninstall)\b[^.]{0,80}\bstop\w*[^.]{0,40}\brun in progress|\bstop\w*[^.]{0,40}\brun in progress",
+    ],
+    ids=["five-attempts", "four-in-summer", "winter", "reinstall-replaces", "install-stops-a-run"],
+)
+def test_rc25_c75_section_states_the_amended_behavior(pattern):
+    """Criterion 75: attempts per window, install replaces the installed copy, install/uninstall stop a run."""
+    assert re.search(pattern, _section(), re.I | re.S), pattern

@@ -1,6 +1,7 @@
 """RC-25 criteria 47 to 52: the launchd property list, install, and uninstall (launchctl never runs)."""
 import os
 import plistlib
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -71,12 +72,16 @@ def _plist_path(settings):
 
 
 def test_rc25_c51_install_writes_the_plist_and_bootstraps_it(lr, settings, tmp_path):
+    """Criterion 51 as amended by D69: bootout first, then bootstrap."""
     settings = _install_settings(lr, settings, tmp_path)
     commands = RecordingCommands()
     assert call_main(lr, ["install"], settings=settings, run_command=commands) == 0
     path = _plist_path(settings)
     assert plistlib.loads(path.read_bytes())["Label"] == LABEL
-    assert commands.commands == [["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)]]
+    assert commands.commands == [
+        ["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"],
+        ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)],
+    ]
     assert settings.log_dir.is_dir()
 
 
@@ -112,4 +117,111 @@ def test_rc25_c52_install_refuses_privacy_protected_folders(lr, settings, tmp_pa
     captured = capsys.readouterr()
     assert "README" in captured.out + captured.err
     assert not _plist_path(protected_settings).exists()
+    assert commands.commands == []
+
+
+# ---- Review amendment: criteria 72 to 74 -----------------------------------------------------------
+
+
+def test_rc25_c72_install_boots_out_before_it_writes_the_plist(lr, settings, tmp_path):
+    """Criterion 72: at the moment of bootout the old plist is still there; bootstrap sees the new one."""
+    settings = _install_settings(lr, settings, tmp_path)
+    path = _plist_path(settings)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"OLD PLIST")
+    seen = {}
+
+    def on_call(verb):
+        seen[verb] = path.read_bytes() if path.exists() else None
+
+    commands = ScriptedCommands(on_call=on_call)
+    assert call_main(lr, ["install"], settings=settings, run_command=commands) == 0
+    assert seen["bootout"] == b"OLD PLIST"
+    assert plistlib.loads(seen["bootstrap"])["Label"] == LABEL
+
+
+def test_rc25_c72_install_continues_when_bootout_says_not_loaded(lr, settings, tmp_path):
+    """Criterion 72: a non-zero bootout (not loaded) does not stop install."""
+    settings = _install_settings(lr, settings, tmp_path)
+    commands = ScriptedCommands(returncodes={"bootout": 3})
+    assert call_main(lr, ["install"], settings=settings, run_command=commands) == 0
+    assert [command[1] for command in commands.commands] == ["bootout", "bootstrap"]
+    assert _plist_path(settings).exists()
+
+
+def test_rc25_c72_a_failed_bootstrap_exits_1_and_says_to_run_install_again(lr, settings, tmp_path, capsys):
+    """Criterion 72: bootstrap failure gives exit 1 and a message to run install again."""
+    settings = _install_settings(lr, settings, tmp_path)
+    commands = ScriptedCommands(returncodes={"bootstrap": 5})
+    assert call_main(lr, ["install"], settings=settings, run_command=commands) == 1
+    captured = capsys.readouterr()
+    message = (captured.out + captured.err).lower()
+    assert "install" in message and "again" in message
+
+
+def test_rc25_c72_running_install_twice_succeeds(lr, settings, tmp_path):
+    """Criterion 72: installing over an installed copy works and boots out each time."""
+    settings = _install_settings(lr, settings, tmp_path)
+    commands = ScriptedCommands()
+    assert call_main(lr, ["install"], settings=settings, run_command=commands) == 0
+    assert call_main(lr, ["install"], settings=settings, run_command=commands) == 0
+    assert [command[1] for command in commands.commands] == ["bootout", "bootstrap", "bootout", "bootstrap"]
+
+
+@pytest.mark.parametrize("verb", ["bootout", "bootstrap"])
+@pytest.mark.parametrize(
+    "error",
+    [subprocess.TimeoutExpired(["launchctl"], 30), FileNotFoundError("launchctl"), OSError("boom")],
+    ids=["timeout", "missing-launchctl", "oserror"],
+)
+def test_rc25_c73_install_survives_launchctl_raising(lr, settings, tmp_path, capsys, verb, error):
+    """Criterion 73: TimeoutExpired or OSError from launchctl gives exit 1 and one error line, no traceback."""
+    settings = _install_settings(lr, settings, tmp_path)
+    commands = ScriptedCommands(raises={verb: error})
+    assert call_main(lr, ["install"], settings=settings, run_command=commands) == 1
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.out + captured.err
+    assert len([line for line in captured.err.splitlines() if line.strip()]) == 1
+
+
+@pytest.mark.parametrize(
+    "error",
+    [subprocess.TimeoutExpired(["launchctl"], 30), FileNotFoundError("launchctl"), OSError("boom")],
+    ids=["timeout", "missing-launchctl", "oserror"],
+)
+def test_rc25_c73_a_failed_uninstall_exits_1_and_keeps_the_plist(lr, settings, tmp_path, capsys, error):
+    """Criterion 73: uninstall with a raising launchctl exits 1, prints one line, and keeps the plist."""
+    settings = _install_settings(lr, settings, tmp_path)
+    call_main(lr, ["install"], settings=settings, run_command=ScriptedCommands())
+    capsys.readouterr()
+    commands = ScriptedCommands(raises={"bootout": error})
+    assert call_main(lr, ["uninstall"], settings=settings, run_command=commands) == 1
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.out + captured.err
+    assert len([line for line in captured.err.splitlines() if line.strip()]) == 1
+    assert _plist_path(settings).exists()
+
+
+@pytest.mark.parametrize("protected", ["Desktop", "Documents", "Downloads"])
+def test_rc25_c74_install_refuses_when_the_protected_folder_is_a_symlink(
+    lr, settings, tmp_path, capsys, protected
+):
+    """Criterion 74: ~/Desktop (etc.) is a symlink and the checkout is inside its target."""
+    target = tmp_path / "elsewhere" / protected
+    repo = target / "RainCheck"
+    repo.mkdir(parents=True)
+    Path(settings.home).mkdir(parents=True)
+    (Path(settings.home) / protected).symlink_to(target)
+    linked = lr.Settings(
+        state_dir=settings.state_dir,
+        log_dir=settings.log_dir,
+        repo_root=repo,
+        local_zone=settings.local_zone,
+        home=settings.home,
+    )
+    commands = RecordingCommands()
+    assert call_main(lr, ["install"], settings=linked, run_command=commands) == 1
+    captured = capsys.readouterr()
+    assert "README" in captured.out + captured.err
+    assert not _plist_path(linked).exists()
     assert commands.commands == []
