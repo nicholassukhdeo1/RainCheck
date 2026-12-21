@@ -23,7 +23,7 @@ CATALOG_PATH = SRC_DIR / "catalog.json"
 # the schema version this code expects. it lives inside the database file
 # itself (PRAGMA user_version), so every database knows which shape it has.
 # schema.sql always describes this version.
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # how to upgrade an existing database, one step at a time.
 # the key is the version you END UP at, the value is the statements to get there.
@@ -127,6 +127,17 @@ MIGRATIONS = {
         "FOREIGN KEY (run_id, auction_id) REFERENCES watch_run_listings(run_id, auction_id) ON DELETE CASCADE, "
         "CHECK (error = 0 OR passed = 0), "
         "CHECK ((error = 1) = (reason GLOB 'error: *')))",
+    ),
+    7: (
+        # which listings the bids email already sent (RC-24c1). only creates a table, so no existing row changes.
+        # no IF NOT EXISTS, like migrations 2 and 6: a leftover table makes the step fail instead of being reused.
+        "CREATE TABLE watch_emailed_listings ("
+        "yahoo_brand_id TEXT NOT NULL CHECK (length(yahoo_brand_id) > 0 AND yahoo_brand_id NOT GLOB '*[^0-9]*'), "
+        "auction_id TEXT NOT NULL, "
+        "run_id INTEGER NOT NULL, "
+        "emailed_at TEXT NOT NULL, "
+        "PRIMARY KEY (yahoo_brand_id, auction_id), "
+        "FOREIGN KEY (run_id, auction_id) REFERENCES watch_run_listings(run_id, auction_id))",
     ),
 }
 
@@ -1408,6 +1419,54 @@ def record_watch_run(
             )
             conn.commit()
             return run_id
+        except BaseException:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+
+def get_emailed_auction_ids(yahoo_brand_id: str) -> set[str]:
+    """The auction IDs the bids email already sent for one brand. Read-only: never writes or commits."""
+    with closing(get_connection()) as conn:
+        return {
+            row[0]
+            for row in conn.execute(
+                "SELECT auction_id FROM watch_emailed_listings WHERE yahoo_brand_id = ?",
+                (yahoo_brand_id,),
+            )
+        }
+
+
+@contextmanager
+def recording_watch_email(yahoo_brand_id: str, run_id: int, auction_ids: Iterable[str], emailed_at: datetime):
+    """
+    Mark listings as emailed around the send: rows go in first, and commit only if the block ends normally.
+
+    Why insert before the send: nearly everything that can go wrong with the database (locked, read-only,
+    wrong run, already emailed) then happens before the email leaves, so nothing was sent and a retry is safe.
+    Only the final commit can still fail after the send. The cost is a write lock held during the send,
+    which is fine because the runner runs one job at a time.
+    Input is validated first (ValueError, no connection opened).
+    """
+    ids = tuple(auction_ids)
+    if not isinstance(yahoo_brand_id, str) or re.fullmatch(r"[0-9]+", yahoo_brand_id) is None:
+        raise ValueError("yahoo_brand_id must contain only ASCII digits")
+    if not ids:
+        raise ValueError("auction_ids must not be empty")
+    if any(not isinstance(auction_id, str) or not auction_id for auction_id in ids):
+        raise ValueError("every auction ID must be a non-empty string")
+    stamp = _aware_utc(emailed_at, "emailed_at").isoformat()
+
+    with closing(get_connection()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.executemany(
+                "INSERT INTO watch_emailed_listings (yahoo_brand_id, auction_id, run_id, emailed_at) "
+                "VALUES (?,?,?,?)",
+                [(yahoo_brand_id, auction_id, run_id, stamp) for auction_id in ids],
+            )
+            yield
+            conn.commit()
         except BaseException:
             if conn.in_transaction:
                 conn.rollback()
