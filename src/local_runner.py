@@ -575,14 +575,30 @@ def notify_by_email(notice, settings):
 # ---- Run attempt -----------------------------------------------------------------------------------
 
 
-def run_attempt(*, now, settings, execute, notify, preflight, force=False):
+def run_attempt(*, now, settings, execute, notify, preflight, force=False, stop=None):
     """One attempt: run every selected job that has no stamp for today.  Returns 0 if none is pending after."""
-    lock_fd = _take_lock(settings)
+    stop = stop or StopRequest()
+    window = schedule_window(now, settings)
+    # Checked before the lock, so a broken state folder cannot email you every hour before the window opens.
+    if now < window.opens_at and not force:
+        _log(settings, f"the window for {window.key} has not opened yet; nothing to do")
+        return 0
+    try:
+        lock_fd = _take_lock(settings)
+    except OSError as error:
+        problem = f"could not open the state folder or lock file ({type(error).__name__})"
+        _log(settings, f"preflight failed: {problem}")
+        _send(
+            notify,
+            settings,
+            Notice(window.key, "preflight", "failed", None, problem, _will_retry(now, window, settings)),
+        )
+        return 1
     if lock_fd is None:
         _log(settings, "another RainCheck run is in progress; exiting")
         return 0
     try:
-        return _locked_attempt(now, settings, execute, notify, preflight, force)
+        return _locked_attempt(now, window, settings, execute, notify, preflight, stop)
     finally:
         os.close(lock_fd)
 
@@ -595,12 +611,54 @@ def _send(notify, settings, notice):
         _log(settings, f"notice for {notice.job} could not be emailed ({type(error).__name__})")
 
 
-def _locked_attempt(now, settings, execute, notify, preflight, force):
-    window = schedule_window(now, settings)
-    if now < window.opens_at and not force:
-        _log(settings, f"the window for {window.key} has not opened yet; nothing to do")
-        return 0
+def _reserve_path(settings, day, job_name):
+    return Path(settings.state_dir) / "stamps" / f"{day.isoformat()}.{job_name}.reserve"
 
+
+def _write_reserve(settings, day, job_name):
+    """Set aside disk space before the digest can be sent, so that its stamp can always be written (D68)."""
+    path = _reserve_path(settings, day, job_name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as reserve_file:
+        reserve_file.write(bytes(RESERVE_BYTES))
+        reserve_file.flush()
+        os.fsync(reserve_file.fileno())
+
+
+def _remove_reserve(settings, day, job_name):
+    # Never fatal: a leftover reserve is not a stamp, and the next start overwrites it.
+    try:
+        _reserve_path(settings, day, job_name).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _stamp_or_notice(settings, window, job, outcome, result, started_at, finished_at, reserved):
+    """Write the stamp.  Returns None when it exists afterwards, otherwise the notice to send."""
+    try:
+        _write_stamp(settings, window.key, job.name, outcome, result.exit_code, started_at, finished_at)
+        return None
+    except OSError as error:
+        stamp_error = type(error).__name__
+    _log(settings, f"could not write the stamp for {job.name} ({stamp_error})")
+    will_retry = _will_retry(finished_at, window, settings)
+    text = f"could not write the completion stamp ({stamp_error})"
+    if reserved:
+        try:
+            # A rename needs no new disk space, and any file at the stamp path counts as complete.
+            os.replace(_reserve_path(settings, window.key, job.name), _stamp_path(settings, window.key, job.name))
+            will_retry = False
+            text += "; the reserved file was renamed into its place, so the digest will not be sent again"
+        except OSError as rename_error:
+            text += (
+                f" and the reserved file could not be renamed either ({type(rename_error).__name__}). "
+                "The digest was sent and may be sent again at the next hourly start. "
+                "To prevent that, free disk space, or set RAINCHECK_LOCAL_JOBS=watch in .env"
+            )
+    return Notice(window.key, job.name, "stamp_failed", result.exit_code, text, will_retry)
+
+
+def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
     # The jobs read the same .env; loading it here also lets it set RAINCHECK_LOCAL_JOBS and the DB path.
     load_dotenv(dotenv_path=Path(settings.repo_root) / ".env", override=False)
     problem = None
@@ -625,8 +683,13 @@ def _locked_attempt(now, settings, execute, notify, preflight, force):
     if sendemail.is_dry_run():
         _log(settings, "DRY RUN is on: no email is sent")
 
+    # A stop is looked for before each slow step.  A deliberate stop sends no notice.
+    if stop.requested:
+        return 1
     if problem is None:
         problem = preflight()
+    if stop.requested:
+        return 1
     if problem:
         _log(settings, f"preflight failed: {problem}")
         _send(
@@ -654,6 +717,29 @@ def _locked_attempt(now, settings, execute, notify, preflight, force):
 
     _log(settings, f"attempt for {window.key}: pending {', '.join(job.name for job in pending) or 'none'}")
     for job in pending:
+        if stop.requested:
+            break
+        # Only the deal job needs a reserve: the other jobs are safe to rerun if their stamp is lost.
+        reserved = job.name == "deals"
+        if reserved:
+            try:
+                _write_reserve(settings, window.key, job.name)
+            except OSError as error:
+                _log(settings, f"could not reserve the stamp for {job.name} ({type(error).__name__})")
+                _send(
+                    notify,
+                    settings,
+                    Notice(
+                        window.key,
+                        job.name,
+                        "failed",
+                        None,
+                        "The digest was not sent because its completion stamp could not be saved "
+                        f"({type(error).__name__}).",
+                        _will_retry(current(), window, settings),
+                    ),
+                )
+                continue
         started_at = current()
         try:
             result = execute(job)
@@ -663,34 +749,20 @@ def _locked_attempt(now, settings, execute, notify, preflight, force):
             result = JobResult(exit_code=None, timed_out=False, output_tail=type(error).__name__)
         finished_at = current()
         outcome = classify(job.name, result)
+        notice = None
         if outcome != "failed":
-            try:
-                _write_stamp(
-                    settings, window.key, job.name, outcome, result.exit_code, started_at, finished_at
-                )
-            except OSError as error:
-                _log(settings, f"could not write the stamp for {job.name} ({type(error).__name__})")
-                _send(
-                    notify,
-                    settings,
-                    Notice(
-                        window.key,
-                        job.name,
-                        "stamp_failed",
-                        result.exit_code,
-                        f"could not write the completion stamp ({type(error).__name__})",
-                        _will_retry(finished_at, window, settings),
-                    ),
-                )
+            # Even when a signal arrived while the job ran, a complete outcome is stamped.
+            notice = _stamp_or_notice(
+                settings, window, job, outcome, result, started_at, finished_at, reserved
+            )
+        if reserved:
+            _remove_reserve(settings, window.key, job.name)
+        if notice is None:
+            if outcome == "ok":
                 continue
-        if outcome == "ok":
-            continue
-        # Exit 3 from watch and exit 4 from deals are done for the day, so they are not retried.
-        retry = outcome == "failed" and _will_retry(finished_at, window, settings)
-        _send(
-            notify,
-            settings,
-            Notice(
+            # Exit 3 from watch and exit 4 from deals are done for the day, so they are not retried.
+            retry = outcome == "failed" and _will_retry(finished_at, window, settings)
+            notice = Notice(
                 window.key,
                 job.name,
                 outcome,
@@ -698,8 +770,9 @@ def _locked_attempt(now, settings, execute, notify, preflight, force):
                 result.output_tail,
                 retry,
                 timed_out=result.timed_out,
-            ),
-        )
+            )
+        if not stop.requested:
+            _send(notify, settings, notice)
 
     still_pending = any(not _stamp_exists(settings, window.key, job.name) for job in jobs)
     return 1 if (still_pending or watch_problem) else 0
@@ -871,14 +944,32 @@ def main(
         return command_install(settings, run_command or _default_run_command)
     if args.command == "uninstall":
         return command_uninstall(settings, run_command or _default_run_command)
-    return run_attempt(
-        now=clock(),
-        settings=settings,
-        execute=execute or make_executor(settings),
-        notify=notify or (lambda notice: notify_by_email(notice, settings)),
-        preflight=preflight or database_preflight,
-        force=args.now,
-    )
+    return _run_command(args, settings, clock, execute, notify, preflight)
+
+
+def _run_command(args, settings, clock, execute, notify, preflight):
+    """The `run` command: install the stop handlers, run one attempt, and restore the old handlers."""
+    stop = StopRequest()
+    previous = {number: signal.signal(number, stop.handler) for number in STOP_SIGNALS}
+    try:
+        code = run_attempt(
+            now=clock(),
+            settings=settings,
+            execute=execute or make_executor(settings, stop=stop),
+            notify=notify or (lambda notice: notify_by_email(notice, settings)),
+            preflight=preflight or database_preflight,
+            force=args.now,
+            stop=stop,
+        )
+        if stop.requested:
+            name = signal.Signals(stop.signum).name
+            _log(settings, f"stopped by {name}")
+            return 128 + stop.signum
+        return code
+    finally:
+        for number, handler in previous.items():
+            # signal.signal returns None for a handler that was not set from Python.
+            signal.signal(number, handler if handler is not None else signal.SIG_DFL)
 
 
 if __name__ == "__main__":
