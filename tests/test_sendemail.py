@@ -76,6 +76,11 @@ def test_c21_real_path_uses_gmail_smtp_with_login_and_sendmail(monkeypatch):
     record = {"init": [], "starttls": 0, "login": [], "sendmail": []}
 
     class FakeSMTP:
+        esmtp_features = {}
+
+        def ehlo(self):
+            pass
+
         def __init__(self, *args, **kwargs):
             record["init"].append(args)
 
@@ -113,6 +118,11 @@ def test_rc03b_c47_smtp_connection_has_a_30_second_timeout(monkeypatch):
     inits = []
 
     class FakeSMTP:
+        esmtp_features = {}
+
+        def ehlo(self):
+            pass
+
         def __init__(self, *args, **kwargs):
             inits.append((args, kwargs))
 
@@ -148,6 +158,11 @@ def _recording_smtp(monkeypatch, *, fail_in=None):
     sent = []
 
     class FakeSMTP:
+        esmtp_features = {}
+
+        def ehlo(self):
+            pass
+
         def __init__(self, *args, **kwargs):
             if fail_in == "init":
                 raise OSError("down")
@@ -224,6 +239,11 @@ def test_rc10_c25_real_smtp_logs_outcome_without_credentials_or_message(
     monkeypatch.setenv("RECEIVER_EMAIL", "receiver-private@example.com")
 
     class FakeSMTP:
+        esmtp_features = {}
+
+        def ehlo(self):
+            pass
+
         def __init__(self, *args, **kwargs):
             pass
         def __enter__(self):
@@ -342,3 +362,103 @@ def test_rc19_c21_dry_run_prints_markup_without_image_bytes_or_base64(monkeypatc
     assert '<img src="cid:safe-cid">' in output
     assert "DO-NOT-PRINT-IMAGE-BYTES" not in output
     assert "RE8tTk9ULVBSSU5ULUlNQUdFLUJZVEVT" not in output
+
+
+class ScriptedGmailSocket:
+    """Answers SMTP commands the way Gmail did on 2026-12-21: 535 to the first login, then it hangs up."""
+
+    def __init__(self, accept_login):
+        self.accept_login = accept_login
+        self.commands = []
+        self.replies = [b"220 ready\r\n"]
+        self.closed_by_server = False
+        self.in_message = False
+
+    def sendall(self, data):
+        text = data.decode("utf-8")
+        if self.in_message:
+            if text.endswith("\r\n.\r\n"):
+                self.in_message = False
+                self.replies.append(b"250 accepted\r\n")
+            return
+        words = text.split()
+        verb = words[0].upper()
+        self.commands.append(" ".join(words[:2]) if verb == "AUTH" else verb)
+        if self.closed_by_server:
+            return
+        if verb == "EHLO":
+            self.replies += [b"250-hello\r\n", b"250 AUTH LOGIN PLAIN XOAUTH2\r\n"]
+        elif verb == "AUTH" and self.accept_login:
+            self.replies.append(b"235 accepted\r\n")
+        elif verb == "AUTH":
+            self.replies.append(b"535 5.7.8 Username and Password not accepted for a@example.com\r\n")
+            self.closed_by_server = True
+        elif verb == "QUIT":
+            self.replies.append(b"221 bye\r\n")
+        elif verb == "DATA":
+            self.in_message = True
+            self.replies.append(b"354 go ahead\r\n")
+        else:
+            self.replies.append(b"250 ok\r\n")
+
+    def makefile(self, mode):
+        return self
+
+    def readline(self, limit=-1):
+        # an empty read is how a closed connection looks to smtplib
+        return self.replies.pop(0) if self.replies else b""
+
+    def close(self):
+        pass
+
+
+def _install_scripted_gmail(monkeypatch, *, accept_login):
+    """Runs Python's real smtplib login code against a scripted server; only the socket and TLS are fake."""
+    monkeypatch.delenv("RAINCHECK_DRY_RUN", raising=False)
+    monkeypatch.setenv("SENDER_EMAIL", "a@example.com")
+    monkeypatch.setenv("SENDER_PASSWORD", "made-up-password")
+    monkeypatch.setenv("RECEIVER_EMAIL", "b@example.com")
+    gmail = ScriptedGmailSocket(accept_login)
+
+    class ScriptedSMTP(smtplib.SMTP):
+        def __init__(self, host, port, timeout):
+            # a fixed local_hostname avoids a DNS lookup
+            super().__init__(host, port, local_hostname="localhost", timeout=timeout)
+
+        def _get_socket(self, host, port, timeout):
+            return gmail
+
+        def starttls(self):
+            # like the real method, forget what the server said before encryption
+            self.ehlo_resp = None
+            self.esmtp_features = {}
+            self.does_esmtp = False
+            return 220, b"ready"
+
+    monkeypatch.setattr(smtplib, "SMTP", ScriptedSMTP)
+    return gmail
+
+
+def test_rejected_login_is_logged_as_a_rejection_not_a_disconnect(monkeypatch, caplog):
+    gmail = _install_scripted_gmail(monkeypatch, accept_login=False)
+
+    assert sendemail.send_email("Subject", "<p>html</p>", "text") is False
+
+    assert "SMTPAuthenticationError" in caplog.text
+    assert "Gmail rejected the login with code 535" in caplog.text
+    assert "SENDER_PASSWORD" in caplog.text
+    assert "SMTPServerDisconnected" not in caplog.text
+    # the log never holds the password, the address, or the server's own text
+    assert "made-up-password" not in caplog.text
+    assert "a@example.com" not in caplog.text
+    # one rejected attempt is enough; a second would only hit the closed connection
+    assert [c for c in gmail.commands if c.startswith("AUTH")] == ["AUTH PLAIN"]
+
+
+def test_accepted_login_still_sends_through_real_smtplib(monkeypatch):
+    gmail = _install_scripted_gmail(monkeypatch, accept_login=True)
+
+    assert sendemail.send_email("Subject", "<p>html</p>", "text") is True
+
+    assert gmail.commands.count("AUTH PLAIN") == 1
+    assert "DATA" in gmail.commands

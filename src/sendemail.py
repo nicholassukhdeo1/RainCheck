@@ -74,10 +74,22 @@ def send_email(subject, html_body, text_body, *, inline_images=()):
         with smtplib.SMTP('smtp.gmail.com', 587, timeout=30) as server:
             # encrypt the connection before logging in
             server.starttls()
+            # Use one login method only. smtplib tries every method the server offers, but Gmail
+            # hangs up after rejecting the first, so the rejection would be reported as a disconnect.
+            server.ehlo()
+            server.esmtp_features["auth"] = "PLAIN"
             server.login(sender_email, sender_password)
             server.sendmail(sender_email, receiver_email, msg.as_string())
             logger.info("Digest email sent")
         return True
+    except smtplib.SMTPAuthenticationError as exc:
+        # the code only: the server's own text could repeat the address
+        logger.error(
+            "Unable to send email (%s): Gmail rejected the login with code %s; "
+            "check SENDER_EMAIL and SENDER_PASSWORD",
+            type(exc).__name__, exc.smtp_code,
+        )
+        return False
     except Exception as exc:
         logger.error("Unable to send email (%s)", type(exc).__name__)
         # the caller must know, so it doesn't record deals that were never emailed
