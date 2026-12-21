@@ -1,6 +1,6 @@
 # RC-25: Local daily runner on macOS
 
-**Status:** Approved by Nick on 2026-12-20 (design decisions D49 to D67).
+**Status:** Approved by Nick on 2026-12-20 (design decisions D49 to D67); amended 2026-12-20 after review with D68 and D69 (see "Review amendment").
 **Backlog item:** RC-25 (not yet in `docs/BACKLOG.md`; the implementer adds the entry, see "Files touched")
 
 ## Summary
@@ -91,7 +91,7 @@ Nick answered the 11 open questions of the first draft; the IDs are the ones on 
   Applied in "Schedule window" and criteria 3, 4, and 21.
 - **Confirmed consequence of D57 plus D58 (Nick, "Keep it"):** the window opens at 19:00 EST (20:00 EDT) and closes at the Mac's local midnight, which is 5 hours in winter and 4 hours in summer.
   An evening with the Mac closed or off from the opening time to midnight has no run that day, and there is no catch-up the next morning: the next morning is a new local date whose window does not open until that evening.
-  Failed jobs likewise get at most 5 hourly retries (4 in summer).
+  Failed jobs likewise get at most 5 attempts (4 retries), or 4 attempts (3 retries) in summer.
   Nick accepted this; criterion 4 tests it, and "Edge cases" records it.
 - **D59 (question 3, how Nick is notified):** option A, an email through the existing Gmail sender, `sendemail.send_email`.
   A Gmail failure cannot be reported by email, so it is written to `runner.log` only.
@@ -325,7 +325,7 @@ The real notifier sends an email with `sendemail.send_email(subject, html, text)
 - No `KeepAlive`, no `EnvironmentVariables` (the runner loads `.env` itself), and no secrets.
 
 The agent is a per-user LaunchAgent at `~/Library/LaunchAgents/com.raincheck.local-runner.plist`, so it runs only while Nick is logged in.
-`install` first refuses, with exit 1 and a message pointing to the README's move step, when `REPO_ROOT` is inside `~/Desktop`, `~/Documents`, `~/Downloads`, or `~/Library/Mobile Documents` (iCloud Drive) (D64); it then writes the plist with `sys.executable` and `REPO_ROOT`, creates `LOG_DIR`, and runs `launchctl bootstrap gui/<uid> <plist path>`.
+`install` first refuses, with exit 1 and a message pointing to the README's move step, when `REPO_ROOT` is inside `~/Desktop`, `~/Documents`, `~/Downloads`, or `~/Library/Mobile Documents` (iCloud Drive) (D64); it then removes any installed copy with `launchctl bootout gui/<uid>/com.raincheck.local-runner`, tolerating "not loaded" (D69), writes the plist with `sys.executable` and `REPO_ROOT`, creates `LOG_DIR`, and runs `launchctl bootstrap gui/<uid> <plist path>`.
 `uninstall` runs `launchctl bootout gui/<uid>/com.raincheck.local-runner`, tolerating "not loaded", and deletes the plist; it leaves stamps and logs in place.
 Because of `RunAtLoad`, installing after the window opens starts the day's run right away; the README says so.
 Tests never call `launchctl`; the command runner is injected.
@@ -433,7 +433,7 @@ Unless stated, tests call the runner's functions in-process with a fake clock, f
 48. The plist's `StartCalendarInterval` is `[{"Minute": 0}]`, and it has no `StartInterval` and no `KeepAlive` key.
 49. `StandardOutPath` and `StandardErrorPath` are both `<log_dir>/launchd.log`.
 50. The plist contains no `EnvironmentVariables` key and none of the strings `PASSWORD`, `SECRET`, or `CLIENT_ID`.
-51. `install` (with a repository root outside the protected folders) writes the plist into an injected LaunchAgents folder and runs exactly `["launchctl", "bootstrap", "gui/<uid>", <plist path>]`; `uninstall` runs exactly `["launchctl", "bootout", "gui/<uid>/com.raincheck.local-runner"]`, deletes the plist, leaves stamps and logs, and exits 0 when the agent is not loaded.
+51. `install` (with a repository root outside the protected folders) writes the plist into an injected LaunchAgents folder and runs exactly two commands in order, `["launchctl", "bootout", "gui/<uid>/com.raincheck.local-runner"]` and then `["launchctl", "bootstrap", "gui/<uid>", <plist path>]` (amended by D69; see criterion 72); `uninstall` runs exactly `["launchctl", "bootout", "gui/<uid>/com.raincheck.local-runner"]`, deletes the plist, leaves stamps and logs, and exits 0 when the agent is not loaded.
 52. With a fake home folder, `install` from a repository root under `<home>/Desktop`, `<home>/Documents`, `<home>/Downloads`, or `<home>/Library/Mobile Documents` exits 1, prints a message that names the README's move step, writes no plist, and runs no `launchctl` command.
 
 ### Command line
@@ -471,6 +471,74 @@ Unless stated, tests call the runner's functions in-process with a fake clock, f
 - **Dry run left on:** if `.env` sets `RAINCHECK_DRY_RUN`, the digest and the notices are printed into `runner.log`, and the deal job is stamped `ok`; the runner logs `DRY RUN is on: no email is sent` at the start of every attempt so the log shows why no email arrived.
 - **The review page marker is unacknowledged:** every watch run exits 3 (D47), so Nick gets an email every day until he runs `--ack`.
 - **First local run:** the fresh database makes the first digest larger than usual (see "Facts found while planning").
+
+## Review amendment (2026-12-20)
+
+The first review requested changes: two paths could send the digest twice, plus smaller problems.
+This section wins wherever it differs from the text above.
+
+### Decisions
+
+- **D68 (review question 1, protecting "never resend" when files cannot be written):** option A, check before sending.
+  Options considered: A, prove the `deals` stamp can be written before starting the job, and skip the job when it cannot; B, run the job as before and only fall back and warn afterwards.
+  Applied in "Reserving the deals stamp" and criteria 66 to 69.
+- **D69 (review question 2, `install` when already installed):** option A, `install` boots out any installed copy first.
+  Options considered: A, boot out and then bootstrap; B, fail with a hint to run `uninstall`.
+  Applied in "The launchd agent" and criteria 51 and 72.
+
+### Stopping the runner stops its job
+
+Jobs run in their own session, so a signal sent to the runner never reaches them.
+Before this amendment, a stopped runner left its job running with no stamp, so `deals` could send the digest and the next start would send it again.
+
+- The `run` command handles `SIGTERM` (sent by `launchctl bootout`, logout, and shutdown), `SIGINT` (Ctrl-C), and `SIGHUP` (closing the terminal window).
+- While a job is running, the signal stops the job's whole process group exactly as a timeout does: `SIGTERM`, up to 10 seconds, then `SIGKILL`.
+- If the job nevertheless finished with a complete outcome (for example `deals` exits 0 or 4), its stamp is written before the runner exits.
+- A signal that arrives between a job's exit and its stamp never prevents that stamp.
+- No later job starts, no notice is sent (a stop is deliberate), one line in `runner.log` names the signal, and the runner exits with 128 plus the signal number: 143, 130, or 129.
+- More signals during this cleanup are ignored.
+- The previous signal handlers are restored when `main` returns.
+- `SIGKILL` and a power loss cannot be handled; D62 already accepts them.
+
+### Reserving the deals stamp (D68)
+
+Before `deals` starts, the runner writes `STATE_DIR/stamps/<key>.deals.reserve`: 4096 bytes, flushed with `fsync`.
+This file is not a stamp, so it never counts as complete.
+
+- If the reserve cannot be written (`OSError`), `deals` is not started, the later jobs still run, and one notice is sent with job `deals`, outcome `failed`, and text that says the digest was not sent because its completion stamp could not be saved, plus the error class name.
+  The job stays pending and is tried again at the next hourly start.
+- After a complete outcome, the stamp is written as before and the reserve is deleted.
+- If writing the stamp fails, the reserve is renamed onto the stamp path.
+  A rename needs no new disk space, and an existing stamp file counts as complete whatever it contains (criterion 9), so the digest is not resent.
+  The notice has outcome `stamp_failed` and `will_retry` false.
+- If the rename fails too, the notice has outcome `stamp_failed` and says plainly that the digest was sent and may be sent again, and how to prevent it: free disk space, or set `RAINCHECK_LOCAL_JOBS=watch`.
+- After a failed outcome the reserve is deleted, and a failure to delete it is ignored; a leftover reserve is overwritten by the next start.
+
+Only `deals` needs a reserve, because the other jobs are safe to rerun.
+
+### Acceptance criteria added
+
+62. With a real runner process running a real `deals` child that would write a marker file after a few seconds, `SIGTERM`, `SIGINT`, and `SIGHUP` to the runner each make it exit 143, 130, and 129; the child's process group is gone, the marker file is never written, no stamp and no reserve remain, and a following start runs `deals`.
+63. When the signalled `deals` child catches `SIGTERM` and exits 0, its `ok` stamp exists after the runner exits, and the next start does not run `deals`.
+64. After a signal, no later job starts, no notice is sent, and `runner.log` has one line naming the signal; the lock is free.
+65. If reading the output tail or writing the end line fails with `OSError` after the child exited, `execute` still returns the child's real exit code, so `deals` exiting 0 is stamped and not run again.
+66. When the reserve cannot be written, `deals` is not executed, no `deals` stamp exists, the other jobs run, one `deals` notice says the digest was not sent, and `run_attempt` returns 1; a later start with a writable folder runs `deals` once.
+67. When `os.replace` of the temporary stamp file fails after `deals` exits 0 or 4 but the reserve can be renamed, the stamp exists, the notice is `stamp_failed` with `will_retry` false, the next start does not run `deals`, and `status` shows the job as done.
+68. When both fail, the notice text says the digest may be sent again and contains `RAINCHECK_LOCAL_JOBS=watch`.
+69. After a normal attempt no `.reserve` file remains, and a leftover `.reserve` file alone does not count as complete.
+70. When the log folder cannot be written, `run` does not crash: runner lines go to stderr and problems are still emailed.
+    When the state folder or the lock file cannot be opened, one notice with job `preflight` naming the error class is sent, no job runs, and the exit code is 1.
+71. `system_zone` returns the named zone for `TZ=Asia/Tokyo`, for `TZ=:Asia/Tokyo`, and for an absolute `TZ=/usr/share/zoneinfo/Asia/Tokyo`; without `TZ` it reads an injectable `localtime` symlink path, by default `/etc/localtime`; with neither usable it returns the current fixed offset.
+72. `install` runs `bootout` before it writes the plist, continues when `bootout` returns non-zero, and exits 1 with a message to run `install` again when `bootstrap` fails.
+    Running `install` twice succeeds.
+73. A `subprocess.TimeoutExpired` or `OSError` from `launchctl` makes `install` and `uninstall` exit 1 with a one-line error and no traceback; a failed `uninstall` keeps the plist.
+74. `install` also refuses when a protected folder is itself a symlink and the checkout is inside its target.
+75. The README says a failing job gets at most 5 attempts in winter and 4 in summer, that rerunning `install` replaces the installed copy, and that `install` and `uninstall` stop a run in progress.
+
+### Edge case accepted
+
+If the disk fills up while `deals` is running, the job itself may fail to report exit 4 after sending, because it cannot write its own output.
+The reserve makes this unlikely, since the disk had space when the job started, and it is the same class of rare loss that D62 accepts.
 
 ## Test plan
 
@@ -510,6 +578,7 @@ None of `src/schema.sql`, `src/db.py`, or `src/catalog.json` is changed, so RC-2
 ## Open questions
 
 None; all 11 are settled as D57 to D67, and Nick confirmed the consequence of D57 plus D58.
+The review raised two more, settled as D68 and D69.
 
 ## Rollback
 
