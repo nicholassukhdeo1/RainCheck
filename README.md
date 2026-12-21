@@ -258,6 +258,15 @@ If that file cannot be written, the deal job does not start and you are emailed.
 .venv/bin/python src/local_runner.py uninstall   # remove the agent (stamps and logs stay)
 ```
 
+Plain `run`, without `--now`, is what launchd starts every hour; before the window opens it does nothing.
+A job that finishes under `run --now` counts as done for that local day, so running it in the morning means that evening's scheduled run skips that job.
+In a terminal, `run` shows only the runner's own progress lines.
+Each job's full output goes to `runner.log`, which you can follow with:
+
+```bash
+tail -f ~/Library/Logs/RainCheck/runner.log
+```
+
 ### Where things are stored
 
 - `STATE_DIR` is `~/Library/Application Support/RainCheck/`, or `RAINCHECK_STATE_DIR` if set.
