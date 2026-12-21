@@ -52,6 +52,25 @@ It is Python 3 with a SQLite database.
 - Commit messages never include a Co-Authored-By trailer or any AI attribution.
 - Never manually edit auto-generated files.
 
+## Notion logging for RainCheck
+
+During RainCheck work, save the following useful outcomes from Codex or Claude interactions in the existing Notion pages under School / RainCheck (https://app.notion.com/p/370206c9544a80549a25e17b80cd1207).
+This is standing authorization to save these outcomes without asking again each time.
+Keep concise records of the outcomes, rather than full chat transcripts or routine progress messages.
+
+- **Design decisions and open design questions:** use Design Decisions (https://app.notion.com/p/426206c9544a81f89028f30f55f5073d), following the existing decision fields and Pending-toggle rules in this file.
+- **Teach-back and interview preparation questions:** use Interview Q&A (https://app.notion.com/p/426206c9544a814f85a0e556269e039a), with the pull request, relevant files, and a short answer to say out loud.
+- **Substantive learning explanations worth revisiting:** use Education (https://app.notion.com/p/370206c9544a80f797f0c2d20cbb97e1), updating the matching topic page or creating a clearly named topic page beneath it.
+- **Durable project facts, implementation caveats, or operating notes:** use Important Project Notes (https://app.notion.com/p/371206c9544a8075b0f0dea832c69a23).
+  Keep feature specifications and implementation handoffs in the repository as required by the feature workflow, and link them from Notion when useful.
+
+Read the destination before editing, reuse existing entries instead of duplicating them, and preserve the user's notes.
+Save each outcome in the most appropriate destination and link related records when useful.
+Never save secrets.
+Complete applicable logging before the final response, verify the saved content, and include links to the entries added or updated.
+Check the current Notion connection instead of assuming Codex lacks access.
+If Notion is unavailable or a save fails, say exactly what was not saved and include the intended entries in the final response for later saving.
+
 ## How to work on a feature
 
 The user is learning and prioritizes quality, simplicity, robustness, and long-term maintainability over speed.
@@ -108,23 +127,24 @@ Every backlog item goes through these stages in order:
 
 After a merge that changes the database schema or untracks files, the user's real database needs a careful, backup-first step on their machine; follow the procedure in that feature's spec.
 
-## Where the project stands (2026-11-28)
+## Where the project stands (2026-12-21)
 
-- Merged: RC-01 through RC-22, plus RC-23a (offline evaluation harness comparing keyword matching with Claude matching).
-  The daily run is live on AWS Lambda, and live keyword management (RC-21) is deployed.
+- Merged: RC-01 through RC-22, RC-23a (offline evaluation harness comparing keyword matching with Claude matching), RC-24a (the read-only watch pipeline, PR #43), RC-24b (shared gates, watch config, review page, and stored runs, PRs #44 and #45), and RC-25 (the local daily runner, PR #46).
+  The AWS account is suspended, so the Lambda does not run; the daily run moves to the user's Mac through `src/local_runner.py`.
 - The user's real database is upgraded with each schema change through the backup-first procedure in that feature's spec.
   Backups from each upgrade are in `~/RainCheck-backups`; ask the user before assuming which version their database is at.
 - On 2026-11-28 the project pivoted from deal finding to listing finding: RC-23's per-item Claude matching is parked, and the active work is RC-24, the watch pipeline.
   Read `docs/specs/RC-24-watch-pipeline.md` first: it records every settled decision with the user's reason, outlines RC-24a to RC-24e, and gives RC-24a's acceptance criteria.
-  Work happens on branch `rc-24-watch-pipeline`.
+  RC-24a was built on branch `rc-24-watch-pipeline` and merged into `main`.
   All eight RC-24a design questions are settled and recorded in the spec's "Decisions on the RC-24a open questions" section; do not reopen them.
-- Handoff, 2026-11-28 (Claude Code to Codex): the next step for RC-24a is stage 2 of the feature workflow, the user's approval of the spec.
-  1. Confirm with the user that `docs/specs/RC-24-watch-pipeline.md` is approved; nothing is built from an unapproved spec.
-  2. Then follow "How to work on a feature": the test-writer (`.codex/agents/test_writer.toml`) writes failing tests for RC-24a's 56 acceptance criteria and commits them on `rc-24-watch-pipeline`; the implementer works in its own worktree, fast-forwarded onto that branch; then reviewer, verifier, and a pull request.
-  3. After the user merges, run the teach-back and list the new interview questions and any new design decisions in your final message, because Codex has no Notion access.
-  Settled for RC-24b (D28): bids above 0 is a pre-filter, so 0-bid listings are only counted and get no stored gate results; every later gate still runs on every listing with bids. RC-24a is unaffected.
+- Handoff, 2026-12-21:
+  1. Mac setup is in progress: follow the README section "Running daily on your Mac (RC-25)".
+     The daily run uses whatever branch is checked out in the main checkout, so keep that checkout on `main` and do feature work in worktrees (D70).
+  2. The next feature is RC-24c: `planner` writes its own spec from the outline in `docs/specs/RC-24-watch-pipeline.md`, and nothing is built before the user approves it.
+  3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 6" steps, and set `RAINCHECK_LOCAL_JOBS=watch` so the digest is not sent twice.
+     Never upload a local database over the production one.
   The user, not you, decides every open design choice: give at least two viable options with a concrete RainCheck example each, and share any lean only after they choose.
-  Not part of RC-24a: the user's own edit to `src/prompts/listing_match_v1.md`, `.claude/launch.json`, and the uncommitted description data and type experiment in `eval/` (a separate change).
+  The user's prompt edit, description data, and type experiment are saved on the local branch `wip-local-notes-and-eval`; do not push it, because the description data's photo links can identify sellers.
 - Labeled data and experiments behind RC-24: `eval/sneaker_labeling/` (874 hand-labeled sold Rick Owens listings, item types, descriptions) and `eval/text_models/` (rule versus model comparisons; the type classifier is the rule first with a text model as fallback).
 - Read each item's "Depends on" and "Touches" lines in `docs/BACKLOG.md` first; items touching `src/schema.sql`, `src/db.py`, or `src/catalog.json` must not run in parallel.
 - AWS work must use the project's single region, `us-east-2`.

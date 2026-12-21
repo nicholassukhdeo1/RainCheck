@@ -1,6 +1,6 @@
 # RC-24: Watch pipeline (listing finding)
 
-**Status:** RC-24a approved by Nick on 2026-11-28 (RC-24b through RC-24e are outlines and each needs its own spec and approval)
+**Status:** RC-24a merged in [PR #43](https://github.com/nicholassukhdeo1/RainCheck/pull/43) on 2026-11-28; RC-24b has its own spec, `docs/specs/RC-24b-shared-gates.md`, and is merged (RC-24c through RC-24e are outlines and each needs its own spec and approval)
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, split into RC-24a, RC-24b, RC-24c, RC-24d, and RC-24e
 
 **Resolved, 2026-11-28:** Nick approved this spec for RC-24a and authorized continuing on `rc-24-watch-pipeline`.
