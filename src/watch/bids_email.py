@@ -7,6 +7,7 @@ Pure on purpose (like the review page): no database, no network, no sending.
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import html
+import re
 import unicodedata
 from typing import Mapping, Sequence
 
@@ -14,6 +15,18 @@ from watch.listing import Listing
 
 _JST = timezone(timedelta(hours=9))
 _PHOTO_SIZE = 100  # pixels; the size listing_images.py already makes
+
+# The same look as the old deal email (src/digest.py). Inline styles, because mail apps drop style sheets.
+_HTML_START = (
+    # the viewport tag stops phones from shrinking the page to a desktop-width view
+    '<!DOCTYPE html><html><head><meta charset="utf-8">'
+    '<meta name="viewport" content="width=device-width, initial-scale=1"></head>'
+    '<body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222222">'
+    # 600px is the conventional email width: it fits Gmail's reading pane and phones
+    '<div style="max-width:600px;margin:0 auto;line-height:1.4;overflow-wrap:anywhere;word-break:break-word">'
+)
+_HTML_END = "</div></body></html>"
+_CELL_STYLE = "padding:12px 0;vertical-align:top;border-top:1px solid #dddddd"
 
 
 @dataclass(frozen=True)
@@ -91,25 +104,34 @@ def _footer_lines(summary: PageSummary) -> list[str]:
     return lines
 
 
+def _html_detail(line: str) -> str:
+    # On a phone these lines wrap; keep "1d 21h 50m" and "(may change)" in one piece when they do.
+    escaped = html.escape(line, quote=True)
+    kept = re.sub(r"(\d+d \d+h \d+m|\(may change\))$", r'<span style="white-space:nowrap">\1</span>', escaped)
+    return f"<div>{kept}</div>"
+
+
 def _html_row(listing: Listing, photo, created_at: datetime) -> str:
     url = html.escape(listing.url, quote=True)
     title = html.escape(_one_line(listing.title), quote=True)
     if photo is not None:
         picture = (
             f'<a href="{url}"><img src="cid:{html.escape(photo.cid, quote=True)}" alt="" '
-            f'width="{_PHOTO_SIZE}" height="{_PHOTO_SIZE}"></a>'
+            f'width="{_PHOTO_SIZE}" height="{_PHOTO_SIZE}" style="display:block;border:0"></a>'
         )
     else:
         picture = "Photo unavailable"
     details = "".join(
-        f"<div>{html.escape(line, quote=True)}</div>"
+        _html_detail(line)
         for line in [_bids(listing.bid_count), f"Current price ¥{listing.price_yen:,}"]
         + _end_lines(listing.end_time, created_at)
     )
     return (
         "<tr>"
-        f'<td style="padding:8px;vertical-align:top;width:{_PHOTO_SIZE}px">{picture}</td>'
-        f'<td style="padding:8px;vertical-align:top"><div><a href="{url}" lang="ja">{title}</a></div>{details}</td>'
+        f'<td style="{_CELL_STYLE};width:{_PHOTO_SIZE}px">{picture}</td>'
+        f'<td style="{_CELL_STYLE};padding-left:12px">'
+        f'<div style="font-size:15px;font-weight:bold;margin-bottom:4px"><a href="{url}" lang="ja">{title}</a></div>'
+        f"{details}</td>"
         "</tr>"
     )
 
@@ -177,16 +199,23 @@ def build_bids_email(
 
     # HTML body: every value goes through html.escape, and photos are inline (cid:), never remote
     html_parts = [f"<p><strong>{html.escape(notice, quote=True)}</strong></p>" for notice in notices]
-    html_parts.append(f"<h2>{html.escape(headline.capitalize(), quote=True)} - {html.escape(brand, quote=True)}</h2>")
+    html_parts.append(
+        '<h2 style="font-size:18px;margin:0 0 12px">'
+        f"{html.escape(headline.capitalize(), quote=True)} - {html.escape(brand, quote=True)}</h2>"
+    )
     if rows:
         html_parts.append(
-            '<table style="border-collapse:collapse">'
+            '<table style="border-collapse:collapse;width:100%">'
             + "".join(_html_row(listing, photo, created_at) for listing, photo in shown)
             + "</table>"
         )
     else:
         html_parts.append("<p>No new listing with bids passed the checks.</p>")
-    html_parts.append("".join(f"<p>{html.escape(line, quote=True)}</p>" for line in footer))
-    html_body = "<html><body>" + "".join(html_parts) + "</body></html>"
+    html_parts.append(
+        '<div style="border-top:1px solid #dddddd;padding-top:12px;font-size:13px;color:#666666">'
+        + "".join(f"<div>{html.escape(line, quote=True)}</div>" for line in footer)
+        + "</div>"
+    )
+    html_body = _HTML_START + "".join(html_parts) + _HTML_END
 
     return BidsEmail(subject=subject, html=html_body, text=text, inline_images=inline_images)

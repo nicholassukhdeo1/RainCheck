@@ -190,6 +190,7 @@ Rows keep the page's order, most bids first, with no row limit.
 - **Text version:** the same facts, with the plain link.
 - Every value is escaped with `html.escape(..., quote=True)`, and control characters and line breaks in titles and the brand name become spaces.
   Photos are inline (`cid:`), so the HTML has no remote image.
+- The HTML uses the old deal email's look (Arial, 16 px margins, at most 600 px wide) with inline styles only, and it fits a 390 px phone without scrolling sideways.
 
 ### Photos
 
