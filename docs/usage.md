@@ -21,6 +21,7 @@ Run commands from the repository root unless stated otherwise.
    EBAY_CLIENT_SECRET=your_ebay_client_secret
    ```
    `SENDER_PASSWORD` is a Gmail [app password](https://myaccount.google.com/apppasswords), not your normal account password.
+   If the log says `Gmail rejected the login`, the app password was revoked or belongs to a different account than `SENDER_EMAIL`, so create a new one.
    `load_dotenv()` searches upward from the script's own folder (`src/`), so the `.env` file can live in `src/` or in the repository root.
    (Under a debugger it searches from the current directory instead.)
    See [Configuration](#configuration) below for the optional variables.
