@@ -485,8 +485,8 @@ def _exit_with(code: int):
         sys.stdout.flush()
         sys.stderr.flush()
     except OSError:
-        # Output to a file is held back until now, so a full disk shows up here. A normal exit would
-        # try to flush again, fail, and exit 120 instead; the runner would read that as "not sent" and retry.
+        # Buffered output to a file is held back until now, so a full disk shows up here. A normal exit
+        # would try to flush again, fail, and exit 120 instead of the code that says whether to retry.
         os._exit(code)
     raise SystemExit(code)
 

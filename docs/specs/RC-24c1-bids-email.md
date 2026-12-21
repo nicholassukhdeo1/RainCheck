@@ -278,7 +278,7 @@ A full disk could cause both the failed commit and a failed stamp, and the job w
 The runner's messages that say "digest" become "email".
 For a watch job, the "both failed" message says to set `RAINCHECK_LOCAL_JOBS=ebay`, instead of the deal job's advice.
 It names the exact value because an empty list means all three jobs, which would turn the old deal email back on.
-The watch command also keeps its exit code when its log cannot be written: Python would otherwise exit 120, and the runner would retry an email that was already sent.
+The watch command also keeps its exit code when its log cannot be written: a failed write would otherwise turn it into 1 (or 120 when output is buffered), and the runner would retry an email that was already sent.
 
 If Gmail itself is down, the runner's failure notice cannot arrive either; it is only in `runner.log` (D59, unchanged).
 

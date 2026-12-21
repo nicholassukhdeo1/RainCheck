@@ -838,6 +838,8 @@ state = {{"sent": False}}
 def send_email(*args, **kwargs):
     state["sent"] = True
     (work / "sent").write_text("sent")
+    # no file may grow past 1 MiB from here on, and the log is already that big: every write to it fails
+    resource.setrlimit(resource.RLIMIT_FSIZE, (1 << 20, 1 << 20))
     return True
 
 class Connection:
@@ -853,21 +855,20 @@ class Connection:
 sendemail.send_email = send_email
 real_connection = db.get_connection
 db.get_connection = lambda: Connection(real_connection())
-sys.stdout.flush()
-# no file may grow past 1 MiB from here on, and the log is already that big: every write to it fails
-resource.setrlimit(resource.RLIMIT_FSIZE, (1 << 20, 1 << 20))
 sys.argv = ["watch_run.py", "--yahoo-brand-id", "103538", "--email"]
 runpy.run_path({script!r}, run_name="__main__")
 """
 
 
-def test_rc24c1_c21_exit_4_survives_a_log_file_that_cannot_grow(tmp_path):
+@pytest.mark.parametrize("unbuffered", ["1", ""], ids=["as-the-runner-does", "buffered"])
+def test_rc24c1_c21_exit_4_survives_a_log_file_that_cannot_grow(tmp_path, unbuffered):
+    # the runner sets PYTHONUNBUFFERED=1, so a failed write shows up at the print; without it, only at the exit
     log_path = tmp_path / "runner.log"
     log_path.write_bytes(b"x" * (1 << 20))
     code = FULL_LOG_DRIVER.format(
         src=str(ROOT / "src"), tests=str(ROOT / "tests"), work=str(tmp_path), script=str(ROOT / "src" / "watch_run.py")
     )
-    env = {**os.environ, "RAINCHECK_DB_PATH": str(tmp_path / "test.db"), "RAINCHECK_DRY_RUN": "0"}
+    env = {**os.environ, "RAINCHECK_DB_PATH": str(tmp_path / "test.db"), "RAINCHECK_DRY_RUN": "0", "PYTHONUNBUFFERED": unbuffered}
     with open(log_path, "ab") as log:
         result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, stdout=log, stderr=log, timeout=60)
     assert (tmp_path / "sent").exists(), "the email must have been sent before the commit failed"
