@@ -1,7 +1,7 @@
 # RC-24: Watch pipeline (listing finding)
 
-**Status:** RC-24a merged in [PR #43](https://github.com/nicholassukhdeo1/RainCheck/pull/43) on 2026-11-28; RC-24b has its own spec, `docs/specs/RC-24b-shared-gates.md`, and is merged (RC-24c through RC-24e are outlines and each needs its own spec and approval)
-**Backlog item:** RC-24 in `docs/BACKLOG.md`, split into RC-24a, RC-24b, RC-24c, RC-24d, and RC-24e
+**Status:** RC-24a merged in [PR #43](https://github.com/nicholassukhdeo1/RainCheck/pull/43) on 2026-11-28; RC-24b has its own spec, `docs/specs/RC-24b-shared-gates.md`, and is merged; RC-24c is split into RC-24c1 (spec in `docs/specs/RC-24c1-bids-email.md`) and RC-24c2 (RC-24c2 through RC-24e are outlines and each needs its own spec and approval)
+**Backlog item:** RC-24 in `docs/BACKLOG.md`, split into RC-24a, RC-24b, RC-24c1, RC-24c2, RC-24d, and RC-24e
 
 **Resolved, 2026-11-28:** Nick approved this spec for RC-24a and authorized continuing on `rc-24-watch-pipeline`.
 All eight RC-24a design choices remain settled as recorded below.
@@ -55,6 +55,7 @@ Each one is recorded with his reason, so a later agent (Claude or Codex) does no
    Build the watch pipeline alongside the old deal path, switch the daily Lambda over once it works, then park the old pricing and deal code in its own folder with its tests still running.
    Reason: alerts never stop and every pull request stays small.
    The deployed Lambda keeps sending today's deal emails until the switch, because the old logic might still catch something.
+   (Changed by Nick on 2026-12-21, D76: the old deal email stays off, also when AWS returns; see `docs/specs/RC-24c1-bids-email.md`.)
    The eBay price tables and their data are never touched, because they are slow to collect.
 2. **Design: swappable stages sharing one `Listing` record.**
    The stages are a source (fetches listings), gates (each returns pass or fail plus a short reason), a type classifier, a notifier, and storage behind one module.
@@ -95,11 +96,12 @@ The eight RC-24a implementation choices (package layout, the `Listing` model, th
 | --- | --- | --- | --- |
 | **RC-24a** (this spec, full) | Walking skeleton: most-bid source, `Listing` record, gate interface, bids above zero gate, a command that prints survivors and a funnel line. | No | No |
 | **RC-24b** (outline) | Shared gates (not women's, negative keywords, seller blocklist), the watch config file, and gate reason recording in new tables. | Yes (`src/schema.sql`, `src/db.py`) | No |
-| **RC-24c** (outline) | Type classifier and watch routing, watch gates, report-once storage, preview email. | Yes (`src/schema.sql`, `src/db.py`) | No |
+| **RC-24c1** (own spec) | Bids email: every new survivor of the shared gates, emailed once per brand, with report-once storage and a preview. | Yes (`src/schema.sql`, `src/db.py`) | No (it changes the local Mac runner) |
+| **RC-24c2** (outline) | Type classifier and watch routing, watch gates. | Yes (`src/schema.sql`, `src/db.py`) | No |
 | **RC-24d** (outline) | Switch the daily Lambda to the watch pipeline, packaged as a container image. | Possibly `src/db.py` | Yes |
 | **RC-24e** (outline) | Park the old pricing and deal code in its own folder with its tests still running. | Yes (`src/db.py` imports) | Yes (redeploy) |
 
-RC-24c may itself need splitting (classifier and routing, then storage and email); its planner decides when writing that spec.
+RC-24c was split on 2026-12-21 with the email first, because Nick wants every listing with bids that is not women's emailed now, before any type filter exists.
 
 ### RC-24a scope
 
@@ -645,18 +647,22 @@ Each piece gets its own spec, with acceptance criteria and its own open question
   Questions for that spec: retention of gate rows, and whether a gate error counts as a failure or fails the run.
 - **Touches:** `src/schema.sql`, `src/db.py`, `src/watch/`, `src/watch_run.py`, the new config file, tests.
 
-### RC-24c: type classifier, watch routing, watch gates, report-once storage, preview email
+### RC-24c1: bids email (split out of RC-24c on 2026-12-21)
+
+Fully specified in `docs/specs/RC-24c1-bids-email.md`.
+It takes the report-once storage, the email with its preview, and the review page nag in the subject (D42) from the old RC-24c outline.
+Until RC-24c2 adds watches, "once per watch" means once per brand.
+
+### RC-24c2: type classifier, watch routing, watch gates
 
 - **Classifier:** the `auto_type.py` keyword rule first, the TF-IDF plus logistic regression model as fallback, as settled.
   The model is trained offline from the labeled data and saved as a versioned artifact in the repository; it is loaded only from that trusted path, because pickle-based formats run code on load.
   scikit-learn becomes a pinned dependency; the title-plus-description variant is decided by its measurement, and descriptions would add one request per listing.
 - **Routing:** a watch is a brand plus a bucket; each listing goes to at most one watch.
 - **Watch gates:** for example the Rick Owens sneakers out list (Hexa, adidas, Veja, Converse, in English and katakana such as アディダス, ヴェジャ, コンバース), read from the config file.
-- **Report once:** a new table keyed by watch and auction ID, so a listing is reported at most once per watch, written only after a successful send (the RC-10 rule).
-- **Preview email:** a watch digest built by a new pure builder, viewable with the existing preview safety rules, before any scheduled send.
-- **Review page nag in the subject (D42, decided 2026-11-29):** while the RC-24b review page failure marker has unacknowledged failures, the preview email's subject carries the nag, for example `REVIEW PAGE MISSING SINCE 2026-11-30`, until Nick runs `src/watch_run.py --ack`.
-- **Touches:** `src/schema.sql`, `src/db.py`, `src/watch/`, a new email builder, requirements files, tests.
-  The planner should consider splitting it into classifier and routing first, then storage and email.
+- **Email:** the RC-24c1 email then carries only what passed a watch.
+  Because each listing goes to at most one watch within its brand, RC-24c1's once-per-brand record still means once per watch.
+- **Touches:** `src/schema.sql`, `src/db.py`, `src/watch/`, `src/watch_run.py`, requirements files, tests.
 
 ### RC-24d: switch the daily Lambda to watches
 
@@ -664,9 +670,10 @@ Each piece gets its own spec, with acceptance criteria and its own open question
 - **Packaging:** a container-image Lambda in the project Region `us-east-2`, with the image in Amazon ECR, as Nick decided (accuracy from scikit-learn and hands-on ECR practice).
   The spec must confirm current limits from AWS documentation, including that a zip package is limited to 250 MB unzipped, which scikit-learn with NumPy and SciPy may not fit, while a container image may be up to 10 GB.
   The 840-second timeout stays.
-- **Safety:** the old deal email stops only at this switch; eBay tables and data are not touched; rollback is redeploying the previous zip version.
+- **Safety:** the old deal email is already off (D76), and this switch turns the daily schedule on again for the watch pipeline only; eBay tables and data are not touched; rollback is redeploying the previous zip version.
 - **Review page and its failure marker (D41, D42, decided 2026-11-29):** on Lambda only `/tmp` is writable, and it does not survive between invocations, so this spec decides where the review page and the review page failure marker live and how an acknowledgment works there.
   The live daily email's subject carries the nag while failures are unacknowledged.
+- **No repeated or double email (added 2026-12-21):** the spec must stop the Mac's local watch job when the Lambda takes over, and decide how the listings already recorded in the local `watch_emailed_listings` table (RC-24c1) reach production without uploading the local database, because an empty production table would email every current survivor again.
 - **Touches:** `template.yaml`, `Makefile` or a new `Dockerfile`, `src/lambda_handler.py`, the README AWS sections, tests.
 
 ### RC-24e: park the old pricing and deal code
