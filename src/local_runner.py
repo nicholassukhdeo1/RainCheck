@@ -48,6 +48,12 @@ TAIL_LINES = 20
 # One runaway line (for example a dry-run HTML digest) must not fill a notice email.
 TAIL_LINE_CHARS = 500
 TAIL_READ_BYTES = 64 * 1024
+# How often the wait for a child looks at the stop flag.
+POLL_SECONDS = 0.2
+# The deals stamp reserve (D68): space set aside so the stamp can always be written.
+RESERVE_BYTES = 4096
+# launchctl bootout (install, uninstall) sends SIGTERM; a closed terminal sends SIGHUP.
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 
 LABEL = "com.raincheck.local-runner"
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -113,6 +119,27 @@ class Notice:
     timed_out: bool = False
 
 
+class StopRequest:
+    """Remembers the first stop signal.
+
+    The handler only records it, and the main flow looks at the flag at safe points.
+    Raising from inside a handler could land between starting a job and waiting for it
+    (an orphaned job) or between a job's exit and its stamp (a lost stamp).
+    """
+
+    def __init__(self):
+        self.signum = None
+
+    @property
+    def requested(self):
+        return self.signum is not None
+
+    def handler(self, signum, frame):
+        # Later signals during cleanup are ignored: the first one decides the exit code.
+        if self.signum is None:
+            self.signum = signum
+
+
 class JobSelectionError(ValueError):
     """RAINCHECK_LOCAL_JOBS names a job that does not exist."""
 
@@ -120,7 +147,16 @@ class JobSelectionError(ValueError):
 # ---- Settings -------------------------------------------------------------------------------------
 
 
-def system_zone(environ=None):
+def _zone_from_text(text):
+    """A ZoneInfo for `Asia/Tokyo` or for a path ending in `zoneinfo/Asia/Tokyo`, otherwise None."""
+    name = text.rpartition("zoneinfo/")[2]
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return None
+
+
+def system_zone(environ=None, localtime_path="/etc/localtime"):
     """The Mac's own time zone, with daylight saving rules.
 
     A zone name is needed (not just today's UTC offset), because the opening time and the
@@ -128,20 +164,12 @@ def system_zone(environ=None):
     """
     environ = os.environ if environ is None else environ
     name = environ.get("TZ", "").strip().lstrip(":")
-    if name:
-        try:
-            return ZoneInfo(name)
-        except (ZoneInfoNotFoundError, ValueError):
-            pass
-    # macOS keeps the chosen zone as a symlink: /etc/localtime -> .../zoneinfo/America/New_York
-    target = os.path.realpath("/etc/localtime")
-    marker = "zoneinfo/"
-    position = target.find(marker)
-    if position != -1:
-        try:
-            return ZoneInfo(target[position + len(marker):])
-        except (ZoneInfoNotFoundError, ValueError):
-            pass
+    zone = _zone_from_text(name) if name else None
+    if zone is None:
+        # macOS keeps the chosen zone as a symlink: /etc/localtime -> .../zoneinfo/America/New_York
+        zone = _zone_from_text(os.path.realpath(localtime_path))
+    if zone is not None:
+        return zone
     # Last resort: today's fixed offset, which is right except across a clock change.
     return dt.datetime.now().astimezone().tzinfo
 
@@ -202,14 +230,26 @@ def _runner_log_path(settings):
 
 
 def _log(settings, message):
-    """Append one line to runner.log; also print it when run from a terminal (never from launchd)."""
+    """Append one line to runner.log; also print it when run from a terminal (never from launchd).
+
+    Best effort: a log that cannot be written must never stop a run or hide a real exit code,
+    so the line goes to stderr instead (launchd keeps that in launchd.log).
+    """
     line = f"{dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')} {message}"
-    Path(settings.log_dir).mkdir(parents=True, exist_ok=True)
-    # Append only: RainCheck never truncates or deletes a log (D61).
-    with open(_runner_log_path(settings), "a", encoding="utf-8") as log_file:
-        log_file.write(line + "\n")
-    if sys.stderr.isatty():
-        print(line, file=sys.stderr)
+    written = False
+    try:
+        Path(settings.log_dir).mkdir(parents=True, exist_ok=True)
+        # Append only: RainCheck never truncates or deletes a log (D61).
+        with open(_runner_log_path(settings), "a", encoding="utf-8") as log_file:
+            log_file.write(line + "\n")
+        written = True
+    except OSError:
+        pass
+    try:
+        if not written or sys.stderr.isatty():
+            print(line, file=sys.stderr)
+    except OSError:
+        pass
 
 
 # ---- Completion stamps (D52) -----------------------------------------------------------------------
@@ -358,6 +398,25 @@ def _ensure_newline(fd):
         os.write(fd, b"\n")
 
 
+def _write_framing(fd, kind, name, detail=""):
+    """Write a start or end line.  Best effort: a full or broken log must not change a job's result."""
+    try:
+        _ensure_newline(fd)
+        os.write(fd, _framing_line(kind, name, detail).encode("utf-8"))
+    except OSError:
+        pass
+
+
+def _open_log(settings):
+    """The descriptor the child writes to; /dev/null when runner.log cannot be opened."""
+    try:
+        Path(settings.log_dir).mkdir(parents=True, exist_ok=True)
+        # O_APPEND: the child inherits this descriptor, and every write lands at the end of the file.
+        return os.open(_runner_log_path(settings), os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+    except OSError:
+        return os.open(os.devnull, os.O_RDWR)
+
+
 def _stop_process_group(proc):
     """SIGTERM the whole group, wait, then SIGKILL whatever is left (the job may have started children)."""
     try:
@@ -375,6 +434,24 @@ def _stop_process_group(proc):
     proc.wait()
 
 
+def _wait_for_child(proc, timeout_seconds, stop):
+    """Wait for the child in short steps so a stop signal is noticed promptly.  Returns True on timeout."""
+    deadline = monotonic_time.monotonic() + timeout_seconds
+    while True:
+        try:
+            # Waiting first means a child that already exited keeps its real exit code.
+            proc.wait(timeout=POLL_SECONDS)
+            return False
+        except subprocess.TimeoutExpired:
+            pass
+        if stop.requested:
+            _stop_process_group(proc)
+            return False
+        if monotonic_time.monotonic() >= deadline:
+            _stop_process_group(proc)
+            return True
+
+
 def _tail_since(fd, offset):
     size = os.fstat(fd).st_size
     start = max(offset, size - TAIL_READ_BYTES)
@@ -383,16 +460,14 @@ def _tail_since(fd, offset):
     return _clean("\n".join(line[:TAIL_LINE_CHARS] for line in lines))
 
 
-def make_executor(settings, timeout_seconds=JOB_TIMEOUT_SECONDS):
+def make_executor(settings, timeout_seconds=JOB_TIMEOUT_SECONDS, stop=None):
     """Build `execute(job)`: runs the job as a child process and appends its output to runner.log."""
+    stop = stop or StopRequest()
 
     def execute(job):
-        Path(settings.log_dir).mkdir(parents=True, exist_ok=True)
-        # O_APPEND: the child inherits this descriptor, and every write lands at the end of the file.
-        fd = os.open(_runner_log_path(settings), os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+        fd = _open_log(settings)
         try:
-            _ensure_newline(fd)
-            os.write(fd, _framing_line("start", job.name).encode("utf-8"))
+            _write_framing(fd, "start", job.name)
             offset = os.fstat(fd).st_size
             # Unbuffered output, so a job killed by the timeout still leaves its lines in the log.
             environment = {**os.environ, "PYTHONUNBUFFERED": "1"}
@@ -407,25 +482,31 @@ def make_executor(settings, timeout_seconds=JOB_TIMEOUT_SECONDS):
                     start_new_session=True,  # its own process group, so a timeout can stop every child
                 )
             except OSError as error:
-                os.write(fd, _framing_line("end", job.name, " exit=not-started").encode("utf-8"))
+                _write_framing(fd, "end", job.name, " exit=not-started")
                 return JobResult(exit_code=None, timed_out=False, output_tail=type(error).__name__)
-            timed_out = False
             try:
-                proc.wait(timeout=timeout_seconds)
-            except subprocess.TimeoutExpired:
-                timed_out = True
+                timed_out = _wait_for_child(proc, timeout_seconds, stop)
+            except BaseException:
+                # Whatever interrupts the wait, never leave a running job behind.
                 _stop_process_group(proc)
-            tail = _tail_since(fd, offset)
-            _ensure_newline(fd)
+                raise
+            # From here the child has exited, so nothing below may lose its real exit code.
+            try:
+                tail = _tail_since(fd, offset)
+            except OSError:
+                tail = ""
             shown = "timeout" if timed_out else str(proc.returncode)
-            os.write(fd, _framing_line("end", job.name, f" exit={shown}").encode("utf-8"))
+            _write_framing(fd, "end", job.name, f" exit={shown}")
             return JobResult(
                 exit_code=None if timed_out else proc.returncode,
                 timed_out=timed_out,
                 output_tail=tail,
             )
         finally:
-            os.close(fd)
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
     return execute
 
