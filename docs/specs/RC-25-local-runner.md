@@ -535,6 +535,23 @@ Only `deals` needs a reserve, because the other jobs are safe to rerun.
 74. `install` also refuses when a protected folder is itself a symlink and the checkout is inside its target.
 75. The README says a failing job gets at most 5 attempts in winter and 4 in summer, that rerunning `install` replaces the installed copy, and that `install` and `uninstall` stop a run in progress.
 
+### Second review pass (2026-12-20)
+
+No design decision changed; these close the remaining gaps the re-review found.
+
+- **A job that exits just before it is killed keeps its real exit code.**
+  On macOS, signalling a process group whose only process has exited but has not been waited for raises `PermissionError`, not `ProcessLookupError`.
+  Both mean there is nothing left to stop, so the runner always goes on to wait for the job.
+- **Order in a run attempt:** the window check now comes before the lock, so a broken state folder cannot send an email every hour outside the window.
+  This replaces the order of steps 1 and 2 in "Run attempt".
+
+76. When the `deals` child has already exited 0 (or 4) but has not been waited for at the moment the runner decides to stop it, both for a stop signal and for a timeout, `execute` returns the real exit code with `timed_out` false, the stamp is written, and the next start does not run `deals`.
+77. When a stop suppresses a notice, `runner.log` has a line with the notice's job, outcome, and, for `stamp_failed`, its full text including how to prevent a resend.
+78. When `install` cannot create its folders or write the plist (`OSError`), it exits 1 with one line that says the agent is not installed and to run `install` again, and it does not run `bootstrap`.
+79. The signal handlers that were in place before `main(["run"])` are restored when it returns and when the preflight raises; a signal during the preflight runs no job, sends no notice, and exits with 128 plus the signal number.
+80. With the state folder unusable, a start before `opens_at` sends no notice and exits 0.
+81. The README says stopping the runner stops its job, and names the one exception: a stop between Gmail accepting the digest and the job finishing can still lead to a second digest.
+
 ### Edge case accepted
 
 If the disk fills up while `deals` is running, the job itself may fail to report exit 4 after sending, because it cannot write its own output.
