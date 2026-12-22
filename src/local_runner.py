@@ -43,6 +43,7 @@ SCHEDULE_ZONE = ZoneInfo("Asia/Tokyo")
 # A backstop only: every network call inside the jobs already has its own timeout.
 JOB_TIMEOUT_SECONDS = 1800
 # The watch job checks every brand, so its backstop grows with them (photos alone may take 300 seconds each).
+# A name search reads as many pages as a brand page (RC-27), so each one adds the same time again.
 WATCH_TIMEOUT_SECONDS_PER_BRAND = 900
 # After SIGTERM, how long a child gets to exit before SIGKILL.
 KILL_GRACE_SECONDS = 10
@@ -340,6 +341,11 @@ def select_kinds(value):
     return names
 
 
+def _watch_timeout_seconds(brands):
+    sources = len(brands) + sum(brand.name_search is not None for brand in brands)
+    return max(JOB_TIMEOUT_SECONDS, WATCH_TIMEOUT_SECONDS_PER_BRAND * sources)
+
+
 def build_jobs(settings, kinds):
     """The selected jobs in the fixed order, and a message if the watch config could not be read."""
     src = Path(settings.repo_root) / "src"
@@ -364,7 +370,7 @@ def build_jobs(settings, kinds):
                     "watch",
                     [sys.executable, str(src / "watch_run.py"), "--all-brands", "--email"],
                     cwd,
-                    max(JOB_TIMEOUT_SECONDS, WATCH_TIMEOUT_SECONDS_PER_BRAND * len(loaded.config.brands)),
+                    _watch_timeout_seconds(loaded.config.brands.values()),
                 )
             )
     return jobs, watch_problem

@@ -187,7 +187,7 @@ def _page_summary(check, already_emailed_count) -> bids_email.PageSummary:
         page_cap_reached=source.page_cap_reached,
         min_price_yen=check.brand.min_price_yen,
         price_removed=removed_by("min_price"),
-        name_search_included=check.brand.name_search is not None,
+        name_search_count=source.name_search_count,
     )
 
 

@@ -344,7 +344,7 @@ The project is locked to Region `us-east-2`.
 
 - **Size:** S
 - **Depends on:** RC-26 merged
-- **Touches:** see docs/specs/RC-27-name-search.md; `src/watch/yahoo_source.py`, `src/watch/config.py`, `src/watch_run.py`, `src/watch/bids_email.py`, `config/watches.toml`, `README.md`, tests (no schema change)
+- **Touches:** see docs/specs/RC-27-name-search.md; `src/watch/yahoo_source.py`, `src/watch/config.py`, `src/watch_run.py`, `src/watch/bids_email.py`, `src/local_runner.py`, `config/watches.toml`, `README.md`, tests (no schema change)
 - **Why:** Many sellers do not tag a listing with its brand, and the brand page covers only the Fashion section.
 - **Scope:** An optional `name_search` per brand adds a whole-site search to the brand page's listings; Visvim is the first.
   Still open: how to skip whole sections of unrelated items, which is needed before a brand such as Undercover gets one.

@@ -63,6 +63,7 @@ class SourceResult:
     invalid_count: int
     duplicate_count: int
     page_cap_reached: bool
+    name_search_count: int | None = None  # records the name search returned; None when there was no search
 
 
 def _checked_start(start: int) -> int:
@@ -359,17 +360,26 @@ def _read_pages(build_url, max_pages: int, sleep) -> SourceResult:
 
 
 def _merge(brand_page: SourceResult, name_search: SourceResult) -> SourceResult:
-    """Both sources as one list, most bids first. A listing in both is kept as the brand page showed it."""
-    brand_ids = {listing.auction_id for listing in brand_page.listings}
-    found_by_name = [listing for listing in name_search.listings if listing.auction_id not in brand_ids]
+    """Both sources as one list, most bids first, with each listing kept once.
+
+    A listing in both is kept as the brand page showed it, unless it got a bid before the name search read it:
+    the older copy could still have no bids, and would be dropped.
+    """
+    merged = {listing.auction_id: listing for listing in brand_page.listings}
+    for listing in name_search.listings:
+        known = merged.get(listing.auction_id)
+        if known is None or listing.bid_count > known.bid_count:
+            merged[listing.auction_id] = listing
+    in_both = len(brand_page.listings) + len(name_search.listings) - len(merged)
     return SourceResult(
         # sorted() is stable, so ties keep the brand page's listings first
-        tuple(sorted([*brand_page.listings, *found_by_name], key=lambda listing: -listing.bid_count)),
+        tuple(sorted(merged.values(), key=lambda listing: -listing.bid_count)),
         brand_page.pages_fetched + name_search.pages_fetched,
         brand_page.record_count + name_search.record_count,
         brand_page.invalid_count + name_search.invalid_count,
-        brand_page.duplicate_count + name_search.duplicate_count + len(name_search.listings) - len(found_by_name),
+        brand_page.duplicate_count + name_search.duplicate_count + in_both,
         brand_page.page_cap_reached or name_search.page_cap_reached,
+        name_search.record_count,
     )
 
 

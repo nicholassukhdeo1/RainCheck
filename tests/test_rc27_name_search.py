@@ -117,15 +117,28 @@ def test_both_sources_are_merged_with_most_bids_first(monkeypatch):
     assert (result.pages_fetched, result.record_count, result.duplicate_count) == (2, 8, 0)
 
 
-def test_a_listing_in_both_sources_is_kept_once_as_the_brand_page_showed_it(monkeypatch):
+def test_a_listing_in_both_sources_is_kept_once_with_the_brand_pages_copy_on_a_tie(monkeypatch):
     result, _, _ = fetch(
         monkeypatch,
         make_page(rows(("t1", 5, 100), zero=1, prefix="both")),
-        make_page(rows(("t1", 6, 200), ("n1", 2, 100), zero=1, prefix="both")),
+        make_page(rows(("t1", 5, 200), ("n1", 2, 100), zero=1, prefix="both")),
     )
+    assert result.listings[0].price_yen == 100
     assert facts(result) == [("t1", 5), ("n1", 2), ("both0", 0)]
     assert result.duplicate_count == 2
     assert result.record_count == len(result.listings) + result.invalid_count + result.duplicate_count == 5
+
+
+def test_a_bid_placed_between_the_two_reads_is_not_lost(monkeypatch):
+    result, _, _ = fetch(
+        monkeypatch,
+        make_page(rows(("t1", 5, 100), zero=2, prefix="both")),
+        make_page(rows(("t1", 6, 200), ("both1", 1, 300), zero=1, prefix="both")),
+    )
+    assert [(item.auction_id, item.bid_count, item.price_yen) for item in result.listings] == [
+        ("t1", 6, 200), ("both1", 1, 300), ("both0", 0, 1000)
+    ]
+    assert result.duplicate_count == 3
 
 
 def test_records_that_cannot_be_read_are_counted_from_both_sources(monkeypatch):
@@ -147,6 +160,21 @@ def test_the_name_search_reads_more_pages_only_while_they_can_hold_bids(monkeypa
     assert not result.page_cap_reached
 
 
+@pytest.mark.parametrize("limit", [{}, {"max_pages": 2}])
+def test_each_source_has_its_own_page_limit(monkeypatch, limit):
+    starts = [1, 101, 201, 301, 401][: limit.get("max_pages", 5)]
+
+    def full_pages(prefix):
+        return {
+            start: make_page(rows(*[(f"{prefix}{start + n}", 3, 100) for n in range(100)]), total=9000)
+            for start in starts
+        }
+
+    result, yahoo, _ = fetch(monkeypatch, full_pages("t"), full_pages("n"), **limit)
+    assert yahoo.calls == [("tag", VISVIM, s) for s in starts] + [("name", "visvim", s) for s in starts]
+    assert result.page_cap_reached
+
+
 @pytest.mark.parametrize("capped", ["tag", "name"])
 def test_a_page_limit_reached_in_either_source_is_reported(monkeypatch, capped):
     pages = {"tag": make_page(rows(zero=1, prefix="t")), "name": make_page(rows(zero=1, prefix="n"))}
@@ -165,6 +193,13 @@ def test_a_brand_without_a_name_search_reads_only_its_page(monkeypatch):
     assert facts(result) == [("t1", 1)]
     assert yahoo.calls == [("tag", VISVIM, 1)]
     assert sleeps == []
+
+
+def test_the_result_says_how_many_records_the_name_search_returned(monkeypatch):
+    tag = make_page(rows(("t1", 1, 100)))
+    assert fetch(monkeypatch, tag, make_page(rows(("t1", 1, 100), zero=2)))[0].name_search_count == 3
+    assert fetch(monkeypatch, tag, make_page([], total=0))[0].name_search_count == 0
+    assert fetch(monkeypatch, tag, None, name_search=None)[0].name_search_count is None
 
 
 # ---------------------------------------------------------------- the config
@@ -283,3 +318,39 @@ def test_the_one_brand_email_says_a_name_search_was_included(env):
     assert env.run(["--yahoo-brand-id", VISVIM, "--email"]) == 0
     lines = env.sender.calls[0].text.splitlines()
     assert "Yahoo brand page and name search: 11 listings read, 7 with no bids, 4 with bids." in lines
+
+
+EMPTY_SEARCH = "The name search returned nothing at all, so Yahoo's search may have changed."
+
+
+@pytest.mark.parametrize("args", [EMAIL, ["--yahoo-brand-id", VISVIM, "--email"]])
+def test_a_name_search_that_returns_nothing_is_said_out_loud(env, args):
+    assert env.run(args) == 0
+    env.yahoo.pages["name"] = make_page([], total=0)
+    assert env.run(args) == 0
+    first, second = env.sender.calls
+    assert EMPTY_SEARCH not in first.text
+    assert EMPTY_SEARCH in second.text
+    assert EMPTY_SEARCH in html_facts(second.html).text
+
+
+# ---------------------------------------------------------------- the runner
+
+
+@pytest.mark.parametrize("searches, seconds", [(0, 2700), (1, 3600), (3, 5400)])
+def test_the_watch_jobs_time_limit_grows_with_each_name_search(monkeypatch, tmp_path, searches, seconds):
+    import local_runner
+
+    data = config_data()
+    data["brands"] = {
+        f"b{n}": {"name": f"B{n}", "yahoo_brand_id": str(n + 1), **({"name_search": "b"} if n < searches else {})}
+        for n in range(3)
+    }
+    install_test_config(monkeypatch, tmp_path, render_toml(data))
+    assert local_runner._watch_timeout_seconds(_brands()) == seconds
+
+
+def _brands():
+    from watch.config import load_watch_config
+
+    return load_watch_config().config.brands.values()
