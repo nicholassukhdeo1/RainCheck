@@ -4,6 +4,7 @@ import pytest
 from rc24b_html import category_path, make_listing
 
 WOMENS_KAPITAL = 2084228066
+WOMENS_UNDERCOVER = 2084050751
 
 
 def _config():
@@ -53,3 +54,40 @@ def test_a_general_womens_category_is_dropped_for_every_brand():
     path = category_path((23000, "ファッション"), (23288, "レディースファッション"))
     item = make_listing(title="Jacket", bidCount=1, categoryPath=path, category=path[-1])
     assert not any(_passes(key, item) for key in _config().brands)
+
+
+def test_undercover_settings():
+    brand = _config().brands["undercover"]
+    assert (brand.name, brand.yahoo_brand_id, brand.womens_category_ids) == ("Undercover", "103696", (WOMENS_UNDERCOVER,))
+    assert brand.min_price_yen == 8000
+    assert [rule.keyword for rule in brand.negative_keywords] == ["adidas", "アディダス", "gu", "ジーユー"]
+
+
+def test_only_undercover_has_a_minimum_price():
+    assert [key for key, brand in _config().brands.items() if brand.min_price_yen is not None] == ["undercover"]
+
+
+@pytest.mark.parametrize(
+    "title, price, passed",
+    [
+        ("【魔女期】UNDER COVERISM ウールトラッカージャケット", 10249, True),
+        ("UNDERCOVER ワイヤー ツイード パンツ", 8000, True),
+        ("アンダーカバー Tシャツ SIZE M USED", 7999, False),
+        ("adidas MA-1 フライトジャケット", 50000, False),
+        ("UNDERCOVER × アディダス ジャケット", 50000, False),
+        ("GU×UNDERCOVER ダブル ライダース", 50000, False),
+        ("ジーユー×アンダーカバー コラボ", 50000, False),
+        # Nick keeps the Vans collabs; the minimum price still applies to them
+        ("UNDERCOVER VANS アンダーカバー バンズ スリッポン", 8000, True),
+        ("UNDERCOVER VANS アンダーカバー バンズ スリッポン", 21, False),
+        # "gu" must match only as a whole word
+        ("UNDERCOVER GUITAR Tシャツ", 9000, True),
+    ],
+)
+def test_undercover_keeps_and_drops_the_right_listings(title, price, passed):
+    assert _passes("undercover", make_listing(title=title, price=price, bidCount=2)) is passed
+
+
+def test_undercover_drops_its_womens_category():
+    path = category_path((23000, "ファッション"), (2084048655, "アンダーカバー"), (WOMENS_UNDERCOVER, "女性用"))
+    assert not _passes("undercover", make_listing(title="UNDERCOVER", price=20000, bidCount=2, categoryPath=path, category=path[-1]))

@@ -154,6 +154,7 @@ class BrandConfig(_ConfigModel):
     yahoo_brand_id: Annotated[StrictText, AfterValidator(_checked_brand_id)]
     womens_category_ids: CategoryIds = ()
     negative_keywords: Annotated[tuple[NegativeKeyword, ...], BeforeValidator(_list_to_tuple)] = ()
+    min_price_yen: Annotated[int, Field(strict=True, ge=1)] | None = None  # None means no minimum (D87)
 
     @model_validator(mode="after")
     def _check_keywords_are_unique(self):

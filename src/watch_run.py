@@ -153,7 +153,7 @@ def _prepare_photos(listings) -> dict:
     return photos
 
 
-def _page_summary(source, stage, survivors, already_emailed_count) -> bids_email.PageSummary:
+def _page_summary(brand, source, stage, survivors, already_emailed_count) -> bids_email.PageSummary:
     def removed_by(gate_name):
         # a gate that raised is counted as an error, not as a removal
         return sum(
@@ -174,6 +174,8 @@ def _page_summary(source, stage, survivors, already_emailed_count) -> bids_email
         already_emailed_count=already_emailed_count,
         invalid_count=source.invalid_count,
         page_cap_reached=source.page_cap_reached,
+        min_price_yen=brand.min_price_yen,
+        price_removed=removed_by("min_price"),
     )
 
 
@@ -217,7 +219,7 @@ def _send_bids_email(brand, source, stage, survivors, run_id, nag_state) -> int:
     photos = _prepare_photos(new)
     no_photo = len(new) - len(photos)
     # created_at is taken after the photos, because they can take minutes
-    summary = _page_summary(source, stage, survivors, already)
+    summary = _page_summary(brand, source, stage, survivors, already)
     email = _build_email(brand.name, new, photos, summary, nag_state, preview=False)
 
     if sendemail.is_dry_run():
@@ -263,7 +265,8 @@ def _preview(args, brand, source, stage, survivors, nag_state) -> int:
         print("No listings to preview")
         return 0
     photos = _prepare_photos(survivors)
-    email = _build_email(brand.name, survivors, photos, _page_summary(source, stage, survivors, 0), nag_state, preview=True)
+    summary = _page_summary(brand, source, stage, survivors, 0)
+    email = _build_email(brand.name, survivors, photos, summary, nag_state, preview=True)
     if args.send_preview:
         if not _send(email):
             print("Error: the preview email was not sent", file=sys.stderr)

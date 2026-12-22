@@ -43,6 +43,8 @@ class PageSummary:
     already_emailed_count: int
     invalid_count: int
     page_cap_reached: bool
+    min_price_yen: int | None = None  # None: the brand has no minimum, and the footer does not mention one
+    price_removed: int = 0
 
 
 @dataclass(frozen=True)
@@ -88,12 +90,15 @@ def _end_lines(end: datetime | None, created_at: datetime) -> list[str]:
 
 
 def _footer_lines(summary: PageSummary) -> list[str]:
+    below_minimum = ""
+    if summary.min_price_yen is not None:
+        below_minimum = f"{summary.price_removed} below ¥{summary.min_price_yen:,}, "
     lines = [
         f"Yahoo page: {summary.listings_read} listings read, {summary.zero_bid_count} with no bids, "
         f"{summary.with_bids_count} with bids.",
         # A listing can fail two gates, so these can add up to more than the number of removed listings.
         f"Removed: {summary.womens_removed} women's, {summary.keyword_removed} negative keyword, "
-        f"{summary.gate_error_count} gate errors.",
+        f"{below_minimum}{summary.gate_error_count} gate errors.",
         f"Passed: {summary.passed_count}, of which {summary.already_emailed_count} were emailed before.",
     ]
     # Both of these can hide a listing, so they are said out loud.

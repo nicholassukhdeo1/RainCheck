@@ -8,6 +8,7 @@ from watch.gates import (
     Gate,
     KeywordRule,
     ListingVerdict,
+    MinPriceGate,
     NegativeKeywordsGate,
     NotWomensGate,
     PrefilterResult,
@@ -27,11 +28,14 @@ class SharedStage:
 
 
 def build_shared_gates(config: WatchConfig, brand: BrandConfig) -> tuple[Gate, ...]:
-    """The shared gates in their fixed order: not women's, then negative keywords."""
+    """The brand's gates in their fixed order: not women's, negative keywords, then its minimum price if it has one."""
     womens_ids = config.not_womens.category_ids + brand.womens_category_ids
     rules = tuple(KeywordRule(rule.keyword, rule.unless) for rule in brand.negative_keywords)
     # A new gate object per run, so the unconfigured-category warning appears once per run.
-    return (NotWomensGate(womens_ids), NegativeKeywordsGate(rules))
+    gates = (NotWomensGate(womens_ids), NegativeKeywordsGate(rules))
+    if brand.min_price_yen is not None:
+        gates += (MinPriceGate(brand.min_price_yen),)
+    return gates
 
 
 def run_shared_stage(listings: Sequence[Listing], gates: Sequence[Gate]) -> SharedStage:
