@@ -18,7 +18,7 @@ def test_rc25_c70_an_unwritable_log_folder_does_not_crash_the_run(lr, settings, 
     settings.log_dir.write_text("a file where the log folder should be", encoding="utf-8")
     executor, notifier = FakeExecutor(lr, {"deals": [1]}), FakeNotifier()
     code = attempt(lr, settings, dec20(19, 0), executor, notifier)
-    assert executor.names == ["ebay", "deals", "watch-103538"]
+    assert executor.names == ["ebay", "deals", "watch"]
     assert code == 1
     assert [notice.job for notice in notifier.notices] == ["deals"]
     assert capsys.readouterr().err.strip() != ""

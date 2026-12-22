@@ -375,3 +375,30 @@ def test_rc24c1_c15_a_run_without_emailed_listings_still_deletes_with_its_snapsh
     finally:
         conn.close()
     assert rows(v7_path, "SELECT COUNT(*) FROM watch_run_listings") == [(0,)]
+
+
+# ---------------------------------------------------------------- RC-26: several brands in one transaction
+
+
+def test_rc26_the_marks_of_every_brand_are_stored_together(v7_path):
+    run_id = store_run()
+    with db.recording_watch_emails([("103538", run_id, ["a1"]), ("777777", run_id, ["b2", "c3"])], T0):
+        assert emailed_rows(v7_path) == []
+    assert db.get_emailed_auction_ids("103538") == {"a1"}
+    assert db.get_emailed_auction_ids("777777") == {"b2", "c3"}
+
+
+def test_rc26_a_problem_with_one_brands_marks_stores_none_and_never_reaches_the_send(v7_path):
+    run_id = store_run()
+    with pytest.raises(sqlite3.IntegrityError):
+        with db.recording_watch_emails([("103538", run_id, ["a1"]), ("777777", run_id + 5, ["b2"])], T0):
+            pytest.fail("the block, which sends the email, must not run")
+    assert emailed_rows(v7_path) == []
+
+
+@pytest.mark.parametrize("marks", [[], [("103538", 1, ["a1"]), ("777777", 1, [])], [("103538", 1, ["a1"]), ("x", 1, ["b2"])]])
+def test_rc26_bad_marks_are_refused_before_a_connection_is_opened(v7_path, monkeypatch, marks):
+    monkeypatch.setattr(db, "get_connection", lambda: pytest.fail("no connection may be opened"))
+    with pytest.raises(ValueError):
+        with db.recording_watch_emails(marks, T0):
+            pytest.fail("the block must not run")

@@ -17,7 +17,7 @@ import sendemail
 from rc24b_config import install_test_config
 from rc25_helpers import *  # noqa: F401,F403
 
-ALL = ["ebay", "deals", "watch-103538"]
+ALL = ["ebay", "deals", "watch"]
 
 
 # ---- Stamps (criteria 7 to 10) -------------------------------------------------------------------
@@ -91,16 +91,16 @@ def test_rc25_c11_jobs_run_in_fixed_order_with_the_right_commands(lr, settings, 
     assert [list(job.argv) for job in executor.calls] == [
         [sys.executable, str(src / "ebay_pricing.py")],
         [sys.executable, str(src / "yahoo_scrape.py")],
-        [sys.executable, str(src / "watch_run.py"), "--yahoo-brand-id", "103538", "--email"],
+        [sys.executable, str(src / "watch_run.py"), "--all-brands", "--email"],
     ]
     assert all(str(job.cwd) == str(settings.repo_root) for job in executor.calls)
 
 
-def test_rc25_c12_two_brands_give_two_watch_jobs_in_file_order(lr, settings, monkeypatch, tmp_path):
+def test_rc26_two_brands_share_one_watch_job(lr, settings, monkeypatch, tmp_path):
     install_test_config(monkeypatch, tmp_path, two_brand_text("777777"))
     executor = FakeExecutor(lr)
     attempt(lr, settings, dec20(19, 0), executor)
-    assert executor.names == ["ebay", "deals", "watch-103538", "watch-777777"]
+    assert executor.names == ["ebay", "deals", "watch"]
 
 
 def test_rc25_c13_a_failed_ebay_job_does_not_stop_later_jobs(lr, settings, watch_cfg):
@@ -150,7 +150,7 @@ def test_rc25_c16_job_list_is_trimmed_deduplicated_and_runs_in_fixed_order(
     monkeypatch.setenv("RAINCHECK_LOCAL_JOBS", " watch , ebay ,watch")
     executor = FakeExecutor(lr)
     attempt(lr, settings, dec20(19, 0), executor)
-    assert executor.names == ["ebay", "watch-103538"]
+    assert executor.names == ["ebay", "watch"]
 
 
 @pytest.mark.parametrize("bad", ["waatch", ","])
@@ -173,7 +173,7 @@ def test_rc25_c17_bad_job_list_is_a_preflight_failure_then_recovers(
 
 def test_rc25_c18_only_selected_jobs_count_as_pending(lr, settings, watch_cfg, monkeypatch, capsys):
     monkeypatch.setenv("RAINCHECK_LOCAL_JOBS", "watch")
-    write_stamp(settings, DAY, "watch-103538")
+    write_stamp(settings, DAY, "watch")
     executor = FakeExecutor(lr)
     assert attempt(lr, settings, dec20(19, 0), executor) == 0
     assert executor.names == []
@@ -195,11 +195,11 @@ def test_rc25_c19_retry_runs_only_the_job_that_failed(lr, settings, watch_cfg):
 
 
 def test_rc25_c20_a_watch_retry_never_resends_the_digest(lr, settings, watch_cfg):
-    executor = FakeExecutor(lr, {"watch-103538": [1, 0]})
+    executor = FakeExecutor(lr, {"watch": [1, 0]})
     attempt(lr, settings, dec20(19, 0), executor)
     executor.clear()
     attempt(lr, settings, dec20(20, 0), executor)
-    assert executor.names == ["watch-103538"]
+    assert executor.names == ["watch"]
 
 
 def test_rc25_c21_a_failing_job_is_tried_at_every_start_until_the_window_closes(lr, settings, watch_cfg):
@@ -222,14 +222,14 @@ def test_rc25_c22_return_code_is_1_while_a_job_is_pending_and_0_when_done(lr, se
 
 
 def test_rc25_c23_watch_exit_3_is_done_for_the_day_and_notified_once(lr, settings, watch_cfg):
-    executor, notifier = FakeExecutor(lr, {"watch-103538": [3]}), FakeNotifier()
+    executor, notifier = FakeExecutor(lr, {"watch": [3]}), FakeNotifier()
     code = attempt(lr, settings, dec20(19, 0), executor, notifier)
     assert code == 0
-    data = json.loads(stamp_path(settings, DAY, "watch-103538").read_text(encoding="utf-8"))
+    data = json.loads(stamp_path(settings, DAY, "watch").read_text(encoding="utf-8"))
     assert data["outcome"] == "finished_with_errors"
     assert len(notifier.notices) == 1
     notice = notifier.notices[0]
-    assert notice.job == "watch-103538"
+    assert notice.job == "watch"
     assert notice.outcome == "finished_with_errors"
     assert notice.will_retry is False
     executor.clear()
@@ -250,10 +250,10 @@ def _failure_cases(lr):
     return {
         "exit1": ("ebay", 1),
         "exit2": ("deals", 2),
-        "signal": ("watch-103538", -15),
+        "signal": ("watch", -15),
         "ebay_exit3": ("ebay", 3),
         "timeout": ("deals", timed_out_result(lr)),
-        "cannot_start": ("watch-103538", unstartable_result(lr)),
+        "cannot_start": ("watch", unstartable_result(lr)),
     }
 
 
@@ -305,7 +305,7 @@ def test_rc25_c27_deals_exit_1_is_not_stamped_and_runs_again(lr, settings, watch
 def test_rc25_c28_deals_runs_once_whatever_the_other_jobs_do(
     lr, settings, watch_cfg, deals_exit, ebay_exit, watch_exit
 ):
-    executor = FakeExecutor(lr, {"deals": [deals_exit], "ebay": [ebay_exit], "watch-103538": [watch_exit]})
+    executor = FakeExecutor(lr, {"deals": [deals_exit], "ebay": [ebay_exit], "watch": [watch_exit]})
     for hour in (19, 20, 21, 22, 23):
         attempt(lr, settings, dec20(hour, 0), executor)
     assert executor.names.count("deals") == 1
@@ -464,7 +464,7 @@ def test_rc25_c34_a_broken_watch_config_still_runs_the_other_jobs(
     assert "WatchConfigError" in notifier.notices[0].output_tail
 
 
-def test_rc25_c35_a_newly_configured_brand_runs_in_the_next_attempt(
+def test_rc26_a_brand_added_after_todays_email_waits_for_tomorrow(
     lr, settings, watch_cfg, monkeypatch, tmp_path
 ):
     executor = FakeExecutor(lr)
@@ -473,8 +473,10 @@ def test_rc25_c35_a_newly_configured_brand_runs_in_the_next_attempt(
     install_test_config(monkeypatch, tmp_path, two_brand_text("777777"))
     executor.clear()
     code = attempt(lr, settings, dec20(20, 0), executor)
-    assert executor.names == ["watch-777777"]
+    assert executor.names == []
     assert code == 0
+    attempt(lr, settings, dec21(19, 0), executor)
+    assert "watch" in executor.names
 
 
 # ---- Notifications (criteria 36 to 40) -----------------------------------------------------------
@@ -589,7 +591,7 @@ def test_rc25_c39_an_email_failure_changes_nothing_else(lr, settings, watch_cfg,
     )
     assert code == 1
     assert executor.names == ALL
-    assert stamp_files(settings) == ["2026-12-20.deals.json", "2026-12-20.watch-103538.json"]
+    assert stamp_files(settings) == ["2026-12-20.deals.json", "2026-12-20.watch.json"]
     lines = [line for line in read_log(settings).splitlines() if "could not be emailed" in line.lower()]
     assert len(lines) == 1
     if send == "raise":
@@ -600,7 +602,7 @@ def test_rc25_c40_no_notice_contains_the_gmail_password(lr, settings, watch_cfg,
     monkeypatch.setenv("SENDER_PASSWORD", "sekrit-value")
     sent = []
     monkeypatch.setattr(sendemail, "send_email", lambda subject, html, text, **kw: sent.append((subject, html, text)) or True)
-    executor = FakeExecutor(lr, {"ebay": [1], "deals": [4], "watch-103538": [3]})
+    executor = FakeExecutor(lr, {"ebay": [1], "deals": [4], "watch": [3]})
     lr.run_attempt(
         now=dec20(19, 0),
         settings=settings,

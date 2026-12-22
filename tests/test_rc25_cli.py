@@ -31,7 +31,7 @@ def test_rc25_c53_run_before_opening_does_nothing(lr, settings, watch_cfg):
 def test_rc25_c53_run_now_executes_pending_jobs_before_opening(lr, settings, watch_cfg):
     executor = FakeExecutor(lr)
     assert _run(lr, settings, ["run", "--now"], executor, dec20(18, 59)) == 0
-    assert executor.names == ["ebay", "deals", "watch-103538"]
+    assert executor.names == ["ebay", "deals", "watch"]
 
 
 def test_rc25_c54_status_prints_window_and_one_line_per_job_without_the_lock(
@@ -56,7 +56,7 @@ def test_rc25_c54_status_prints_window_and_one_line_per_job_without_the_lock(
     assert "00:00" in out
     assert "ebay: pending" in out
     assert "deals: done ok" in out
-    assert "watch-103538: pending" in out
+    assert "watch: pending" in out
 
 
 def test_rc25_c55_unknown_command_exits_2_with_usage(lr, capsys):

@@ -42,6 +42,8 @@ SCHEDULE_ZONE = ZoneInfo("Asia/Tokyo")
 
 # A backstop only: every network call inside the jobs already has its own timeout.
 JOB_TIMEOUT_SECONDS = 1800
+# The watch job checks every brand, so its backstop grows with them (photos alone may take 300 seconds each).
+WATCH_TIMEOUT_SECONDS_PER_BRAND = 900
 # After SIGTERM, how long a child gets to exit before SIGKILL.
 KILL_GRACE_SECONDS = 10
 TAIL_LINES = 20
@@ -101,6 +103,7 @@ class Job:
     name: str
     argv: list
     cwd: Path
+    timeout_seconds: int = JOB_TIMEOUT_SECONDS
 
 
 @dataclasses.dataclass(frozen=True)
@@ -120,6 +123,7 @@ class Notice:
     will_retry: bool
     # Only a timeout leaves exit_code empty on purpose, so the email needs this to say so.
     timed_out: bool = False
+    timeout_seconds: int = JOB_TIMEOUT_SECONDS
 
 
 class StopRequest:
@@ -353,21 +357,16 @@ def build_jobs(settings, kinds):
             # The class name goes in the notice; the message (a path and field names) only in the log.
             watch_problem = (type(error).__name__, str(error))
         else:
-            for brand in loaded.config.brands.values():
-                jobs.append(
-                    Job(
-                        f"watch-{brand.yahoo_brand_id}",
-                        [
-                            sys.executable,
-                            str(src / "watch_run.py"),
-                            "--yahoo-brand-id",
-                            brand.yahoo_brand_id,
-                            # only the runner sends: typing the plain command by hand never uses up a listing
-                            "--email",
-                        ],
-                        cwd,
-                    )
+            # One job for every brand, because they share one email (RC-26). Only the runner passes --email:
+            # typing the plain command by hand never uses up a listing.
+            jobs.append(
+                Job(
+                    "watch",
+                    [sys.executable, str(src / "watch_run.py"), "--all-brands", "--email"],
+                    cwd,
+                    max(JOB_TIMEOUT_SECONDS, WATCH_TIMEOUT_SECONDS_PER_BRAND * len(loaded.config.brands)),
                 )
+            )
     return jobs, watch_problem
 
 
@@ -477,8 +476,11 @@ def _tail_since(fd, offset):
     return _clean("\n".join(line[:TAIL_LINE_CHARS] for line in lines))
 
 
-def make_executor(settings, timeout_seconds=JOB_TIMEOUT_SECONDS, stop=None):
-    """Build `execute(job)`: runs the job as a child process and appends its output to runner.log."""
+def make_executor(settings, timeout_seconds=None, stop=None):
+    """Build `execute(job)`: runs the job as a child process and appends its output to runner.log.
+
+    timeout_seconds replaces every job's own limit; tests use it.
+    """
     stop = stop or StopRequest()
 
     def execute(job):
@@ -502,7 +504,8 @@ def make_executor(settings, timeout_seconds=JOB_TIMEOUT_SECONDS, stop=None):
                 _write_framing(fd, "end", job.name, " exit=not-started")
                 return JobResult(exit_code=None, timed_out=False, output_tail=type(error).__name__)
             try:
-                timed_out = _wait_for_child(proc, timeout_seconds, stop)
+                limit = job.timeout_seconds if timeout_seconds is None else timeout_seconds
+                timed_out = _wait_for_child(proc, limit, stop)
             except BaseException:
                 # Whatever interrupts the wait, never leave a running job behind.
                 _stop_process_group(proc)
@@ -537,17 +540,17 @@ def classify(job_name, result):
         return "failed"
     if result.exit_code == 0:
         return "ok"
-    if result.exit_code == 3 and job_name.startswith("watch-"):
+    if result.exit_code == 3 and job_name == "watch":
         return "finished_with_errors"
     # exit 4 means "the email was sent, but marking it as sent failed", so a retry would send it twice
-    if result.exit_code == 4 and (job_name == "deals" or job_name.startswith("watch-")):
+    if result.exit_code == 4 and job_name in ("deals", "watch"):
         return "sent_then_failed"
     return "failed"
 
 
 def _notice_text(notice, settings):
     if notice.timed_out:
-        exit_text = f"timed out after {JOB_TIMEOUT_SECONDS} seconds"
+        exit_text = f"timed out after {notice.timeout_seconds} seconds"
     elif notice.exit_code is None:
         exit_text = "none"
     else:
@@ -741,7 +744,7 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
         if stop.requested:
             break
         # Only the jobs that send email need a reserve: the eBay job is safe to rerun if its stamp is lost.
-        reserved = job.name == "deals" or job.name.startswith("watch-")
+        reserved = job.name in ("deals", "watch")
         if reserved:
             try:
                 _write_reserve(settings, window.key, job.name)
@@ -791,6 +794,7 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
                 result.output_tail,
                 retry,
                 timed_out=result.timed_out,
+                timeout_seconds=job.timeout_seconds,
             )
         if stop.requested:
             # A deliberate stop sends no email, but the problem must still be findable in the log.
@@ -948,7 +952,7 @@ def command_status(settings, now):
     except JobSelectionError as error:
         print(f"Problem: {error}")
         kinds = set(ALL_KINDS)
-    jobs, watch_problem = build_jobs(settings, kinds)
+    _, watch_problem = build_jobs(settings, kinds)
     for kind in ("ebay", "deals"):
         if kind in kinds:
             print(_job_status_line(settings, window.key, kind))
@@ -959,9 +963,7 @@ def command_status(settings, now):
     elif watch_problem:
         print(f"watch: pending ({watch_problem[0]}: the watch config could not be loaded)")
     else:
-        for job in jobs:
-            if job.name.startswith("watch-"):
-                print(_job_status_line(settings, window.key, job.name))
+        print(_job_status_line(settings, window.key, "watch"))
     return 0
 
 

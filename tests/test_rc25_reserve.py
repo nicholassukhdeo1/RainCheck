@@ -120,7 +120,7 @@ def test_rc25_c66_when_the_reserve_cannot_be_written_deals_is_not_started(lr, se
     _reserve(settings).mkdir()  # a directory squatting on the reserve path: it cannot be written
     executor, notifier = FakeExecutor(lr), FakeNotifier()
     code = attempt(lr, settings, dec20(19, 0), executor, notifier)
-    assert executor.names == ["ebay", "watch-103538"]
+    assert executor.names == ["ebay", "watch"]
     assert not stamp_path(settings, DAY, "deals").exists()
     deals_notices = _notice_for(notifier, "deals")
     assert len(deals_notices) == 1
@@ -224,7 +224,7 @@ def test_rc25_c69_the_reserve_is_4096_bytes_while_deals_and_watch_run_but_not_eb
     attempt(lr, settings, dec20(19, 0), executor)
     assert executor.reserve_size["deals"] == 4096
     assert executor.reserve_size["ebay"] is None
-    assert executor.reserve_size["watch-103538"] == 4096
+    assert executor.reserve_size["watch"] == 4096
 
 
 @pytest.mark.parametrize("deals_exit", [0, 4, 1, 3])
