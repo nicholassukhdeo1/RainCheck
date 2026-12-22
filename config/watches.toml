@@ -30,3 +30,29 @@ womens_category_ids = [2084228066]  # 女性用 under キャピタル
 [brands.number_nine]
 name = "Number Nine"
 yahoo_brand_id = "115256"
+
+[brands.undercover]
+name = "Undercover"
+yahoo_brand_id = "103696"
+womens_category_ids = [2084050751]  # 女性用 under アンダーカバー
+min_price_yen = 8000  # Undercover only: Nick does not trust Undercover listings below this price (D87)
+
+[[brands.undercover.negative_keywords]]
+keyword = "adidas"
+reason = "Nick does not want adidas collabs"
+added = 2026-12-22
+
+[[brands.undercover.negative_keywords]]
+keyword = "アディダス"
+reason = "adidas in Japanese"
+added = 2026-12-22
+
+[[brands.undercover.negative_keywords]]
+keyword = "gu"
+reason = "GU collabs are cheap mass-market pieces"
+added = 2026-12-22
+
+[[brands.undercover.negative_keywords]]
+keyword = "ジーユー"
+reason = "GU in Japanese"
+added = 2026-12-22

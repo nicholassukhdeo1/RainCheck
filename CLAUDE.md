@@ -13,7 +13,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - The daily run works on the user's Mac; see the README section "Running daily on your Mac (RC-25)".
   The daily run uses whatever branch is checked out in the main checkout, so keep that checkout on `main` and do feature work in worktrees (D70).
 - RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is merged in [PR #49](https://github.com/nicholassukhdeo1/RainCheck/pull/49): `watch_run.py --email` sends each new survivor once, and the Mac's database is at schema version 7.
-- The watched brands are Rick Owens, Kapital, and Number Nine (`config/watches.toml`).
+- The watched brands are Rick Owens, Kapital, Number Nine, and Undercover, which has a minimum price of ¥8,000 (D87, `config/watches.toml`).
   Chrome Hearts waits, because its listings with bids include many fakes (D84).
 - The next feature is RC-24c2 (the type classifier, routing, and per-watch gates), whose draft spec is on branch `rc-24c2-types-skip-lists` and waits for the user's approval.
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.

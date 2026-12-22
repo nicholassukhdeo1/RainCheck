@@ -165,6 +165,22 @@ class NegativeKeywordsGate:
         return GateResult(self.name, True, "no negative keyword")
 
 
+class MinPriceGate:
+    """Fails a listing whose current price is below the brand's minimum (D87)."""
+
+    name = "min_price"
+
+    def __init__(self, min_price_yen):
+        if type(min_price_yen) is not int or min_price_yen < 1:
+            raise ValueError("min_price_yen must be a positive integer")
+        self._minimum = min_price_yen
+
+    def check(self, listing: Listing) -> GateResult:
+        passed = listing.price_yen >= self._minimum
+        side = "at or above" if passed else "below"
+        return GateResult(self.name, passed, f"¥{listing.price_yen:,}, {side} the ¥{self._minimum:,} minimum")
+
+
 def run_gates(listings: Sequence[Listing], gates: Sequence[Gate]) -> tuple[ListingVerdict, ...]:
     names = [gate.name for gate in gates]
     if len(names) != len(set(names)):

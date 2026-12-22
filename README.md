@@ -72,11 +72,11 @@ python3 src/watch_run.py --yahoo-brand-id 103538
 
 ### The bids email (RC-24c1)
 
-The bids email lists every survivor of a brand's most-bid page: at least one bid, not women's wear, and no negative keyword.
+The bids email lists every survivor of a brand's most-bid page: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
 Each row has a photo, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
 Each listing is emailed once per brand, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
 The subject has the Mac's local date, for example `RainCheck: 6 listings with bids - Rick Owens - 2026-12-21`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
-The footer counts the page (listings read, with and without bids, removed as women's or by a keyword, and gate errors), so you can compare the email with the Yahoo page yourself.
+The footer counts the page (listings read, with and without bids, removed as women's, by a keyword, or by the minimum price, and gate errors), so you can compare the email with the Yahoo page yourself.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
 When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
 
@@ -97,22 +97,27 @@ With `RAINCHECK_DRY_RUN` on, `--email` prints the email and marks nothing.
 ### The config file
 
 `config/watches.toml` holds the watch settings, and the brand ID on the command line must name a brand in it.
-It watches Rick Owens (`103538`), Kapital (`106095`), and Number Nine (`115256`).
-It lists four women's category IDs that apply to every brand, and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, and its negative keywords.
+It watches Rick Owens (`103538`), Kapital (`106095`), Number Nine (`115256`), and Undercover (`103696`).
+It lists four women's category IDs that apply to every brand, and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, its negative keywords, and an optional minimum price.
 Each negative keyword has an optional `unless` list of exceptions, a reason, and the date it was added.
 For example, `風` (as in "-style", a lookalike) has the exceptions `風合い` (texture) and `防風` (windproof), so those titles are not removed.
+`min_price_yen` is a whole number of yen; leave it out and the brand has no minimum.
+Undercover's is 8000.
 An invalid file stops the run before anything is fetched, and the error lists every problem at once.
 List changes are proposed in a pull request, and nothing edits the file automatically.
 
 ### What the gates do
 
 Listings with zero bids are only counted, because they were never really in consideration.
-Every listing with bids then goes through two gates, and each gate checks every listing:
+Every listing with bids then goes through the brand's gates, and each gate checks every listing:
 
 - `not_womens` fails a listing with a configured women's category ID anywhere in its category path.
   A women's-sounding category name that is not configured only logs a warning naming its ID.
 - `negative_keywords` fails a listing whose title contains a keyword, unless every occurrence sits inside one of its exceptions.
   English keywords must match whole words, so `hexa` does not match `hexagon`, while Japanese keywords match anywhere in the title.
+- `min_price` fails a listing whose current price is below the brand's `min_price_yen`, and it runs only for a brand that has one.
+  A listing it fails is not marked as emailed, so it is sent on a later day if its price has reached the minimum by then.
+  Prices often rise in the last hours, so an auction that passes the minimum after its last daily run is missed.
 
 A gate that raises an error does not stop the run.
 It is recorded as a failed result such as `error: KeyError`, the run finishes, and the run exits with code 3.
