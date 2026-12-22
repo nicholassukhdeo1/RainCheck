@@ -64,7 +64,7 @@ They require an initialized, current-version database.
 - Schema version 6 (RC-24b2) adds the `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables, which store each watch run and a snapshot of its listings with bids.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 5 database until it is upgraded.
   Follow the backup-first steps in [Upgrading a database to schema version 7](../README.md#upgrading-a-database-to-schema-version-7), including the separate production procedure.
-- Schema version 7 (RC-24c1) adds the `watch_emailed_listings` table, which remembers which listings the bids email already sent, so each listing is emailed once per brand.
+- Schema version 7 (RC-24c1) adds the `watch_emailed_listings` table, which remembers which listings the bids email already sent, so each listing is emailed once, whichever brand finds it.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 6 database until it is upgraded.
   A version 5 database reaches 7 in one run of `src/db.py`.
   The table has no `ON DELETE CASCADE` on purpose: deleting an old run that has an emailed listing fails instead of erasing that memory.

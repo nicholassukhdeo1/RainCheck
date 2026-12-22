@@ -351,7 +351,7 @@ def test_a_listing_under_two_brands_has_one_row_that_names_both(env, capsys):
 
 def test_a_listing_under_two_brands_without_a_photo_is_counted_once(env, capsys):
     env.yahoo.pages[KAPITAL] = page([("r1", 5, 23000)])
-    env.photos.missing.add("r1")
+    env.photos.missing = ("r1",)
     assert env.run(EMAIL) == 0
     assert env.sender.calls[0].text.count("Photo unavailable") == 1
     assert " new=4 already_emailed=0 no_photo=1 " in capsys.readouterr().out

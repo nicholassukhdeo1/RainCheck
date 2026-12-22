@@ -1425,16 +1425,10 @@ def record_watch_run(
             raise
 
 
-def get_emailed_auction_ids(yahoo_brand_id: str) -> set[str]:
-    """The auction IDs the bids email already sent for one brand. Read-only: never writes or commits."""
+def get_emailed_auction_ids() -> set[str]:
+    """The auction IDs the bids email already sent, for any brand (D94). Read-only: never writes or commits."""
     with closing(get_connection()) as conn:
-        return {
-            row[0]
-            for row in conn.execute(
-                "SELECT auction_id FROM watch_emailed_listings WHERE yahoo_brand_id = ?",
-                (yahoo_brand_id,),
-            )
-        }
+        return {row[0] for row in conn.execute("SELECT DISTINCT auction_id FROM watch_emailed_listings")}
 
 
 @contextmanager

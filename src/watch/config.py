@@ -152,15 +152,20 @@ class NotWomensConfig(_ConfigModel):
 class BrandConfig(_ConfigModel):
     name: Annotated[StrictText, AfterValidator(_checked_name)]
     yahoo_brand_id: Annotated[StrictText, AfterValidator(_checked_brand_id)]
-    name_search: KeywordText | None = None  # text to search for across all of Yahoo; None means no search (RC-27)
+    # Texts to search for across all of Yahoo, on top of the brand page (RC-27, RC-28).
+    name_searches: Annotated[tuple[KeywordText, ...], BeforeValidator(_list_to_tuple)] = ()
     womens_category_ids: CategoryIds = ()
     negative_keywords: Annotated[tuple[NegativeKeyword, ...], BeforeValidator(_list_to_tuple)] = ()
     min_price_yen: Annotated[int, Field(strict=True, ge=1)] | None = None  # None means no minimum (D87)
 
     @model_validator(mode="after")
-    def _check_keywords_are_unique(self):
-        seen = set()
+    def _check_texts_are_unique(self):
         problems = []
+        searches = [normalize_text(text) for text in self.name_searches]
+        for index, text in enumerate(searches):
+            if text in searches[:index]:
+                problems.append((("name_searches", index), "name searches must not repeat"))
+        seen = set()
         for index, rule in enumerate(self.negative_keywords):
             # No strip: the same comparison the gate makes (an NFKC edge space is a real difference).
             text = normalize_text(rule.keyword)

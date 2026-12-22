@@ -342,7 +342,7 @@ def select_kinds(value):
 
 
 def _watch_timeout_seconds(brands):
-    sources = len(brands) + sum(brand.name_search is not None for brand in brands)
+    sources = len(brands) + sum(len(brand.name_searches) for brand in brands)
     return max(JOB_TIMEOUT_SECONDS, WATCH_TIMEOUT_SECONDS_PER_BRAND * sources)
 
 

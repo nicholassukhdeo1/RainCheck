@@ -13,6 +13,7 @@ category_ids = [
 [brands.rick_owens]
 name = "Rick Owens"
 yahoo_brand_id = "103538"
+name_searches = ["rick owens", "リックオウエンス", "DRKSHDW"]  # DRKSHDW is the diffusion line (D94)
 womens_category_ids = [2084199089]  # 女性用 under リックオウエンス
 
 [[brands.rick_owens.negative_keywords]]
@@ -61,7 +62,7 @@ added = 2026-12-22
 [brands.visvim]
 name = "Visvim"
 yahoo_brand_id = "105731"
-name_search = "visvim"  # sellers nearly always write it in English, and many skip the brand tag (D93)
+name_searches = ["visvim"]  # sellers nearly always write it in English, and many skip the brand tag (D93)
 
 # Yahoo has no category of its own for Vetements: none in all 656 listings checked on 2026-12-22.
 [brands.vetements]

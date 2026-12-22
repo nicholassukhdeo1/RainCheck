@@ -20,6 +20,7 @@ Searching "rick owens" added 5, "リックオウエンス" added 1, and "DRKSHDW
 3. If any of them cannot be read, the brand counts as not checked, as in RC-27.
 4. A search that returns nothing at all is named in the email's footer.
 5. **A listing that matches several brands has one row in the email**, and the row names all of those brands.
+   It shows the bids and price that the first of those brands read.
    The subject counts it once, and it has one photo.
    Each brand's footer line still counts it, so the line still matches what that brand's searches found.
 6. **A listing is emailed once, whichever brand finds it.**
