@@ -187,6 +187,7 @@ def _page_summary(check, already_emailed_count) -> bids_email.PageSummary:
         page_cap_reached=source.page_cap_reached,
         min_price_yen=check.brand.min_price_yen,
         price_removed=removed_by("min_price"),
+        name_search_included=check.brand.name_search is not None,
     )
 
 
@@ -391,11 +392,11 @@ def _preview(args, checks, failed, nag_state) -> int:
 
 
 def _read_brand(loaded, brand):
-    """Fetch one brand's page and run its gates. Returns (check, started_at, finished_at) or raises _BrandFailed."""
+    """Fetch one brand's listings and run its gates. Returns (check, started_at, finished_at) or raises _BrandFailed."""
     gate_list = build_shared_gates(loaded.config, brand)
     started_at = _utc_now()
     try:
-        source = fetch_most_bid_listings(brand.yahoo_brand_id)
+        source = fetch_most_bid_listings(brand.yahoo_brand_id, name_search=brand.name_search)
         stage = run_shared_stage(source.listings, gate_list)
         finished_at = _utc_now()
     except requests.HTTPError as error:

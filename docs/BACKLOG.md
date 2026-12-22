@@ -339,3 +339,12 @@ The project is locked to Region `us-east-2`.
 - **Why:** The runner sent one email per brand, so four brands meant four emails a day, and about 30 are planned.
 - **Scope:** `watch_run.py --all-brands` checks every brand and sends one email, most bids first, with the brand on each row.
   A brand that cannot be checked is named in the email and does not hold up the others.
+
+### RC-27: Search a brand's name across all of Yahoo
+
+- **Size:** S
+- **Depends on:** RC-26 merged
+- **Touches:** see docs/specs/RC-27-name-search.md; `src/watch/yahoo_source.py`, `src/watch/config.py`, `src/watch_run.py`, `src/watch/bids_email.py`, `config/watches.toml`, `README.md`, tests (no schema change)
+- **Why:** Many sellers do not tag a listing with its brand, and the brand page covers only the Fashion section.
+- **Scope:** An optional `name_search` per brand adds a whole-site search to the brand page's listings; Visvim is the first.
+  Still open: how to skip whole sections of unrelated items, which is needed before a brand such as Undercover gets one.

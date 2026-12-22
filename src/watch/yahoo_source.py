@@ -7,6 +7,7 @@ import json
 import logging
 import time
 from typing import Annotated, TypeVar
+from urllib.parse import quote
 
 from bs4 import BeautifulSoup
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, WrapValidator
@@ -20,6 +21,10 @@ logger = logging.getLogger(__name__)
 MOST_BID_URL = (
     "https://auctions.yahoo.co.jp/category/list/23000?fixed=0&auccat=23000&b={start}"
     "&is_postage_mode=1&n=100&select=3&mode=3&nockie=1&brand_id={brand_id}"
+)
+# The home page's search bar with no section chosen (an empty auccat), sorted by most bids like the page above (D91).
+NAME_SEARCH_URL = (
+    "https://auctions.yahoo.co.jp/search/search?auccat=&p={text}&b={start}&n=100&select=3&mode=3"
 )
 PAGE_SIZE = 100
 MAX_PAGES = 5
@@ -60,6 +65,12 @@ class SourceResult:
     page_cap_reached: bool
 
 
+def _checked_start(start: int) -> int:
+    if not isinstance(start, int) or isinstance(start, bool) or start < 1:
+        raise ValueError("start must be an integer of at least 1")
+    return start
+
+
 def build_most_bid_url(yahoo_brand_id: str, start: int = 1) -> str:
     if (
         not isinstance(yahoo_brand_id, str)
@@ -68,9 +79,14 @@ def build_most_bid_url(yahoo_brand_id: str, start: int = 1) -> str:
         or not yahoo_brand_id.isdigit()
     ):
         raise ValueError("Yahoo brand ID must contain only ASCII digits")
-    if not isinstance(start, int) or isinstance(start, bool) or start < 1:
-        raise ValueError("start must be an integer of at least 1")
-    return MOST_BID_URL.format(start=start, brand_id=yahoo_brand_id)
+    return MOST_BID_URL.format(start=_checked_start(start), brand_id=yahoo_brand_id)
+
+
+def build_name_search_url(text: str, start: int = 1) -> str:
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("search text must not be blank")
+    # safe="" escapes everything, so the text can never add or change another part of the address
+    return NAME_SEARCH_URL.format(text=quote(text, safe=""), start=_checked_start(start))
 
 
 def fetch_page(url: str) -> str:
@@ -300,14 +316,8 @@ def parse_page(html: str) -> ParsedPage:
     return _parse_page(html)[0]
 
 
-def fetch_most_bid_listings(
-    yahoo_brand_id: str, *, max_pages: int = MAX_PAGES, sleep=time.sleep
-) -> SourceResult:
-    if not isinstance(max_pages, int) or isinstance(max_pages, bool) or max_pages < 1:
-        raise ValueError("max_pages must be an integer of at least 1")
-    # Validate the ID before any fetch and reuse the builder for all offsets.
-    build_most_bid_url(yahoo_brand_id)
-
+def _read_pages(build_url, max_pages: int, sleep) -> SourceResult:
+    """Read one source's pages, most bids first, until the rest cannot contain a listing with bids."""
     all_listings = []
     seen_ids = set()
     pages_fetched = 0
@@ -318,7 +328,7 @@ def fetch_most_bid_listings(
 
     for page_number in range(1, max_pages + 1):
         start = 1 + (page_number - 1) * PAGE_SIZE
-        page, has_zero_bid_listing = _parse_page(fetch_page(build_most_bid_url(yahoo_brand_id, start)))
+        page, has_zero_bid_listing = _parse_page(fetch_page(build_url(start)))
         pages_fetched += 1
         record_count += page.record_count
         invalid_count += page.invalid_count
@@ -346,3 +356,39 @@ def fetch_most_bid_listings(
     return SourceResult(
         tuple(all_listings), pages_fetched, record_count, invalid_count, duplicate_count, page_cap_reached
     )
+
+
+def _merge(brand_page: SourceResult, name_search: SourceResult) -> SourceResult:
+    """Both sources as one list, most bids first. A listing in both is kept as the brand page showed it."""
+    brand_ids = {listing.auction_id for listing in brand_page.listings}
+    found_by_name = [listing for listing in name_search.listings if listing.auction_id not in brand_ids]
+    return SourceResult(
+        # sorted() is stable, so ties keep the brand page's listings first
+        tuple(sorted([*brand_page.listings, *found_by_name], key=lambda listing: -listing.bid_count)),
+        brand_page.pages_fetched + name_search.pages_fetched,
+        brand_page.record_count + name_search.record_count,
+        brand_page.invalid_count + name_search.invalid_count,
+        brand_page.duplicate_count + name_search.duplicate_count + len(name_search.listings) - len(found_by_name),
+        brand_page.page_cap_reached or name_search.page_cap_reached,
+    )
+
+
+def fetch_most_bid_listings(
+    yahoo_brand_id: str, *, name_search: str | None = None, max_pages: int = MAX_PAGES, sleep=time.sleep
+) -> SourceResult:
+    """The brand page's listings, plus a whole-site search for name_search when the brand has one (RC-27).
+
+    max_pages applies to each source. If either source fails, so does the call: half a result would look complete.
+    """
+    if not isinstance(max_pages, int) or isinstance(max_pages, bool) or max_pages < 1:
+        raise ValueError("max_pages must be an integer of at least 1")
+    # Validate the ID and the search text before any fetch.
+    build_most_bid_url(yahoo_brand_id)
+    if name_search is not None:
+        build_name_search_url(name_search)
+
+    brand_page = _read_pages(lambda start: build_most_bid_url(yahoo_brand_id, start), max_pages, sleep)
+    if name_search is None:
+        return brand_page
+    sleep(PAGE_PAUSE_SECONDS)
+    return _merge(brand_page, _read_pages(lambda start: build_name_search_url(name_search, start), max_pages, sleep))

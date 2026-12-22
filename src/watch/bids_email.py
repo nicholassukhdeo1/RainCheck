@@ -47,6 +47,7 @@ class PageSummary:
     page_cap_reached: bool
     min_price_yen: int | None = None  # None: the brand has no minimum, and the footer does not mention one
     price_removed: int = 0
+    name_search_included: bool = False  # the counts also cover a search for the brand's name (RC-27)
 
 
 @dataclass(frozen=True)
@@ -95,8 +96,9 @@ def _footer_lines(summary: PageSummary) -> list[str]:
     below_minimum = ""
     if summary.min_price_yen is not None:
         below_minimum = f"{summary.price_removed} below ¥{summary.min_price_yen:,}, "
+    source = "Yahoo brand page and name search" if summary.name_search_included else "Yahoo page"
     lines = [
-        f"Yahoo page: {summary.listings_read} listings read, {summary.zero_bid_count} with no bids, "
+        f"{source}: {summary.listings_read} listings read, {summary.zero_bid_count} with no bids, "
         f"{summary.with_bids_count} with bids.",
         # A listing can fail several gates, so these can add up to more than the number of removed listings.
         f"Removed: {summary.womens_removed} women's, {summary.keyword_removed} negative keyword, "
@@ -116,8 +118,9 @@ def _brand_footer_line(name: str, summary: PageSummary) -> str:
     removed = f"{summary.womens_removed} women's, {summary.keyword_removed} negative keyword"
     if summary.min_price_yen is not None:
         removed += f", {summary.price_removed} below ¥{summary.min_price_yen:,}"
+    source = " from the brand page and a name search" if summary.name_search_included else ""
     parts = [
-        f"{_one_line(name)}: {summary.listings_read} listings read, {summary.with_bids_count} with bids.",
+        f"{_one_line(name)}: {summary.listings_read} listings read{source}, {summary.with_bids_count} with bids.",
         f"Removed: {removed}.",
     ]
     if summary.gate_error_count > 0:
