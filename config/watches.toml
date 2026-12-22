@@ -35,7 +35,7 @@ yahoo_brand_id = "115256"
 name = "Undercover"
 yahoo_brand_id = "103696"
 womens_category_ids = [2084050751]  # 女性用 under アンダーカバー
-min_price_yen = 8000  # cheaper listings are mostly not worth seeing; a listing is checked again every day (D87)
+min_price_yen = 8000  # Undercover only: Nick does not trust Undercover listings below this price (D87)
 
 [[brands.undercover.negative_keywords]]
 keyword = "adidas"
