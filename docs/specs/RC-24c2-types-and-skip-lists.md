@@ -1,6 +1,6 @@
 # RC-24c2: Item types, watches, and skip lists
 
-**Status:** Draft, waiting for Nick's approval; questions 1 and 2 settled (D80, D81), three open questions
+**Status:** Draft, waiting for Nick's approval; one open question left, number 4
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, piece RC-24c2 (from the outline in `docs/specs/RC-24-watch-pipeline.md`)
 
 ## Summary
@@ -24,7 +24,7 @@ A type step that quietly kept only sneakers would remove jackets and pants they 
 
 ### Where this fits
 
-Nick's order is: listings with bids first, then about 30 brands, then a website, and monitoring all new listings much later.
+Nick's order is: listings with bids first, then about 30 brands, then a basic website, then pricing that is more robust than eBay alone, and monitoring all new listings last (D78).
 This spec covers only the first step and keeps the second one cheap.
 
 ## Facts measured while planning
@@ -110,8 +110,8 @@ A second list would need its own gate, its own review cards, and a rule for whic
 | Piece | What Nick gets | Waits for |
 | --- | --- | --- |
 | **RC-24c2a** | Hexa, adidas, Veja, and Converse stop arriving. Config and tests only. | Approval |
-| **RC-24c2b** | Every listing in the email shows its type. Nothing is removed, so Nick can check the types for a few days first. | Question 3 |
-| **RC-24c2c** | A brand can watch only some types, listings without a watch are reported to Nick instead of emailed, and the README explains how to add a brand. | Question 2b |
+| **RC-24c2b** | Every listing in the email shows its type. Nothing is removed, so Nick can check the types for a few days first. | Approval |
+| **RC-24c2c** | A brand can watch only some types, listings without a watch are reported to Nick instead of emailed, and the README explains how to add a brand. | Approval |
 | **RC-24c2d** | The text model answers when the rule cannot. | Question 4 |
 
 RC-24c2a applies the four words to the whole brand (D80), so the Champion pants are removed and visible on the review page.
@@ -140,7 +140,7 @@ From RC-24c2c on, those are reported to Nick instead of emailed (D81).
 | `src/watch/config.py` | b, c | `type_words`; `watch_types`. |
 | `src/watch/gates.py`, `src/watch/pipeline.py` | b, c | `ItemTypeGate`, added after the two shared gates. |
 | `src/watch/bids_email.py`, `src/watch_run.py` | b, c | The type in each row, the layout, and the footer. |
-| `src/watch/review_page.py` | c | A section for listings left out by type, if question 2b is answered with A. |
+| `src/watch/review_page.py` | c | A section for listings left out by type (D85). |
 | `eval/text_models/`, `requirements-watch.txt` (new), a model file | d | See "RC-24c2d". |
 | `README.md`, `docs/usage.md`, `docs/evaluation.md` | a to d | The new settings, "Adding a brand", and the model. |
 | `CLAUDE.md`, `AGENTS.md`, `docs/BACKLOG.md` | a to d | Handoff and status. |
@@ -213,7 +213,7 @@ The funnel line gains `gate.item_type.pass` and `gate.item_type.fail`.
 **The email.**
 Each row gains the line `Type: shoes` or `Type: unsure`, in both the HTML and the text version.
 `build_bids_email` receives a mapping from auction ID to type, so the builder stays pure.
-Question 3 decides the layout.
+Rows stay in one list, most bids first (D82).
 
 ### RC-24c2c: watches
 
@@ -228,7 +228,7 @@ Rick Owens leaves it out, so every type stays watched and jackets and pants keep
 Routing needs no other setting: a listing's watch is its brand plus its type, if that type is watched.
 Two kinds of listing have no watch: one whose type is unsure, and one whose type the brand does not watch.
 Neither is emailed, and both are reported to Nick (D81).
-Question 2b decides how they are reported.
+The review page shows them in their own section, with the reason (D85).
 
 A skip word has no `types` setting, because it blocks the whole brand (D80).
 
@@ -375,11 +375,9 @@ The first two rows are what the website is for.
 
 | Question | If A | If B | If C |
 | --- | --- | --- | --- |
-| 2b | The review page has a section for listings left out by type, with the reason. | One email a day to Nick lists them for every brand, with the reason. | - |
-| 3 | Rows stay in page order, most bids first. | Rows are grouped under a heading per type in the order of `ITEM_TYPES`, then unsure; most bids first inside a group. | - |
 | 4 | The model runs for a brand only when its config turns it on, and only Rick Owens does. | The model runs for every brand. | RC-24c2d is not built now. |
 
-A listing with no watch always fails `item_type` (D81): the reason is `unsure (<source>)` or `<type> (<source>), not watched`, it is not emailed, and the footer counts it.
+A listing with no watch always fails `item_type` (D81): the reason is `unsure (<source>)` or `<type> (<source>), not watched`, it is not emailed, the footer counts it, and the review page shows it with that reason (D85).
 
 ## Edge cases
 
@@ -454,36 +452,26 @@ Options considered:
 In the labels, 43 of 662 wanted Rick Owens listings (6.5%) are unsure.
 RC-24c2b ships first and removes nothing, so Nick can improve the words before RC-24c2c starts leaving listings out.
 
-### 2b. How are the listings left out reported to Nick? (RC-24c2c)
+### 2b. How are the listings left out reported to Nick? Settled: on the review page (D85)
 
-Both options show the photo, title, link, bids, price, and the reason, such as the words that conflicted.
-The reason is also stored in the database for every run, so the history is kept either way.
+Nick chose option A on 2026-12-22: the review page already saved on the Mac.
+It gains a section for listings left out by type, with the photo, title, link, bids, price, and the reason, such as the words that conflicted.
+Nothing arrives by itself, so the footer count in the brand's email is the reminder to open the page.
 
-- **A. On the review page already saved on the Mac.**
-  - Strength: the page already exists for skip word removals, so everything removed is in one place, and no extra email is sent.
-  - Cost: nothing arrives by itself; Nick has to open a page per brand per day.
-  - Example: on 2026-12-22 that is two pages with something on them, for Rick Owens and Number Nine.
-  - Fits when Nick checks now and then, in batches.
-- **B. In one separate daily email that only Nick gets.**
-  - Strength: it arrives by itself, covers every brand at once, and works from a phone.
-  - Cost: one more email a day, and a new step that waits for every brand to finish.
-  - Example: on 2026-12-22 it holds 3 listings; at 30 brands it could hold dozens.
-  - Fits when Nick wants to look every day.
+Options considered:
 
-### 3. How does the email show types? (RC-24c2b)
+- **A.** The review page, next to the skip word removals.
+- **B.** One separate daily email that only Nick gets.
 
-- **A. One list, most bids first, with a type line in each row.**
-  - Strength: the most wanted listing is always on top, and the email keeps the look Nick knows.
-  - Cost: finding all shoes means reading every row.
-  - Example: on 2026-12-22 the order would be Geth Runner (16 bids), parka (7), Vintage Sneaks (5), bomber (5), boots (3), and so on.
-  - Fits when an email has about ten rows.
-- **B. A section per type, most bids first inside each.**
-  - Strength: easy to jump to one kind of item, and closer to how a website might be browsed.
-  - Cost: headings add length, and a popular item can sit low.
-  - Example: 2026-12-22 gives shoes (3), bottoms (1), tops (3), and unsure (1), so the parka with 7 bids comes after the Lido sneakers with 2.
-  - Fits when an email has dozens of rows.
+### 3. How does the email show types? Settled: one list, most bids first (D82)
 
-At 8 listings the difference is small, and either can be changed later without touching stored data.
+Nick chose option A on 2026-12-22: one list sorted by number of bids, with a type line in each row.
+Their reason: the ideal order would be the estimated difference from market value, but brand coverage comes before pricing, and bids are the best order available now.
+
+Options considered:
+
+- **A.** One list, most bids first, with a type line in each row.
+- **B.** A section per type, most bids first inside each.
 
 ### 4. When is the text model built, and for which brands? (RC-24c2d)
 
