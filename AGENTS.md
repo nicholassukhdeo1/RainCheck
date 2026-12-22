@@ -137,12 +137,12 @@ After a merge that changes the database schema or untracks files, the user's rea
   Read `docs/specs/RC-24-watch-pipeline.md` first: it records every settled decision with the user's reason, outlines RC-24a to RC-24e, and gives RC-24a's acceptance criteria.
   RC-24a was built on branch `rc-24-watch-pipeline` and merged into `main`.
   All eight RC-24a design questions are settled and recorded in the spec's "Decisions on the RC-24a open questions" section; do not reopen them.
-- Handoff, 2026-12-21:
-  1. Mac setup is in progress: follow the README section "Running daily on your Mac (RC-25)".
+- Handoff, 2026-12-22:
+  1. The daily run works on the user's Mac; see the README section "Running daily on your Mac (RC-25)".
      The daily run uses whatever branch is checked out in the main checkout, so keep that checkout on `main` and do feature work in worktrees (D70).
-  2. RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is built on branch `rc-24c1-bids-email`: `watch_run.py --email` sends each new survivor once, and it moves the database to schema version 7.
-     On the Mac, follow the README's "Upgrading a database to schema version 7" steps in order, because the hourly runner uses the main checkout.
-     The next feature is RC-24c2 (the type classifier, routing, and per-watch gates): `planner` writes its own spec from the outline in `docs/specs/RC-24-watch-pipeline.md`, and nothing is built before the user approves it.
+  2. RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is merged in [PR #49](https://github.com/nicholassukhdeo1/RainCheck/pull/49): `watch_run.py --email` sends each new survivor once, and the Mac's database is at schema version 7.
+     The watched brands are Rick Owens, Kapital, and Number Nine (`config/watches.toml`); Chrome Hearts waits, because its listings with bids include many fakes (D84).
+     The next feature is RC-24c2 (the type classifier, routing, and per-watch gates): its draft spec is on branch `rc-24c2-types-skip-lists`, and nothing is built before the user approves it.
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.
   The user, not you, decides every open design choice: give at least two viable options with a concrete RainCheck example each, and share any lean only after they choose.

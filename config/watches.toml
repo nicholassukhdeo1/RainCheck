@@ -20,3 +20,13 @@ keyword = "風"
 unless = ["風合い", "防風"]  # 風合い = texture, 防風 = windproof
 reason = "-style: marks a lookalike; 8 of 9 labeled titles with it are replicas"
 added = 2026-11-28
+
+[brands.kapital]
+name = "Kapital"
+yahoo_brand_id = "106095"
+womens_category_ids = [2084228066]  # 女性用 under キャピタル
+
+# Yahoo has no women's category under ナンバーナイン: none in 600 listings checked on 2026-12-22.
+[brands.number_nine]
+name = "Number Nine"
+yahoo_brand_id = "115256"
