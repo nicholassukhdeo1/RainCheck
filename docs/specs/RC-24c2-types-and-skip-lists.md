@@ -1,6 +1,6 @@
 # RC-24c2: Item types, watches, and skip lists
 
-**Status:** Draft, waiting for Nick's approval; question 1 settled (D80), three open questions
+**Status:** Draft, waiting for Nick's approval; questions 1 and 2 settled (D80, D81), three open questions
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, piece RC-24c2 (from the outline in `docs/specs/RC-24-watch-pipeline.md`)
 
 ## Summary
@@ -111,13 +111,13 @@ A second list would need its own gate, its own review cards, and a rule for whic
 | --- | --- | --- |
 | **RC-24c2a** | Hexa, adidas, Veja, and Converse stop arriving. Config and tests only. | Approval |
 | **RC-24c2b** | Every listing in the email shows its type. Nothing is removed, so Nick can check the types for a few days first. | Question 3 |
-| **RC-24c2c** | A brand can watch only some types, listings without a watch follow Nick's rule, and the README explains how to add a brand. | Question 2 |
+| **RC-24c2c** | A brand can watch only some types, listings without a watch are reported to Nick instead of emailed, and the README explains how to add a brand. | Question 2b |
 | **RC-24c2d** | The text model answers when the rule cannot. | Question 4 |
 
 RC-24c2a applies the four words to the whole brand (D80), so the Champion pants are removed and visible on the review page.
 
 **What is lost until the model exists:** about 7 in 100 listings say "unsure" instead of a type.
-None is removed for that reason, unless question 2 is answered with option C.
+From RC-24c2c on, those are reported to Nick instead of emailed (D81).
 
 ### Out of scope
 
@@ -135,12 +135,12 @@ None is removed for that reason, unless question 2 is answered with option C.
 
 | File | Piece | Change |
 | --- | --- | --- |
-| `config/watches.toml` | a, b, c | Skip words; brand type words; watch settings if question 2 needs them. |
+| `config/watches.toml` | a, b, c | Skip words; brand type words; `watch_types` for a brand that needs it. |
 | `src/watch/item_type.py` (new) | b, d | The type rule; later the model fallback. |
 | `src/watch/config.py` | b, c | `type_words`; `watch_types`. |
 | `src/watch/gates.py`, `src/watch/pipeline.py` | b, c | `ItemTypeGate`, added after the two shared gates. |
 | `src/watch/bids_email.py`, `src/watch_run.py` | b, c | The type in each row, the layout, and the footer. |
-| `src/watch/review_page.py` | c | A section for listings left out by type, if question 2 needs it. |
+| `src/watch/review_page.py` | c | A section for listings left out by type, if question 2b is answered with A. |
 | `eval/text_models/`, `requirements-watch.txt` (new), a model file | d | See "RC-24c2d". |
 | `README.md`, `docs/usage.md`, `docs/evaluation.md` | a to d | The new settings, "Adding a brand", and the model. |
 | `CLAUDE.md`, `AGENTS.md`, `docs/BACKLOG.md` | a to d | Handoff and status. |
@@ -227,12 +227,12 @@ watch_types = ["shoes", "bags"]   # leave it out to watch every type
 Rick Owens leaves it out, so every type stays watched and jackets and pants keep arriving.
 Routing needs no other setting: a listing's watch is its brand plus its type, if that type is watched.
 Two kinds of listing have no watch: one whose type is unsure, and one whose type the brand does not watch.
-Question 2 decides what happens to each.
+Neither is emailed, and both are reported to Nick (D81).
+Question 2b decides how they are reported.
 
 A skip word has no `types` setting, because it blocks the whole brand (D80).
 
-**While all types stay watched, this piece changes nothing in the Rick Owens email, unless question 2 is answered with option C.**
-Its value is then for the next brand, and it can wait until that brand is added.
+**This piece changes every brand's email from its first day**, because unsure listings stop arriving.
 
 ### Adding a brand
 
@@ -253,7 +253,7 @@ A brand with no labeled data and no trained model works from the first day:
 - The type comes from the general words only, so more listings are unsure.
   Rick Owens without its brand words gives an idea: 74 of 781 are unsure instead of 57, and 18 of 84 on the 2026-12-22 page instead of 10.
   The real figure for another brand is unknown until its titles are checked.
-- Unless question 2 is answered with option C, nothing is removed because its type is unsure.
+- Unsure listings are reported to Nick instead of emailed (D81), so a new brand's type words matter from the start.
 
 **A trial on 2026-12-22 showed where a config entry is enough and where it is not.**
 Today's filters were run once on three more brands, with nothing stored or emailed:
@@ -375,11 +375,11 @@ The first two rows are what the website is for.
 
 | Question | If A | If B | If C |
 | --- | --- | --- | --- |
-| 2 | Both kinds pass `item_type` and are emailed in a last section, `Not in a watch`. | Unsure passes; an unwatched type fails with `<type> (<source>), not watched`, is on the review page, and is counted in the footer. | Both fail, are on the review page, and are counted in the footer. |
+| 2b | The review page has a section for listings left out by type, with the reason. | One email a day to Nick lists them for every brand, with the reason. | - |
 | 3 | Rows stay in page order, most bids first. | Rows are grouped under a heading per type in the order of `ITEM_TYPES`, then unsure; most bids first inside a group. | - |
 | 4 | The model runs for a brand only when its config turns it on, and only Rick Owens does. | The model runs for every brand. | RC-24c2d is not built now. |
 
-With question 2 option A, listings without a watch come after all others in either layout of question 3.
+A listing with no watch always fails `item_type` (D81): the reason is `unsure (<source>)` or `<type> (<source>), not watched`, it is not emailed, and the footer counts it.
 
 ## Edge cases
 
@@ -431,28 +431,44 @@ Options considered:
 - **B. Only listings typed as shoes:** removes 16 and 1.
 - **C. Listings typed as shoes, or unsure:** removes 21 and 1.
 
-### 2. What happens to a listing that matches no watch? (RC-24c2c)
+### 2. What happens to a listing that matches no watch? Settled: not emailed, but reported to Nick (D81)
 
-There are two kinds: the type is unsure, or the brand does not watch that type.
-Rick Owens watches every type, so today only the first kind exists there.
+Nick chose option C on 2026-12-22, with an addition: every listing left out is reported to them.
+Their reason: once there are other users, a listing that could not be identified has not been filtered properly, so it must not reach their email.
+Nick wants to see why it was not identified, and use that to improve the rules.
 
-- **A. Email both kinds, in a last section called "Not in a watch".**
-  - Strength: nothing that passed the other rules is ever hidden.
-  - Cost: `watch_types` then only sorts the email and does not shorten it.
-  - Example: the boots (3 bids, ¥1,200) arrive in the last section; for a brand that watches only shoes, its T-shirts arrive there too.
-  - Fits when there are few brands and few listings with bids.
-- **B. Email the unsure ones, and leave out the types the brand does not watch.**
-  - Strength: `watch_types` really shortens the email, and an unclear title never costs a listing.
-  - Cost: a confident but wrong type hides a listing from the email; it is only on the review page.
-  - Example: the boots arrive; for a brand that watches only shoes, the T-shirts do not.
-    The rule was wrong on 1 of the 51 answers Nick checked: a `WIG` listing called accessories that they had typed as tops.
-  - Fits when some brands are watched for one or two types only.
-- **C. Leave out both kinds.**
-  - Strength: the shortest email, holding only listings with a known, watched type.
-  - Cost: unclear titles are lost from the email, also for Rick Owens.
-  - Example: the boots disappear from the email Nick approved on 2026-12-22.
-    In the labels, 43 of 662 wanted listings (6.5%) are unsure.
-  - Fits when there are too many listings to read, and missing some is acceptable.
+Options considered:
+
+- **A.** Email both kinds in a last section.
+- **B.** Email the unsure ones, and leave out the types the brand does not watch.
+- **C.** Leave out both kinds.
+
+**What it costs today:** a prototype of the rule on the 2026-12-22 listings that passed holds back 3 of 21.
+
+| Brand | Passed | Held back | Why |
+| --- | --- | --- | --- |
+| Rick Owens | 8 | 1 | The boots: words for shoes, bottoms, and tops |
+| Kapital | 5 | 0 | |
+| Number Nine | 8 | 2 | A cardigan whose title also says pants; a denim western shirt, because `デニム` counts as bottoms |
+
+In the labels, 43 of 662 wanted Rick Owens listings (6.5%) are unsure.
+RC-24c2b ships first and removes nothing, so Nick can improve the words before RC-24c2c starts leaving listings out.
+
+### 2b. How are the listings left out reported to Nick? (RC-24c2c)
+
+Both options show the photo, title, link, bids, price, and the reason, such as the words that conflicted.
+The reason is also stored in the database for every run, so the history is kept either way.
+
+- **A. On the review page already saved on the Mac.**
+  - Strength: the page already exists for skip word removals, so everything removed is in one place, and no extra email is sent.
+  - Cost: nothing arrives by itself; Nick has to open a page per brand per day.
+  - Example: on 2026-12-22 that is two pages with something on them, for Rick Owens and Number Nine.
+  - Fits when Nick checks now and then, in batches.
+- **B. In one separate daily email that only Nick gets.**
+  - Strength: it arrives by itself, covers every brand at once, and works from a phone.
+  - Cost: one more email a day, and a new step that waits for every brand to finish.
+  - Example: on 2026-12-22 it holds 3 listings; at 30 brands it could hold dozens.
+  - Fits when Nick wants to look every day.
 
 ### 3. How does the email show types? (RC-24c2b)
 
@@ -482,7 +498,7 @@ That the model is the fallback is settled; this is only about timing and reach.
   - Strength: new brands, which have the most unsure titles, get more answers from the first day.
   - Cost: nobody has measured it outside Rick Owens, so its errors there are unknown.
   - Example: without the brand word, the Geth Runner title is typed as tops, although at 0.30, so the 0.5 limit keeps it unsure; another brand's model names could be misread with more confidence.
-  - Fits when a wrong type costs little, which depends on question 2.
+  - Fits when a wrong type costs little, but since D81 a wrong type can also hide a listing.
 - **C. Later, after several brands are added and some of their types are checked by hand.**
   - Strength: the time goes to adding brands first, and the model learns from more than one brand.
   - Cost: "unsure" rows stay longer, and someone has to check types for the new brands.
