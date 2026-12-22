@@ -784,7 +784,7 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
         if notice is None:
             if outcome == "ok":
                 continue
-            # Exit 3 and exit 4 from a watch job, and exit 4 from deals, are done for the day, so they are not retried.
+            # Exit 3 and exit 4 from the watch job, and exit 4 from deals, are done for the day, so they are not retried.
             retry = outcome == "failed" and _will_retry(finished_at, window, settings)
             notice = Notice(
                 window.key,

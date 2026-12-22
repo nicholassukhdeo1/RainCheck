@@ -94,7 +94,7 @@ The photo fallback only uses a Yahoo detail page whose canonical listing identit
 
 `src/watch_run.py` emails the listings with bids that pass the watch gates.
 Only the daily runner sends it, with `--email`, which also marks each listing as emailed so it is sent once per brand.
-The daily email holds every watched brand in one list; `--all-brands` does the same by hand, and `--yahoo-brand-id` checks one brand.
+The daily email holds every watched brand in one list; `--all-brands` checks every brand and `--yahoo-brand-id` checks one, and the email flags work with both.
 To see the email without sending anything or touching a database, use `--preview`; it prints the subject and the text version:
 
 ```bash

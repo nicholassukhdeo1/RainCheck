@@ -270,7 +270,7 @@ Two runs never overlap: a second runner sees the lock and exits quietly.
 Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
 The one exception: a stop that lands after Gmail accepted the digest (or a bids email) but before the job finished can lead to a second digest, or a repeated bids email, at the next start.
 A job that was already finishing with a complete result is still marked done.
-Before the deal job and each watch job start, the runner also sets aside a small reserve file next to its stamp, so that a full disk cannot stop the stamp from being saved.
+Before the deal job and the watch job start, the runner also sets aside a small reserve file next to its stamp, so that a full disk cannot stop the stamp from being saved.
 If that file cannot be written, the job does not start and you are emailed.
 
 ### One-time setup

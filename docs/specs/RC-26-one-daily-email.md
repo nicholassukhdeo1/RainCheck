@@ -34,7 +34,7 @@ It keeps everything together, but one broken brand page would delay every brand.
 ## No schema change
 
 The database stays at version 7: `watch_emailed_listings` already stores the brand and run of each listing.
-`recording_watch_email` in `src/db.py` changes to accept several brands at once.
+`recording_watch_emails` in `src/db.py` replaces `recording_watch_email` and accepts several brands at once.
 
 ## Limits
 

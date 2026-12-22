@@ -172,8 +172,11 @@ def test_when_no_brand_has_anything_new_one_short_email_is_sent(env, capsys):
 # ---------------------------------------------------------------- failures
 
 
-@pytest.mark.parametrize("problem", [requests.ConnectionError("offline"), RuntimeError("a bug, with secret detail")])
-def test_one_broken_brand_does_not_stop_the_others_and_the_email_says_so_first(env, capsys, problem):
+@pytest.mark.parametrize("problem, reason", [
+    (requests.ConnectionError("offline"), "Yahoo request failed (ConnectionError)"),
+    (RuntimeError("a bug, with secret detail"), "unexpected RuntimeError"),
+])
+def test_one_broken_brand_does_not_stop_the_others_and_the_email_says_so_first(env, capsys, problem, reason):
     env.yahoo.pages[KAPITAL] = problem
     assert env.run(EMAIL) == 3
     (sent,) = env.sender.calls
@@ -184,7 +187,8 @@ def test_one_broken_brand_does_not_stop_the_others_and_the_email_says_so_first(e
     assert marked(env) == {RICK: ["r1", "r2"], KAPITAL: [], UNDERCOVER: ["u1", "u2"]}
     captured = capsys.readouterr()
     assert "failed_brands=1 result=sent" in captured.out
-    assert f"Error: brand {KAPITAL} could not be checked" in captured.err
+    # the reason is the last line, so the runner's notice, which shows the end of the output, always has it
+    assert captured.err.splitlines()[-1] == f"Error: Kapital ({KAPITAL}) was not checked: {reason}"
     assert "secret detail" not in captured.out + captured.err
 
 
@@ -204,11 +208,12 @@ def test_two_broken_brands_are_both_named(env):
     assert env.sender.calls[0].text.splitlines()[0] == "Rick Owens and Kapital could not be checked today."
 
 
-def test_when_every_brand_fails_nothing_is_sent_and_the_run_can_be_retried(env):
+def test_when_every_brand_fails_nothing_is_sent_and_the_run_can_be_retried(env, capsys):
     for brand in PAGES:
         env.yahoo.pages[brand] = requests.ConnectionError("offline")
     assert env.run(EMAIL) == 1
     assert env.sender.calls == [] and run_count(env.db) == 0
+    assert sum("was not checked: " in line for line in capsys.readouterr().err.splitlines()) == 3
 
 
 @pytest.mark.parametrize("result", [False, RuntimeError("smtp")])
@@ -248,7 +253,7 @@ def test_all_marks_are_in_one_transaction(env):
     assert marked(env) == {RICK: ["r1", "r2"], KAPITAL: ["k1", "k2"], UNDERCOVER: ["u1", "u2"]}
 
 
-def test_a_gate_error_in_one_brand_exits_3_and_shows_in_its_footer_line(env, monkeypatch):
+def test_a_gate_error_in_one_brand_exits_3_and_shows_in_its_footer_line(env, monkeypatch, capsys):
     from watch.gates import MinPriceGate
 
     def broken(self, listing):
@@ -259,6 +264,7 @@ def test_a_gate_error_in_one_brand_exits_3_and_shows_in_its_footer_line(env, mon
     assert "Undercover: 13 listings read, 3 with bids. Removed: 0 women's, 0 negative keyword, 0 below ¥8,000. 3 gate errors. " in (
         env.sender.calls[0].text
     )
+    assert capsys.readouterr().err.splitlines()[-1] == f"Error: Undercover ({UNDERCOVER}) had 3 gate errors"
 
 
 def test_an_unacknowledged_review_page_failure_still_nags_and_exits_3(env):
@@ -283,6 +289,82 @@ def test_a_review_page_that_cannot_be_written_for_an_early_brand_is_not_forgotte
     monkeypatch.setattr(review_page, "write_review_page", write)
     assert env.run(EMAIL) == 3
     assert "REVIEW PAGE MISSING SINCE" in env.sender.calls[0].subject
+
+
+@pytest.mark.parametrize("marker_fails_for", [{RICK}, {RICK, KAPITAL}])
+def test_page_failures_that_no_file_can_hold_still_count_for_the_whole_run(env, monkeypatch, capsys, marker_fails_for):
+    import watch.review_latch as latch
+    import watch.review_page as review_page
+
+    real_add, real_write = latch.add_review_failure, review_page.write_review_page
+
+    def write(page_html, *, yahoo_brand_id, started_at):
+        if yahoo_brand_id != UNDERCOVER:
+            raise PermissionError("denied")
+        return real_write(page_html, yahoo_brand_id=yahoo_brand_id, started_at=started_at)
+
+    def add(failure):
+        if failure.yahoo_brand_id in marker_fails_for:
+            raise PermissionError("denied")
+        real_add(failure)
+
+    monkeypatch.setattr(review_page, "write_review_page", write)
+    monkeypatch.setattr(latch, "add_review_failure", add)
+    assert env.run(EMAIL) == 3
+    assert "REVIEW PAGE MISSING SINCE" in env.sender.calls[0].subject
+    funnels = [line for line in capsys.readouterr().out.splitlines() if line.startswith("funnel ")]
+    assert [re.search(r"unacked_review_failures=(\d)", line).group(1) for line in funnels] == ["1", "2", "2"]
+
+
+def test_the_failed_brand_comes_before_the_review_page_nag(env):
+    import watch.review_latch as latch
+
+    failure = {"started_at": "2026-11-28T13:00:00+00:00", "yahoo_brand_id": RICK, "run_id": 1, "error": "PermissionError"}
+    Path(latch.MARKER_PATH).write_text(json.dumps({"format": 1, "failures": [failure]}) + "\n", encoding="utf-8")
+    env.yahoo.pages[KAPITAL] = requests.ConnectionError("offline")
+    env.run(EMAIL)
+    lines = env.sender.calls[0].text.splitlines()
+    assert lines[0] == "Kapital could not be checked today."
+    assert lines[2].startswith("REVIEW PAGE MISSING SINCE 2026-11-28")
+
+
+# ---------------------------------------------------------------- unusual input
+
+
+def test_a_listing_under_two_brands_has_its_photo_fetched_and_attached_once(env, capsys):
+    env.yahoo.pages[KAPITAL] = page([("r1", 5, 23000)])
+    assert env.run(EMAIL) == 0
+    (sent,) = env.sender.calls
+    assert ids_in(sent.text).count("r1") == 2  # one row for each brand
+    assert len(env.photos.calls) == 4
+    assert sorted(photo.cid for photo in sent.inline_images) == ["photo-r1", "photo-r2", "photo-u1", "photo-u2"]
+    assert "Photo unavailable" not in sent.text
+    assert " new=5 already_emailed=0 no_photo=0 " in capsys.readouterr().out
+
+
+def test_a_brand_name_cannot_break_the_email():
+    from datetime import date
+
+    from watch.bids_email import BrandListings, PageSummary, build_daily_email
+    from watch.yahoo_source import parse_page
+
+    summary = PageSummary(
+        listings_read=100, zero_bid_count=99, with_bids_count=1, womens_removed=0, keyword_removed=0,
+        gate_error_count=0, passed_count=1, already_emailed_count=0, invalid_count=2, page_cap_reached=True,
+    )
+    listings = tuple(parse_page(page([("x1", 3, 100)], zero_bids=0)).listings)
+    email = build_daily_email(
+        [BrandListings("A&B <x>\nSubject: y", listings, summary)], {}, failed_brands=["C&D <z>"],
+        run_date=date(2026, 12, 22), created_at=NOW, nag_subject=None, nag_line=None,
+    )
+    assert "<x>" not in email.html and "<z>" not in email.html
+    assert email.html.count("A&amp;B &lt;x&gt; Subject: y") == 2  # the row and the footer
+    assert "   A&B <x> Subject: y" in email.text.splitlines()
+    assert email.text.splitlines()[-1] == (
+        "A&B <x> Subject: y: 100 listings read, 1 with bids. Removed: 0 women's, 0 negative keyword. "
+        "Passed: 1, 0 emailed before. 2 records could not be read and were skipped. "
+        "The page limit was reached, so listings past it were not read."
+    )
 
 
 # ---------------------------------------------------------------- photos
@@ -324,6 +406,12 @@ def test_a_preview_shows_every_brand_and_stores_and_sends_nothing(env, capsys):
     assert "Subject: RainCheck PREVIEW: 6 listings with bids - " in out
     assert ids_in(out) == BY_BIDS
     assert env.sender.calls == [] and run_count(env.db) == 0
+
+
+def test_a_preview_names_a_brand_that_could_not_be_checked(env, capsys):
+    env.yahoo.pages[KAPITAL] = requests.ConnectionError("offline")
+    assert env.run(ALL + ["--preview"]) == 3
+    assert "Kapital could not be checked today." in capsys.readouterr().out.splitlines()
 
 
 def test_a_sent_preview_is_labeled_and_marks_nothing(env):

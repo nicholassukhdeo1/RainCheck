@@ -117,11 +117,15 @@ def _record_page_failure(started_at: datetime, brand_id: str, run_id: int, error
         file=sys.stderr,
     )
     updated = review_latch.read_review_marker()
+    if not updated.unreadable and not state.unreadable:
+        # an earlier brand's failure that no file could hold must stay counted for the rest of this run
+        unwritten = tuple(known for known in state.failures if known not in updated.failures)
+        updated = review_latch.ReviewMarkerState(unwritten + updated.failures, False)
     return updated.unacked_count, updated
 
 
 class _SendFailed(Exception):
-    """Raised inside recording_watch_email so Gmail refusing the email rolls the marking back."""
+    """Raised inside recording_watch_emails so Gmail refusing the email rolls the marking back."""
 
 
 def _send(email) -> bool:
@@ -214,7 +218,12 @@ class _BrandCheck:
 
 
 class _BrandFailed(Exception):
-    """This brand could not be checked; its Error: line is already printed."""
+    """This brand could not be checked. The message is the reason, and its Error: line is already printed."""
+
+
+def _brand_failed(reason: str) -> _BrandFailed:
+    print(f"Error: {reason}", file=sys.stderr)
+    return _BrandFailed(reason)
 
 
 def _send_and_mark(email, marks) -> tuple[str, int]:
@@ -255,12 +264,12 @@ def _send_and_mark(email, marks) -> tuple[str, int]:
     return "sent", 0
 
 
-def _print_email_result(line: str) -> None:
+def _print_after_send(line: str, stream=None) -> None:
     try:
-        print(line)
+        print(line, file=stream)
     except OSError as error:
         # a log that cannot be written must not replace the exit code, which says whether to retry
-        logger.error("Could not print the email result (%s)", type(error).__name__)
+        logger.error("Could not print the run's results (%s)", type(error).__name__)
 
 
 def _split_new(check: _BrandCheck) -> tuple[list, int]:
@@ -275,7 +284,7 @@ def _send_bids_email(check: _BrandCheck, nag_state) -> int:
     brand = check.brand
 
     def finish(new, already, no_photo, result, code):
-        _print_email_result(
+        _print_after_send(
             f"email brand={brand.yahoo_brand_id} new={new} already_emailed={already} no_photo={no_photo} result={result}"
         )
         return code
@@ -301,7 +310,8 @@ def _build_daily_email(checks, listings_by_brand, already_by_brand, failed, nag_
     photos = {}
     for listings in listings_by_brand:
         used_bytes = sum(len(photo.data) for photo in photos.values())
-        photos.update(_prepare_photos(listings, used_bytes))
+        # a listing that Yahoo shows under two brands needs its photo only once
+        photos.update(_prepare_photos([item for item in listings if item.auction_id not in photos], used_bytes))
     # taken after the photos, because they can take minutes
     created_at = _utc_now()
     email = bids_email.build_daily_email(
@@ -310,7 +320,7 @@ def _build_daily_email(checks, listings_by_brand, already_by_brand, failed, nag_
             for check, listings, already in zip(checks, listings_by_brand, already_by_brand, strict=True)
         ],
         photos,
-        failed_brands=[brand.name for brand in failed],
+        failed_brands=[brand.name for brand, _ in failed],
         run_date=created_at.astimezone().date(),
         created_at=created_at,
         nag_subject=review_latch.nag_subject(nag_state),
@@ -324,7 +334,7 @@ def _send_daily_email(checks, failed, nag_state) -> int:
     """--all-brands --email: one email with the new listings of every brand. Returns 0, 1, or 4."""
 
     def finish(new, already, no_photo, result, code):
-        _print_email_result(
+        _print_after_send(
             f"email brands={len(checks)} new={new} already_emailed={already} no_photo={no_photo} "
             f"failed_brands={len(failed)} result={result}"
         )
@@ -345,8 +355,9 @@ def _send_daily_email(checks, failed, nag_state) -> int:
         for check, new in zip(checks, new_by_brand, strict=True)
         if new
     ]
+    no_photo = sum(listing.auction_id not in photos for new in new_by_brand for listing in new)
     result, code = _send_and_mark(email, marks)
-    return finish(total, sum(already_by_brand), total - len(photos), result, code)
+    return finish(total, sum(already_by_brand), no_photo, result, code)
 
 
 def _show_preview(args, email) -> int:
@@ -389,17 +400,12 @@ def _read_brand(loaded, brand):
         finished_at = _utc_now()
     except requests.HTTPError as error:
         status = getattr(getattr(error, "response", None), "status_code", None)
-        if status is not None:
-            print(f"Error: Yahoo returned HTTP {status}", file=sys.stderr)
-        else:
-            print("Error: Yahoo request failed (HTTPError)", file=sys.stderr)
-        raise _BrandFailed from error
+        reason = "Yahoo request failed (HTTPError)" if status is None else f"Yahoo returned HTTP {status}"
+        raise _brand_failed(reason) from error
     except requests.RequestException as error:
-        print(f"Error: Yahoo request failed ({type(error).__name__})", file=sys.stderr)
-        raise _BrandFailed from error
+        raise _brand_failed(f"Yahoo request failed ({type(error).__name__})") from error
     except YahooSourceError as error:
-        print(f"Error: {error}", file=sys.stderr)
-        raise _BrandFailed from error
+        raise _brand_failed(str(error)) from error
     survivors = tuple(verdict.listing for verdict in stage.verdicts if verdict.passed)
     return _BrandCheck(brand, source, stage, survivors), started_at, finished_at
 
@@ -468,11 +474,9 @@ def _store_brand(loaded, check: _BrandCheck, started_at, finished_at, marker_sta
         # A ValueError is the validation refusing the run (for example the clock stepping backwards
         # between started_at and finished_at). It is reported like a database failure, class name only.
         if isinstance(error, (sqlite3.Error, ValueError)):
-            print(f"Error: could not record the watch run ({type(error).__name__})", file=sys.stderr)
-            raise _BrandFailed from error
+            raise _brand_failed(f"could not record the watch run ({type(error).__name__})") from error
         if isinstance(error, db.SchemaVersionError):
-            print(f"Error: {error}", file=sys.stderr)
-            raise _BrandFailed from error
+            raise _brand_failed(str(error)) from error
         raise
 
     unacked = marker_state.unacked_count
@@ -511,21 +515,33 @@ def _store_brand(loaded, check: _BrandCheck, started_at, finished_at, marker_sta
 
 
 def _check_all(brands, check_one):
-    """Run check_one for every brand; a brand that fails is skipped so the others still go out."""
+    """Run check_one for every brand; a brand that fails is skipped so the others still go out.
+
+    Returns the finished checks, and (brand, reason) for each brand that failed.
+    """
     done = []
     failed = []
     for brand in brands:
         try:
             done.append(check_one(brand))
-        except _BrandFailed:
-            failed.append(brand)
+        except _BrandFailed as error:
+            failed.append((brand, str(error)))
         except Exception as error:
             # Unexpected, so it is named, but by class only: a message could carry listing text.
-            print(f"Error: unexpected {type(error).__name__}", file=sys.stderr)
-            failed.append(brand)
-        if failed and failed[-1] is brand:
-            print(f"Error: brand {brand.yahoo_brand_id} could not be checked", file=sys.stderr)
+            failed.append((brand, str(_brand_failed(f"unexpected {type(error).__name__}"))))
     return done, failed
+
+
+def _print_brand_problems(checks, failed) -> None:
+    """Repeat every brand's problem at the very end: the runner's notice shows only a job's last 20 lines."""
+    for check in checks:
+        if check.stage.error_count > 0:
+            brand = check.brand
+            _print_after_send(
+                f"Error: {brand.name} ({brand.yahoo_brand_id}) had {check.stage.error_count} gate errors", sys.stderr
+            )
+    for brand, reason in failed:
+        _print_after_send(f"Error: {brand.name} ({brand.yahoo_brand_id}) was not checked: {reason}", sys.stderr)
 
 
 def main(argv=None) -> int:
@@ -610,6 +626,7 @@ def main(argv=None) -> int:
     if args.all_brands:
         checks, failed = _check_all(brands, check_one)
         if not checks:
+            _print_brand_problems(checks, failed)
             return 1
     else:
         try:
@@ -624,6 +641,9 @@ def main(argv=None) -> int:
         email_code = _send_daily_email(checks, failed, nag_state)
     elif args.email:
         email_code = _send_bids_email(checks[0], nag_state)
+
+    if args.all_brands:
+        _print_brand_problems(checks, failed)
 
     # 4 (sent, but not marked) wins over 1 (not sent), and 1 wins over 3.
     if email_code != 0:

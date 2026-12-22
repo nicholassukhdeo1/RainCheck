@@ -1484,11 +1484,6 @@ def recording_watch_emails(marks: Iterable[tuple[str, int, Iterable[str]]], emai
             raise
 
 
-def recording_watch_email(yahoo_brand_id: str, run_id: int, auction_ids: Iterable[str], emailed_at: datetime):
-    """Mark one brand's listings as emailed around the send; see recording_watch_emails."""
-    return recording_watch_emails([(yahoo_brand_id, run_id, auction_ids)], emailed_at)
-
-
 def get_known_listing_urls(urls: Iterable[str]) -> set[str]:
     """Returns the subset of urls already stored in listings. Read-only: never writes or commits."""
     # consume the iterable once and de-duplicate it

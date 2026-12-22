@@ -192,6 +192,7 @@ def _compose(
     photos: Mapping[str, object],
     footer: Sequence[str],
     *,
+    footer_gap: int = 0,
     brand_name: str | None,
     problems: Sequence[str],
     run_date: date,
@@ -221,7 +222,8 @@ def _compose(
         notices.append(_one_line(nag_line))
 
     shown = [(brand, listing, photos.get(listing.auction_id)) for brand, listing in rows]
-    inline_images = tuple(photo for _, _, photo in shown if photo is not None)
+    # keyed by cid, so a listing shown under two brands has its photo attached once
+    inline_images = tuple({photo.cid: photo for _, _, photo in shown if photo is not None}.values())
 
     # text body
     text_blocks = list(notices)
@@ -249,9 +251,10 @@ def _compose(
         )
     else:
         html_parts.append("<p>No new listing with bids passed the checks.</p>")
+    gap = f' style="margin-bottom:{footer_gap}px"' if footer_gap else ""
     html_parts.append(
         '<div style="border-top:1px solid #dddddd;padding-top:12px;font-size:13px;color:#666666">'
-        + "".join(f"<div>{html.escape(line, quote=True)}</div>" for line in footer)
+        + "".join(f"<div{gap}>{html.escape(line, quote=True)}</div>" for line in footer)
         + "</div>"
     )
     html_body = _HTML_START + "".join(html_parts) + _HTML_END
@@ -322,6 +325,8 @@ def build_daily_email(
         rows,
         photos,
         [_brand_footer_line(brand.name, brand.summary) for brand in brands],
+        # each brand's line wraps on a phone, so a gap keeps the brands apart
+        footer_gap=8,
         brand_name=None,
         problems=problems,
         run_date=run_date,

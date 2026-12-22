@@ -21,6 +21,11 @@ TABLE = "watch_emailed_listings"
 V6_TABLES = OLD_TABLES + ("watch_runs", "watch_run_listings", "watch_gate_results")
 
 
+def recording_watch_email(brand, run_id, auction_ids, emailed_at):
+    """One brand's marks, in the shape the RC-24c1 criteria describe; RC-26 made the function take several brands."""
+    return db.recording_watch_emails([(brand, run_id, auction_ids)], emailed_at)
+
+
 @pytest.fixture
 def db_path(tmp_path):
     assert_db_is_temp(tmp_path)
@@ -220,9 +225,9 @@ def test_rc24c1_c12_get_emailed_auction_ids_is_an_empty_set_for_a_brand_with_non
 
 def test_rc24c1_c12_get_emailed_auction_ids_returns_only_that_brands_ids_as_a_set_of_str(v7_path):
     run_id = store_run()
-    with db.recording_watch_email("103538", run_id, ["a1", "b2"], T0):
+    with recording_watch_email("103538", run_id, ["a1", "b2"], T0):
         pass
-    with db.recording_watch_email("777777", run_id, ["c3"], T0):
+    with recording_watch_email("777777", run_id, ["c3"], T0):
         pass
     result = db.get_emailed_auction_ids("103538")
     assert isinstance(result, set)
@@ -236,7 +241,7 @@ def test_rc24c1_c12_get_emailed_auction_ids_returns_only_that_brands_ids_as_a_se
 
 def test_rc24c1_c12_the_rows_are_committed_when_the_block_ends_normally(v7_path):
     run_id = store_run()
-    with db.recording_watch_email("103538", run_id, ["a1", "c3"], T0):
+    with recording_watch_email("103538", run_id, ["a1", "c3"], T0):
         pass
     stored = emailed_rows(v7_path)
     assert [(r[0], r[1], r[2]) for r in stored] == [("103538", "a1", run_id), ("103538", "c3", run_id)]
@@ -247,7 +252,7 @@ def test_rc24c1_c12_the_rows_are_committed_when_the_block_ends_normally(v7_path)
 def test_rc24c1_c12_emailed_at_is_converted_from_another_timezone(v7_path):
     run_id = store_run()
     jst = timezone(timedelta(hours=9))
-    with db.recording_watch_email("103538", run_id, ["a1"], T0.astimezone(jst)):
+    with recording_watch_email("103538", run_id, ["a1"], T0.astimezone(jst)):
         pass
     assert datetime.fromisoformat(emailed_rows(v7_path)[0][3]) == T0
 
@@ -255,7 +260,7 @@ def test_rc24c1_c12_emailed_at_is_converted_from_another_timezone(v7_path):
 def test_rc24c1_c12_no_row_is_stored_when_the_block_raises_and_the_error_propagates(v7_path):
     run_id = store_run()
     with pytest.raises(RuntimeError, match="gmail down"):
-        with db.recording_watch_email("103538", run_id, ["a1", "b2"], T0):
+        with recording_watch_email("103538", run_id, ["a1", "b2"], T0):
             raise RuntimeError("gmail down")
     assert emailed_rows(v7_path) == []
     assert db.get_emailed_auction_ids("103538") == set()
@@ -263,7 +268,7 @@ def test_rc24c1_c12_no_row_is_stored_when_the_block_raises_and_the_error_propaga
 
 def test_rc24c1_c12_the_rows_are_held_under_a_write_lock_during_the_block_and_invisible_to_others(v7_path):
     run_id = store_run()
-    with db.recording_watch_email("103538", run_id, ["a1"], T0):
+    with recording_watch_email("103538", run_id, ["a1"], T0):
         # inserted but not committed: another connection sees nothing and cannot take the write lock
         other = sqlite3.connect(v7_path, timeout=0.1)
         try:
@@ -278,7 +283,7 @@ def test_rc24c1_c12_the_rows_are_held_under_a_write_lock_during_the_block_and_in
 def test_rc24c1_c12_the_rows_are_inserted_before_the_block_body_runs(v7_path):
     run_id = store_run()
     with pytest.raises(sqlite3.IntegrityError):
-        with db.recording_watch_email("103538", run_id, ["a1", "not-in-the-run"], T0):
+        with recording_watch_email("103538", run_id, ["a1", "not-in-the-run"], T0):
             pytest.fail("the body must not run when a row cannot be inserted")
     assert emailed_rows(v7_path) == []
 
@@ -288,11 +293,11 @@ def test_rc24c1_c12_the_rows_are_inserted_before_the_block_body_runs(v7_path):
 
 def test_rc24c1_c13_recording_the_same_brand_and_auction_twice_raises_before_the_block_runs(v7_path):
     run_id = store_run()
-    with db.recording_watch_email("103538", run_id, ["a1"], T0):
+    with recording_watch_email("103538", run_id, ["a1"], T0):
         pass
     ran = []
     with pytest.raises(sqlite3.IntegrityError):
-        with db.recording_watch_email("103538", run_id, ["b2", "a1"], T0):
+        with recording_watch_email("103538", run_id, ["b2", "a1"], T0):
             ran.append("body")
     assert ran == []
     # the failed call left nothing behind, not even the row that was fine ("b2")
@@ -301,9 +306,9 @@ def test_rc24c1_c13_recording_the_same_brand_and_auction_twice_raises_before_the
 
 def test_rc24c1_c13_the_same_auction_id_for_another_brand_is_accepted(v7_path):
     run_id = store_run()
-    with db.recording_watch_email("103538", run_id, ["a1"], T0):
+    with recording_watch_email("103538", run_id, ["a1"], T0):
         pass
-    with db.recording_watch_email("777777", run_id, ["a1"], T0):
+    with recording_watch_email("777777", run_id, ["a1"], T0):
         pass
     assert [(r[0], r[1]) for r in emailed_rows(v7_path)] == [("103538", "a1"), ("777777", "a1")]
 
@@ -311,7 +316,7 @@ def test_rc24c1_c13_the_same_auction_id_for_another_brand_is_accepted(v7_path):
 def test_rc24c1_c13_a_wrong_run_id_fails_before_the_block_runs(v7_path):
     run_id = store_run()
     with pytest.raises(sqlite3.IntegrityError):
-        with db.recording_watch_email("103538", run_id + 5, ["a1"], T0):
+        with recording_watch_email("103538", run_id + 5, ["a1"], T0):
             pytest.fail("the body must not run")
     assert emailed_rows(v7_path) == []
 
@@ -341,7 +346,7 @@ def test_rc24c1_c14_invalid_input_raises_value_error_without_opening_the_databas
     real_connect = sqlite3.connect
     monkeypatch.setattr(sqlite3, "connect", must_not_open)
     with pytest.raises(ValueError):
-        with db.recording_watch_email(brand, 1, ids, when):
+        with recording_watch_email(brand, 1, ids, when):
             pytest.fail("the body must not run")
     monkeypatch.setattr(sqlite3, "connect", real_connect)
     assert not (tmp_path / "test.db").exists()
@@ -352,7 +357,7 @@ def test_rc24c1_c14_invalid_input_raises_value_error_without_opening_the_databas
 
 def test_rc24c1_c15_deleting_a_run_that_has_an_emailed_listing_raises_integrity_error(v7_path):
     run_id = store_run()
-    with db.recording_watch_email("103538", run_id, ["a1"], T0):
+    with recording_watch_email("103538", run_id, ["a1"], T0):
         pass
     conn = fk_connection(v7_path)
     try:
