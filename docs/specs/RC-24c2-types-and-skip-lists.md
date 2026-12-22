@@ -1,6 +1,6 @@
 # RC-24c2: Item types, watches, and skip lists
 
-**Status:** Draft, waiting for Nick's approval; one open question left, number 4
+**Status:** Draft, waiting for Nick's approval; all questions settled
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, piece RC-24c2 (from the outline in `docs/specs/RC-24-watch-pipeline.md`)
 
 ## Summary
@@ -112,7 +112,7 @@ A second list would need its own gate, its own review cards, and a rule for whic
 | **RC-24c2a** | Hexa, adidas, Veja, and Converse stop arriving. Config and tests only. | Approval |
 | **RC-24c2b** | Every listing in the email shows its type. Nothing is removed, so Nick can check the types for a few days first. | Approval |
 | **RC-24c2c** | A brand can watch only some types, listings without a watch are reported to Nick instead of emailed, and the README explains how to add a brand. | Approval |
-| **RC-24c2d** | The text model answers when the rule cannot. | Question 4 |
+| **RC-24c2d** | The text model answers when the rule cannot. | More brands (D83); it needs its own spec |
 
 RC-24c2a applies the four words to the whole brand (D80), so the Champion pants are removed and visible on the review page.
 
@@ -280,6 +280,9 @@ Nick said more websites will come, each with its own skip list.
 
 ### RC-24c2d: the model fallback
 
+Postponed by D83, and the training data changes to the whole Fashion section.
+The rest of this section is a starting point for its own spec.
+
 The model is the settled one: character 2 to 4 letter pieces with TF-IDF, then logistic regression, on the title and category.
 It is asked only when the rule is unsure.
 
@@ -363,19 +366,13 @@ The first two rows are what the website is for.
 22. A listing left out because of its type is not marked as emailed, so it is emailed if a later config change lets it pass.
 23. The README has an "Adding a brand" section with the steps above.
 
-**RC-24c2d: model** (details follow question 4)
+**RC-24c2d: model** (postponed by D83; a starting point for its own spec)
 
 24. The model is asked only when the rule is unsure; an answer of 0.5 or more is used with the source `model`, and a lower one stays unsure.
 25. With the model file missing, its hash wrong, or scikit-learn not installed, the run logs one warning, exits as it would without a model, and sends the email.
 26. `requirements.txt` is unchanged, and `requirements-watch.txt` pins every added package with `==`.
 27. No committed file contains a description, or a seller ID in the labeled data.
 28. The committed results file is reproduced by the evaluation script, and lists right, wrong, and unsure separately.
-
-**Criteria that depend on an open question**
-
-| Question | If A | If B | If C |
-| --- | --- | --- | --- |
-| 4 | The model runs for a brand only when its config turns it on, and only Rick Owens does. | The model runs for every brand. | RC-24c2d is not built now. |
 
 A listing with no watch always fails `item_type` (D81): the reason is `unsure (<source>)` or `<type> (<source>), not watched`, it is not emailed, the footer counts it, and the review page shows it with that reason (D85).
 
@@ -473,25 +470,19 @@ Options considered:
 - **A.** One list, most bids first, with a type line in each row.
 - **B.** A section per type, most bids first inside each.
 
-### 4. When is the text model built, and for which brands? (RC-24c2d)
+### 4. When is the text model built, and for which brands? Settled: one model for all of Yahoo, after more brands (D83)
 
-That the model is the fallback is settled; this is only about timing and reach.
+Nick chose this on 2026-12-22.
+Their reason: a model per brand is too narrow, because one brand never has enough listings, and brand coverage comes first.
+RC-24c2d is therefore not built with the other pieces, and it gets its own spec when it starts.
+Until then the word rule answers alone.
 
-- **A. Right after RC-24c2c, for Rick Owens only.**
-  - Strength: it runs only where it was measured, and Rick Owens gets fewer "unsure" rows.
-  - Cost: about 180 MB of packages and a model file to maintain, for a small gain: about 3 more typed listings in every 100.
-  - Example: the boots stay unsure at 0.48; a new brand gets rule answers only.
-  - Fits when Rick Owens stays the main brand for a while.
-- **B. Right after RC-24c2c, for every brand.**
-  - Strength: new brands, which have the most unsure titles, get more answers from the first day.
-  - Cost: nobody has measured it outside Rick Owens, so its errors there are unknown.
-  - Example: without the brand word, the Geth Runner title is typed as tops, although at 0.30, so the 0.5 limit keeps it unsure; another brand's model names could be misread with more confidence.
-  - Fits when a wrong type costs little, but since D81 a wrong type can also hide a listing.
-- **C. Later, after several brands are added and some of their types are checked by hand.**
-  - Strength: the time goes to adding brands first, and the model learns from more than one brand.
-  - Cost: "unsure" rows stay longer, and someone has to check types for the new brands.
-  - Example: 7.3% of labeled Rick Owens listings, and the boots, stay unsure until then.
-  - Fits when more brands matter sooner than fewer unsure rows.
+Options considered:
+
+- **A.** Right after RC-24c2c, trained on and used for Rick Owens only.
+- **B.** Right after RC-24c2c, trained on Rick Owens and used for every brand.
+- **C.** Later, trained on hand-checked types from several brands.
+- **D. Chosen:** later, trained on titles from the whole Fashion section.
 
 **Nick's idea, 2026-12-22: one model for all of Yahoo, not one per brand.**
 A single brand never has enough listings, while an item's type looks much the same in every brand's titles.
@@ -503,8 +494,6 @@ A single brand never has enough listings, while an item's type looks much the sa
   Sellers sometimes choose the wrong category, the sample was mostly tops (252) with few shoes (17), and women's items are mixed in, so the types need balancing.
 - **How to check it:** the 107 hand-checked Rick Owens types, plus some hand-checked titles from Kapital and Number Nine.
 - **Not measured yet:** whether it beats the current model.
-
-If this is chosen, it replaces the training data in options A to C, and only the timing stays open: right after RC-24c2c, or after more brands are added.
 
 ## Rollback
 
