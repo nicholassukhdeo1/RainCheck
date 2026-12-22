@@ -1,4 +1,4 @@
-"""The brands in the committed config/watches.toml: each one's settings, and one watch job per brand."""
+"""The brands in the committed config/watches.toml: each one's settings and what its gates keep."""
 import pytest
 
 from rc24b_html import category_path, make_listing
@@ -26,6 +26,8 @@ def _passes(brand_key, listing):
     [
         ("kapital", "Kapital", "106095", (WOMENS_KAPITAL,)),
         ("number_nine", "Number Nine", "115256", ()),
+        ("visvim", "Visvim", "105731", ()),
+        ("vetements", "Vetements", "164094", ()),
     ],
 )
 def test_added_brand_settings(key, name, brand_id, womens_ids):
@@ -44,10 +46,17 @@ def test_kapital_drops_its_womens_category_and_keeps_the_others():
     assert _passes("kapital", listing(2084228067, "その他"))
 
 
-@pytest.mark.parametrize("brand_key", ["kapital", "number_nine"])
+@pytest.mark.parametrize("brand_key", ["kapital", "number_nine", "visvim", "vetements"])
 def test_the_rick_owens_lookalike_word_does_not_apply_to_the_added_brands(brand_key):
     # 和風 ("Japanese-style") is an ordinary description, not a lookalike marker, for these brands
     assert _passes(brand_key, make_listing(title="和風 ジャケット", bidCount=1))
+
+
+def test_visvim_keeps_the_categories_yahoo_has_under_it():
+    # Yahoo has men's, bags, shoes, and other under visvim, and no women's category
+    for category_id, name in [(2084237991, "男性用"), (2084237997, "かばん、バッグ"), (2084237998, "靴"), (2084237999, "その他")]:
+        path = category_path((23000, "ファッション"), (2084227883, "visvim"), (category_id, name))
+        assert _passes("visvim", make_listing(title="visvim", bidCount=1, categoryPath=path, category=path[-1])), name
 
 
 def test_a_general_womens_category_is_dropped_for_every_brand():

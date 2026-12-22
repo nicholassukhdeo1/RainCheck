@@ -4,7 +4,7 @@ RainCheck scrapes Yahoo Auctions Japan for new listings of tracked items and ema
 It benchmarks each listing against a market price computed from active eBay listings.
 It is written in Python with a SQLite database.
 
-RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, and RC-25 are merged.
+RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, and RC-26 are merged.
 The AWS Lambda run is paused while the AWS account is suspended, so the daily run moves to the user's Mac through `src/local_runner.py`.
 
 ## Current handoff (2026-12-22)
@@ -13,9 +13,9 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - The daily run works on the user's Mac; see the README section "Running daily on your Mac (RC-25)".
   The daily run uses whatever branch is checked out in the main checkout, so keep that checkout on `main` and do feature work in worktrees (D70).
 - RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is merged in [PR #49](https://github.com/nicholassukhdeo1/RainCheck/pull/49): `watch_run.py --email` sends each new survivor once, and the Mac's database is at schema version 7.
-- The watched brands are Rick Owens, Kapital, Number Nine, and Undercover, which has a minimum price of ¥8,000 (D87, `config/watches.toml`).
+- The watched brands are Rick Owens, Kapital, Number Nine, Undercover, Visvim, and Vetements; only Undercover has a minimum price, ¥8,000 (D87, `config/watches.toml`).
   Chrome Hearts waits, because its listings with bids include many fakes (D84).
-- RC-26 (`docs/specs/RC-26-one-daily-email.md`) puts every brand in one daily email, most bids first (D88, D89): the runner has one `watch` job, which runs `watch_run.py --all-brands --email`.
+- RC-26 (`docs/specs/RC-26-one-daily-email.md`), merged in [PR #52](https://github.com/nicholassukhdeo1/RainCheck/pull/52), puts every brand in one daily email, most bids first (D88, D89): the runner has one `watch` job, which runs `watch_run.py --all-brands --email`.
 - The next feature is RC-24c2 (the type classifier, routing, and per-watch gates), whose draft spec is on branch `rc-24c2-types-skip-lists` and waits for the user's approval.
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
   Never upload a local database over the production one.
