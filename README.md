@@ -59,7 +59,7 @@ See [local usage and previews](docs/usage.md) for normal operation and [item man
 
 ## Watch pipeline (RC-24a, RC-24b)
 
-The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
+The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, or for every configured brand with `--all-brands`, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
 By default it does not send email; the flags below add the bids email (RC-24c1).
 Since RC-24b2, a normal run needs a RainCheck database at the current schema version (7), and it checks that before its first Yahoo request.
 It stores every successful run there: one row of funnel counts, plus a snapshot and the gate results of each listing with bids.
@@ -70,18 +70,26 @@ An existing database must be upgraded first; see [Upgrading a database to schema
 python3 src/watch_run.py --yahoo-brand-id 103538
 ```
 
-### The bids email (RC-24c1)
+### The bids email (RC-24c1, RC-26)
 
-The bids email lists every survivor of a brand's most-bid page: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
+The daily bids email holds every watched brand in one list, most bids first, with the brand name on each row.
+It lists every survivor of each brand's most-bid page: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
 Each row has a photo, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
 Each listing is emailed once per brand, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
-The subject has the Mac's local date, for example `RainCheck: 6 listings with bids - Rick Owens - 2026-12-21`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
-The footer counts the page (listings read, with and without bids, removed as women's, by a keyword, or by the minimum price, and gate errors), so you can compare the email with the Yahoo page yourself.
+The subject has the Mac's local date, for example `RainCheck: 27 listings with bids - 2026-12-22`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
+The footer has one line per brand that counts its page (listings read, listings with bids, and those removed as women's, by a keyword, or by the minimum price), so you can compare the email with the Yahoo page yourself.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
 When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
+When one brand cannot be checked, the email still goes out with the others, its first line names that brand, and the brand's listings come in the next day's email.
+When no brand can be checked, nothing is sent and the runner tries again an hour later.
+`--yahoo-brand-id` with an email flag makes an email for that brand alone, with the brand in the subject.
 
 | Command | Stores a run | Sends | Marks as emailed |
 | --- | --- | --- | --- |
+| `--all-brands` | Yes, one per brand | No | No |
+| `--all-brands --email` | Yes, one per brand | Yes, one email | Yes |
+| `--all-brands --preview` | No | No, prints the email | No |
+| `--all-brands --send-preview` | No | Yes, labeled PREVIEW | No |
 | `--yahoo-brand-id 103538` | Yes | No | No |
 | `--yahoo-brand-id 103538 --email` | Yes | Yes | Yes |
 | `--yahoo-brand-id 103538 --preview` | No | No, prints the email | No |
@@ -152,12 +160,13 @@ funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bi
 | 0 | A clean run, or a successful `--ack`. |
 | 1 | A real failure: the config, the brand, the database, Yahoo, or recording the run failed, and nothing is printed to stdout. With `--email`, also when the email was not sent; the run is still stored and printed. |
 | 2 | A usage error. |
-| 3 | The run finished, but a gate raised an error or a review page failure is still unacknowledged. With `--email`, the email part succeeded. |
+| 3 | The run finished, but a gate raised an error, a review page failure is still unacknowledged, or, with `--all-brands`, some brands could not be checked. With `--email`, the email part succeeded. |
 | 4 | Only with `--email`: the email was sent, but marking its listings as emailed failed. The runner does not retry it, and the next day's email can repeat those listings once. |
 
 With `--email` the last line is `email brand=103538 new=6 already_emailed=0 no_photo=0 result=sent`, where `result` is `sent`, `nothing_new`, `dry_run`, `failed`, or `sent_not_recorded`.
+With `--all-brands --email` it is `email brands=4 new=27 already_emailed=3 no_photo=0 failed_brands=0 result=sent`.
 Exit code 4 wins over 1, and 1 wins over 3.
-The command accepts one Yahoo brand ID per run.
+The command checks one Yahoo brand ID per run, or every configured brand with `--all-brands`.
 
 ## Upgrading a database to schema version 7
 
@@ -240,9 +249,9 @@ Keep a copy of the version 7 file first, because watch runs recorded since the b
 
 While the AWS account is unavailable, `src/local_runner.py` runs the daily jobs on your Mac, started by macOS launchd.
 Each day it runs, in this order, the eBay price refresh, the Yahoo deal email, and the watch pipeline for every brand in `config/watches.toml`.
-The `watch` job sends the bids email, one per brand, so `watch` in `RAINCHECK_LOCAL_JOBS` is what makes it arrive; your `.env` should say `RAINCHECK_LOCAL_JOBS=ebay,watch`, which leaves the old deal email off.
+The `watch` job checks every brand and sends one bids email with all of them, so `watch` in `RAINCHECK_LOCAL_JOBS` is what makes it arrive; your `.env` should say `RAINCHECK_LOCAL_JOBS=ebay,watch`, which leaves the old deal email off.
 A failure in one job never stops the next one.
-The deal job and each watch job exit with code 4 when they fail after the email was sent, so the runner knows never to send that email again.
+The deal job and the watch job exit with code 4 when they fail after the email was sent, so the runner knows never to send that email again.
 
 ### When it runs
 
@@ -253,14 +262,15 @@ If the Mac was off or asleep when the window opened, the run starts as soon as t
 There is no catch-up for a missed evening: if the Mac is off from the opening time until midnight, that day has no run, and the next morning does not make it up.
 A job that fails is retried every hour on the hour until it succeeds or the window closes, which gives a failing job at most 5 attempts in winter and 4 in summer.
 Every failed attempt sends you an email.
-A watch run that finishes with errors (exit code 3) counts as done for the day and is not retried, but you are still emailed.
+A brand added to the config after the day's email was sent is first checked the next day.
+A watch run that finishes with errors (exit code 3), such as one brand that could not be checked, counts as done for the day and is not retried, but you are still emailed.
 A watch run whose email was sent but not marked (exit code 4) is also done for the day; the next day's email can repeat those listings once, and the notice says so.
 A watch run whose email Gmail refused exits 1 and is retried at the next start, which fetches the page again and sends the listings still on it.
 Two runs never overlap: a second runner sees the lock and exits quietly.
 Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
 The one exception: a stop that lands after Gmail accepted the digest (or a bids email) but before the job finished can lead to a second digest, or a repeated bids email, at the next start.
 A job that was already finishing with a complete result is still marked done.
-Before the deal job and each watch job start, the runner also sets aside a small reserve file next to its stamp, so that a full disk cannot stop the stamp from being saved.
+Before the deal job and the watch job start, the runner also sets aside a small reserve file next to its stamp, so that a full disk cannot stop the stamp from being saved.
 If that file cannot be written, the job does not start and you are emailed.
 
 ### One-time setup
@@ -337,7 +347,7 @@ tail -f ~/Library/Logs/RainCheck/runner.log
 To rerun a job that is already done today, delete its stamp and run again:
 
 ```bash
-rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch-103538.json"
+rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch.json"
 .venv/bin/python src/local_runner.py run --now
 ```
 

@@ -330,3 +330,12 @@ The project is locked to Region `us-east-2`.
   Stopping the runner stops its job, and a reserved file next to the deal stamp keeps a full disk from causing a resend.
   Install refuses to run from a privacy-protected folder such as `~/Desktop`; the README documents moving the checkout.
 - **Resume angle:** Built a sleep-tolerant local job scheduler on macOS launchd with per-job idempotent completion stamps, a crash-safe file lock, and failure notification, without any new dependencies.
+
+### RC-26: One daily email for every brand
+
+- **Size:** S
+- **Depends on:** RC-24c1 and RC-25 merged
+- **Touches:** see docs/specs/RC-26-one-daily-email.md; `src/watch_run.py`, `src/watch/bids_email.py`, `src/db.py` (no schema change), `src/local_runner.py`, `README.md`, `docs/usage.md`, tests
+- **Why:** The runner sent one email per brand, so four brands meant four emails a day, and about 30 are planned.
+- **Scope:** `watch_run.py --all-brands` checks every brand and sends one email, most bids first, with the brand on each row.
+  A brand that cannot be checked is named in the email and does not hold up the others.

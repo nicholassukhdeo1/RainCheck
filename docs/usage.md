@@ -94,16 +94,17 @@ The photo fallback only uses a Yahoo detail page whose canonical listing identit
 
 `src/watch_run.py` emails the listings with bids that pass the watch gates.
 Only the daily runner sends it, with `--email`, which also marks each listing as emailed so it is sent once per brand.
+The daily email holds every watched brand in one list; `--all-brands` checks every brand and `--yahoo-brand-id` checks one, and the email flags work with both.
 To see the email without sending anything or touching a database, use `--preview`; it prints the subject and the text version:
 
 ```bash
-python3 src/watch_run.py --yahoo-brand-id 103538 --preview
+python3 src/watch_run.py --all-brands --preview
 ```
 
 To email yourself one preview, turn dry run off; the subject starts with `RainCheck PREVIEW:` and nothing is marked as emailed:
 
 ```bash
-RAINCHECK_DRY_RUN=0 python3 src/watch_run.py --yahoo-brand-id 103538 --send-preview
+RAINCHECK_DRY_RUN=0 python3 src/watch_run.py --all-brands --send-preview
 ```
 
 `--send-preview` is refused with exit code 1 while dry run is on.

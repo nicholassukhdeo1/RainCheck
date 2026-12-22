@@ -1,5 +1,7 @@
 """The bids email: a pure builder that turns survivors into a subject, an HTML body, and a text body (RC-24c1).
 
+Two kinds: one brand (build_bids_email), and the daily email with every brand in one list (RC-26).
+
 Pure on purpose (like the review page): no database, no network, no sending.
 `src/watch_run.py` fetches photos, sends, and records, so this file is easy to test.
 """
@@ -109,6 +111,25 @@ def _footer_lines(summary: PageSummary) -> list[str]:
     return lines
 
 
+def _brand_footer_line(name: str, summary: PageSummary) -> str:
+    """One brand's counts on one line, for the email that holds every brand (RC-26)."""
+    removed = f"{summary.womens_removed} women's, {summary.keyword_removed} negative keyword"
+    if summary.min_price_yen is not None:
+        removed += f", {summary.price_removed} below ¥{summary.min_price_yen:,}"
+    parts = [
+        f"{_one_line(name)}: {summary.listings_read} listings read, {summary.with_bids_count} with bids.",
+        f"Removed: {removed}.",
+    ]
+    if summary.gate_error_count > 0:
+        parts.append(f"{summary.gate_error_count} gate errors.")
+    parts.append(f"Passed: {summary.passed_count}, {summary.already_emailed_count} emailed before.")
+    if summary.invalid_count > 0:
+        parts.append(f"{summary.invalid_count} records could not be read and were skipped.")
+    if summary.page_cap_reached:
+        parts.append("The page limit was reached, so listings past it were not read.")
+    return " ".join(parts)
+
+
 def _html_detail(line: str) -> str:
     # On a phone these lines wrap; keep "1d 21h 50m" and "(may change)" in one piece when they do.
     escaped = html.escape(line, quote=True)
@@ -116,7 +137,7 @@ def _html_detail(line: str) -> str:
     return f"<div>{kept}</div>"
 
 
-def _html_row(listing: Listing, photo, created_at: datetime) -> str:
+def _html_row(listing: Listing, photo, created_at: datetime, brand: str | None = None) -> str:
     url = html.escape(listing.url, quote=True)
     title = html.escape(_one_line(listing.title), quote=True)
     if photo is not None:
@@ -131,18 +152,26 @@ def _html_row(listing: Listing, photo, created_at: datetime) -> str:
         for line in [_bids(listing.bid_count), f"Current price ¥{listing.price_yen:,}"]
         + _end_lines(listing.end_time, created_at)
     )
+    brand_line = ""
+    if brand is not None:
+        brand_line = (
+            '<div style="font-size:12px;font-weight:bold;color:#666666;margin-bottom:2px">'
+            f"{html.escape(_one_line(brand), quote=True)}</div>"
+        )
     return (
         "<tr>"
         f'<td style="{_CELL_STYLE};width:{_PHOTO_SIZE}px">{picture}</td>'
-        f'<td style="{_CELL_STYLE};padding-left:12px">'
+        f'<td style="{_CELL_STYLE};padding-left:12px">{brand_line}'
         f'<div style="font-size:15px;font-weight:bold;margin-bottom:4px"><a href="{url}" lang="ja">{title}</a></div>'
         f"{details}</td>"
         "</tr>"
     )
 
 
-def _text_row(number: int, listing: Listing, photo, created_at: datetime) -> str:
+def _text_row(number: int, listing: Listing, photo, created_at: datetime, brand: str | None = None) -> str:
     lines = [f"{number}. {_one_line(listing.title)}"]
+    if brand is not None:
+        lines.append(f"   {_one_line(brand)}")
     lines.append(f"   {_bids(listing.bid_count)}")
     lines.append(f"   Current price ¥{listing.price_yen:,}")
     lines += [f"   {line}" for line in _end_lines(listing.end_time, created_at)]
@@ -150,6 +179,87 @@ def _text_row(number: int, listing: Listing, photo, created_at: datetime) -> str
         lines.append("   Photo unavailable")
     lines.append(f"   {listing.url}")
     return "\n".join(lines)
+
+
+def _headline(count: int) -> str:
+    if count == 0:
+        return "nothing new with bids"
+    return "1 listing with bids" if count == 1 else f"{count} listings with bids"
+
+
+def _compose(
+    rows: Sequence[tuple[str | None, Listing]],
+    photos: Mapping[str, object],
+    footer: Sequence[str],
+    *,
+    footer_gap: int = 0,
+    brand_name: str | None,
+    problems: Sequence[str],
+    run_date: date,
+    created_at: datetime,
+    nag_subject: str | None,
+    nag_line: str | None,
+    preview: bool,
+) -> BidsEmail:
+    """The subject and both bodies. Each row is (brand name to show or None, listing), already in order."""
+    if created_at.utcoffset() is None:
+        raise ValueError("created_at must include a timezone")
+
+    headline = _headline(len(rows))
+    name = [_one_line(brand_name)] if brand_name is not None else []
+    # The nag goes first so a phone does not cut it off (D42).
+    parts = ([nag_subject] if nag_subject else []) + [headline] + name + [run_date.isoformat()]
+    subject = ("RainCheck PREVIEW: " if preview else "RainCheck: ") + " - ".join(parts)
+
+    notices = []
+    if preview:
+        notices.append(
+            "This is a PREVIEW. It may repeat listings that were already emailed, "
+            "and nothing in it was marked as emailed."
+        )
+    notices += [_one_line(problem) for problem in problems]
+    if nag_line:
+        notices.append(_one_line(nag_line))
+
+    shown = [(brand, listing, photos.get(listing.auction_id)) for brand, listing in rows]
+    # keyed by cid, so a listing shown under two brands has its photo attached once
+    inline_images = tuple({photo.cid: photo for _, _, photo in shown if photo is not None}.values())
+
+    # text body
+    text_blocks = list(notices)
+    if shown:
+        text_blocks.append(
+            "\n\n".join(
+                _text_row(number, listing, photo, created_at, brand)
+                for number, (brand, listing, photo) in enumerate(shown, 1)
+            )
+        )
+    else:
+        text_blocks.append("No new listing with bids passed the checks.")
+    text_blocks.append("\n".join(footer))
+    text = "\n\n".join(text_blocks) + "\n"
+
+    # HTML body: every value goes through html.escape, and photos are inline (cid:), never remote
+    html_parts = [f"<p><strong>{html.escape(notice, quote=True)}</strong></p>" for notice in notices]
+    heading = " - ".join([headline.capitalize()] + name)
+    html_parts.append(f'<h2 style="font-size:18px;margin:0 0 12px">{html.escape(heading, quote=True)}</h2>')
+    if shown:
+        html_parts.append(
+            '<table style="border-collapse:collapse;width:100%">'
+            + "".join(_html_row(listing, photo, created_at, brand) for brand, listing, photo in shown)
+            + "</table>"
+        )
+    else:
+        html_parts.append("<p>No new listing with bids passed the checks.</p>")
+    gap = f' style="margin-bottom:{footer_gap}px"' if footer_gap else ""
+    html_parts.append(
+        '<div style="border-top:1px solid #dddddd;padding-top:12px;font-size:13px;color:#666666">'
+        + "".join(f"<div{gap}>{html.escape(line, quote=True)}</div>" for line in footer)
+        + "</div>"
+    )
+    html_body = _HTML_START + "".join(html_parts) + _HTML_END
+
+    return BidsEmail(subject=subject, html=html_body, text=text, inline_images=inline_images)
 
 
 def build_bids_email(
@@ -168,59 +278,60 @@ def build_bids_email(
     One email for one brand. `photos` maps an auction ID to an object with a `cid`; a listing
     without a key is shown with "Photo unavailable". No listings gives the short "nothing new" email (D73).
     """
-    if created_at.utcoffset() is None:
-        raise ValueError("created_at must include a timezone")
-
-    brand = _one_line(brand_name)
-    rows = list(listings)
-    headline = "nothing new with bids" if not rows else (
-        f"{len(rows)} listing with bids" if len(rows) == 1 else f"{len(rows)} listings with bids"
+    return _compose(
+        [(None, listing) for listing in listings],
+        photos,
+        _footer_lines(summary),
+        brand_name=brand_name,
+        problems=(),
+        run_date=run_date,
+        created_at=created_at,
+        nag_subject=nag_subject,
+        nag_line=nag_line,
+        preview=preview,
     )
-    # The nag goes first so a phone does not cut it off (D42).
-    parts = ([nag_subject] if nag_subject else []) + [headline, brand, run_date.isoformat()]
-    subject = ("RainCheck PREVIEW: " if preview else "RainCheck: ") + " - ".join(parts)
 
-    notices = []
-    if preview:
-        notices.append(
-            "This is a PREVIEW. It may repeat listings that were already emailed, "
-            "and nothing in it was marked as emailed."
-        )
-    if nag_line:
-        notices.append(_one_line(nag_line))
-    footer = _footer_lines(summary)
 
-    shown = [(listing, photos.get(listing.auction_id)) for listing in rows]
-    inline_images = tuple(photo for _, photo in shown if photo is not None)
+@dataclass(frozen=True)
+class BrandListings:
+    """One brand's share of the daily email, listings in the order of its Yahoo page."""
 
-    # text body
-    text_blocks = list(notices)
-    if rows:
-        text_blocks.append("\n\n".join(_text_row(n, listing, photo, created_at) for n, (listing, photo) in enumerate(shown, 1)))
-    else:
-        text_blocks.append("No new listing with bids passed the checks.")
-    text_blocks.append("\n".join(footer))
-    text = "\n\n".join(text_blocks) + "\n"
+    name: str
+    listings: tuple[Listing, ...]
+    summary: PageSummary
 
-    # HTML body: every value goes through html.escape, and photos are inline (cid:), never remote
-    html_parts = [f"<p><strong>{html.escape(notice, quote=True)}</strong></p>" for notice in notices]
-    html_parts.append(
-        '<h2 style="font-size:18px;margin:0 0 12px">'
-        f"{html.escape(headline.capitalize(), quote=True)} - {html.escape(brand, quote=True)}</h2>"
+
+def build_daily_email(
+    brands: Sequence[BrandListings],
+    photos: Mapping[str, object],
+    *,
+    failed_brands: Sequence[str],
+    run_date: date,
+    created_at: datetime,
+    nag_subject: str | None,
+    nag_line: str | None,
+    preview: bool = False,
+) -> BidsEmail:
+    """One email for every brand (D88): one list, most bids first, with the brand name on each row (D89)."""
+    rows = [(brand.name, listing) for brand in brands for listing in brand.listings]
+    # sorted() is stable, so equal bid counts keep the config order, then the page order
+    rows.sort(key=lambda row: -row[1].bid_count)
+    problems = []
+    if failed_brands:
+        *others, last = failed_brands
+        names = f"{', '.join(others)} and {last}" if others else last
+        problems.append(f"{names} could not be checked today.")
+    return _compose(
+        rows,
+        photos,
+        [_brand_footer_line(brand.name, brand.summary) for brand in brands],
+        # each brand's line wraps on a phone, so a gap keeps the brands apart
+        footer_gap=8,
+        brand_name=None,
+        problems=problems,
+        run_date=run_date,
+        created_at=created_at,
+        nag_subject=nag_subject,
+        nag_line=nag_line,
+        preview=preview,
     )
-    if rows:
-        html_parts.append(
-            '<table style="border-collapse:collapse;width:100%">'
-            + "".join(_html_row(listing, photo, created_at) for listing, photo in shown)
-            + "</table>"
-        )
-    else:
-        html_parts.append("<p>No new listing with bids passed the checks.</p>")
-    html_parts.append(
-        '<div style="border-top:1px solid #dddddd;padding-top:12px;font-size:13px;color:#666666">'
-        + "".join(f"<div>{html.escape(line, quote=True)}</div>" for line in footer)
-        + "</div>"
-    )
-    html_body = _HTML_START + "".join(html_parts) + _HTML_END
-
-    return BidsEmail(subject=subject, html=html_body, text=text, inline_images=inline_images)

@@ -142,6 +142,7 @@ After a merge that changes the database schema or untracks files, the user's rea
      The daily run uses whatever branch is checked out in the main checkout, so keep that checkout on `main` and do feature work in worktrees (D70).
   2. RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is merged in [PR #49](https://github.com/nicholassukhdeo1/RainCheck/pull/49): `watch_run.py --email` sends each new survivor once, and the Mac's database is at schema version 7.
      The watched brands are Rick Owens, Kapital, Number Nine, and Undercover, which has a minimum price of ¥8,000 (D87, `config/watches.toml`); Chrome Hearts waits, because its listings with bids include many fakes (D84).
+     RC-26 (`docs/specs/RC-26-one-daily-email.md`) puts every brand in one daily email, most bids first (D88, D89): the runner has one `watch` job, which runs `watch_run.py --all-brands --email`.
      The next feature is RC-24c2 (the type classifier, routing, and per-watch gates): its draft spec is on branch `rc-24c2-types-skip-lists`, and nothing is built before the user approves it.
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.

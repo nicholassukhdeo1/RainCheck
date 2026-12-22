@@ -6,7 +6,7 @@ handlers that `main` installs.  Everything is configured through environment var
 
 - DRIVER_SRC: the real `src/` folder (put on sys.path).
 - DRIVER_REPO, DRIVER_STATE, DRIVER_LOGS: the fake repository root and the runner folders.
-- DRIVER_WATCH_CONFIG: a watch config TOML file (so `watch-103538` can be a job).
+- DRIVER_WATCH_CONFIG: a watch config TOML file (so `watch` can be a job).
 - DRIVER_NOTICES: a file; every notice the runner sends is appended to it as one JSON line.
 - DRIVER_SIGNAL_IN_REPLACE: optional signal name (for example SIGTERM).  When set, the first
   `os.replace` onto a `*.deals.json` path first sends that signal to this process, which
