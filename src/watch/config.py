@@ -152,6 +152,7 @@ class NotWomensConfig(_ConfigModel):
 class BrandConfig(_ConfigModel):
     name: Annotated[StrictText, AfterValidator(_checked_name)]
     yahoo_brand_id: Annotated[StrictText, AfterValidator(_checked_brand_id)]
+    name_search: KeywordText | None = None  # text to search for across all of Yahoo; None means no search (RC-27)
     womens_category_ids: CategoryIds = ()
     negative_keywords: Annotated[tuple[NegativeKeyword, ...], BeforeValidator(_list_to_tuple)] = ()
     min_price_yen: Annotated[int, Field(strict=True, ge=1)] | None = None  # None means no minimum (D87)

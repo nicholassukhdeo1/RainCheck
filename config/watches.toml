@@ -61,6 +61,7 @@ added = 2026-12-22
 [brands.visvim]
 name = "Visvim"
 yahoo_brand_id = "105731"
+name_search = "visvim"  # sellers nearly always write it in English, and many skip the brand tag (D93)
 
 # Yahoo has no category of its own for Vetements: none in all 656 listings checked on 2026-12-22.
 [brands.vetements]
