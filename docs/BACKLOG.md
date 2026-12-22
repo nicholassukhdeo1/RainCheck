@@ -306,7 +306,8 @@ The project is locked to Region `us-east-2`.
   - RC-24b1: new `config/watches.toml`, `src/watch/` (new `config.py`, `pipeline.py`, `review_page.py`, `keywords.py`, `review_latch.py`; `gates.py`), `src/watch_run.py`, `.gitignore` (the review folder and the failure marker), `README.md`, tests including `tests/conftest.py` and the RC-24a tests; `src/matching.py` stays untouched (D45)
   - RC-24b2: `src/schema.sql` and `src/db.py` (schema version 6), `src/watch_run.py`, `README.md`, tests including the RC-22 and RC-24a tests that hard-code schema version 5 or the read-only command
 - **Touches (RC-24c1):** see docs/specs/RC-24c1-bids-email.md; src/schema.sql and src/db.py (schema version 7), new src/watch/bids_email.py, src/watch/review_latch.py, src/watch_run.py, src/local_runner.py, src/sendemail.py
-- **Touches (later pieces):** `src/schema.sql` and `src/db.py` (RC-24c2), `src/lambda_handler.py`, `template.yaml`, and packaging (RC-24d), and the old deal modules (RC-24e)
+- **Touches (RC-24c2):** four pull requests, no schema change; see the draft `docs/specs/RC-24c2-types-and-skip-lists.md`; `config/watches.toml`, `src/watch/` (new `item_type.py`), `src/watch_run.py`, and later `eval/text_models/` and a new `requirements-watch.txt`
+- **Touches (later pieces):** `src/lambda_handler.py`, `template.yaml`, and packaging (RC-24d), and the old deal modules (RC-24e)
 - **Why:** On 2026-11-28 the user pivoted from deal finding to listing finding: find the right listings first, price them later.
   The deal decision is woven through `src/yahoo_scrape.py`, `src/digest.py`, and `src/lambda_handler.py`, so a rule like "more than 0 bids" or "not women's" has nowhere to go without touching pricing code.
 - **Scope:** A new pipeline of swappable stages sharing one `Listing` record, built alongside the old deal path (strangler fig) so alerts never stop.
