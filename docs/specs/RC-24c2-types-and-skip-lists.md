@@ -1,6 +1,6 @@
 # RC-24c2: Item types, watches, and skip lists
 
-**Status:** Draft, waiting for Nick's approval; four open questions
+**Status:** Draft, waiting for Nick's approval; question 1 settled (D80), three open questions
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, piece RC-24c2 (from the outline in `docs/specs/RC-24-watch-pipeline.md`)
 
 ## Summary
@@ -111,11 +111,10 @@ A second list would need its own gate, its own review cards, and a rule for whic
 | --- | --- | --- |
 | **RC-24c2a** | Hexa, adidas, Veja, and Converse stop arriving. Config and tests only. | Approval |
 | **RC-24c2b** | Every listing in the email shows its type. Nothing is removed, so Nick can check the types for a few days first. | Question 3 |
-| **RC-24c2c** | A brand can watch only some types, listings without a watch follow Nick's rule, and the README explains how to add a brand. | Questions 1 and 2 |
+| **RC-24c2c** | A brand can watch only some types, listings without a watch follow Nick's rule, and the README explains how to add a brand. | Question 2 |
 | **RC-24c2d** | The text model answers when the rule cannot. | Question 4 |
 
-RC-24c2a applies the four words to the whole brand, because that is what exists today.
-If question 1 is answered differently, RC-24c2c narrows them; until then, a listing like the Champion pants would be removed and visible on the review page.
+RC-24c2a applies the four words to the whole brand (D80), so the Champion pants are removed and visible on the review page.
 
 **What is lost until the model exists:** about 7 in 100 listings say "unsure" instead of a type.
 None is removed for that reason, unless question 2 is answered with option C.
@@ -136,9 +135,9 @@ None is removed for that reason, unless question 2 is answered with option C.
 
 | File | Piece | Change |
 | --- | --- | --- |
-| `config/watches.toml` | a, b, c | Skip words; brand type words; watch settings if questions 1 and 2 need them. |
+| `config/watches.toml` | a, b, c | Skip words; brand type words; watch settings if question 2 needs them. |
 | `src/watch/item_type.py` (new) | b, d | The type rule; later the model fallback. |
-| `src/watch/config.py` | b, c | `type_words`; `watch_types`; `types` on a skip word if question 1 needs it. |
+| `src/watch/config.py` | b, c | `type_words`; `watch_types`. |
 | `src/watch/gates.py`, `src/watch/pipeline.py` | b, c | `ItemTypeGate`, added after the two shared gates. |
 | `src/watch/bids_email.py`, `src/watch_run.py` | b, c | The type in each row, the layout, and the footer. |
 | `src/watch/review_page.py` | c | A section for listings left out by type, if question 2 needs it. |
@@ -230,9 +229,9 @@ Routing needs no other setting: a listing's watch is its brand plus its type, if
 Two kinds of listing have no watch: one whose type is unsure, and one whose type the brand does not watch.
 Question 2 decides what happens to each.
 
-`negative_keywords` entries may gain an optional `types` list, depending on question 1.
+A skip word has no `types` setting, because it blocks the whole brand (D80).
 
-**If all types stay watched and question 1 keeps the words brand-wide, this piece changes nothing in the Rick Owens email.**
+**While all types stay watched, this piece changes nothing in the Rick Owens email, unless question 2 is answered with option C.**
 Its value is then for the next brand, and it can wait until that brand is added.
 
 ### Adding a brand
@@ -376,7 +375,6 @@ The first two rows are what the website is for.
 
 | Question | If A | If B | If C |
 | --- | --- | --- | --- |
-| 1 | No `types` setting exists; the Champion pants are removed. | The six adidas, Veja, and Converse words and `hexa` have `types = ["shoes"]`; the pants pass, and the Veja title (unsure) passes. | As B, but the words also apply when the type is unsure; the pants pass, and the Veja title is removed. |
 | 2 | Both kinds pass `item_type` and are emailed in a last section, `Not in a watch`. | Unsure passes; an unwatched type fails with `<type> (<source>), not watched`, is on the review page, and is counted in the footer. | Both fail, are on the review page, and are counted in the footer. |
 | 3 | Rows stay in page order, most bids first. | Rows are grouped under a heading per type in the order of `ITEM_TYPES`, then unsure; most bids first inside a group. | - |
 | 4 | The model runs for a brand only when its config turns it on, and only Rick Owens does. | The model runs for every brand. | RC-24c2d is not built now. |
@@ -421,33 +419,17 @@ RC-24c2d also needs `.venv/bin/python -m pip install -r requirements-watch.txt`;
 
 Each question names the piece that waits for it, so RC-24c2a can start as soon as the spec is approved.
 
-### 1. Where do Hexa, adidas, Veja, and Converse apply? (RC-24c2c)
+### 1. Where do Hexa, adidas, Veja, and Converse apply? Settled: the whole brand (D80)
 
-Measured on the labeled titles, using the type the rule gives:
+Nick chose option A on 2026-12-22: a skip word blocks every type of item from the brand.
+Their reason: anything Rick Owens x adidas is unwanted, including the Champion Adidas pants.
+Both labeled listings that this option was counted as losing are adidas items, so by this rule neither is a loss, although the labels still say wanted.
 
-| Option | Unwanted listings caught (of 21) | Wanted listings lost (of 2) |
-| --- | --- | --- |
-| A. The whole brand | 21 | 2 |
-| B. Only listings typed as shoes | 16 | 1 |
-| C. Listings typed as shoes, or unsure | 21 | 1 |
+Options considered:
 
-- **A. The whole brand.**
-  - Strength: the simplest rule to explain, with no extra setting, and it works even when the type is wrong.
-  - Cost: it removes other items that only mention the word.
-  - Example: the Champion Adidas cargo pants are removed; an exception such as `unless = ["champion adidas"]` can rescue a case after someone notices it on the review page.
-  - Fits when a word is unwanted on anything the brand sells.
-- **B. Only shoes.**
-  - Strength: it never removes pants or jackets, whatever their titles say.
-  - Cost: a stuffed or unclear shoe title gets through.
-  - Example: the pants arrive, and so does the Veja Performance Runner on the 2026-12-22 page, because `ニット` makes its type unsure.
-  - Fits when missing a good item is worse than seeing a bad one.
-- **C. Shoes, or unsure.**
-  - Strength: it catches the unclear shoe titles and keeps items clearly typed as something else.
-  - Cost: the hardest to explain, and a wanted item with an unclear title that mentions a skip word is removed.
-  - Example: the Veja runner is removed and the pants arrive, but the stuffed boots would be removed if their seller had also added `コンバース`.
-  - Fits when most unclear titles with these words are shoes, as in the labels.
-
-These are 24 listings, so one listing moves a result by several points.
+- **A. The whole brand:** removes 21 of 21 unwanted labeled listings and both listings labeled as wanted.
+- **B. Only listings typed as shoes:** removes 16 and 1.
+- **C. Listings typed as shoes, or unsure:** removes 21 and 1.
 
 ### 2. What happens to a listing that matches no watch? (RC-24c2c)
 
