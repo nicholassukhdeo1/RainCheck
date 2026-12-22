@@ -348,3 +348,11 @@ The project is locked to Region `us-east-2`.
 - **Why:** Many sellers do not tag a listing with its brand, and the brand page covers only the Fashion section.
 - **Scope:** An optional `name_search` per brand adds a whole-site search to the brand page's listings; Visvim is the first.
   Still open: how to skip whole sections of unrelated items, which is needed before a brand such as Undercover gets one.
+
+### RC-28: Several name searches per brand, and each listing once
+
+- **Size:** S
+- **Depends on:** RC-27 merged
+- **Touches:** see docs/specs/RC-28-several-searches.md; `src/watch/yahoo_source.py`, `src/watch/config.py`, `src/watch/bids_email.py`, `src/watch_run.py`, `src/db.py` (no schema change), `src/local_runner.py`, `config/watches.toml`, `README.md`, tests
+- **Why:** Sellers write Rick Owens in English, in Japanese, or only as DRKSHDW, and one listing can match several brands.
+- **Scope:** `name_searches` is a list per brand, and a listing that several brands find has one row in the email and is emailed once.

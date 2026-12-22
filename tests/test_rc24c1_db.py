@@ -219,21 +219,20 @@ def test_rc24c1_c11_the_new_code_refuses_a_version_6_database_until_it_is_migrat
 # ---------------------------------------------------------------- get_emailed_auction_ids (support for 12 and 13)
 
 
-def test_rc24c1_c12_get_emailed_auction_ids_is_an_empty_set_for_a_brand_with_none(v7_path):
-    assert db.get_emailed_auction_ids("103538") == set()
+def test_rc24c1_c12_get_emailed_auction_ids_is_an_empty_set_before_the_first_email(v7_path):
+    assert db.get_emailed_auction_ids() == set()
 
 
-def test_rc24c1_c12_get_emailed_auction_ids_returns_only_that_brands_ids_as_a_set_of_str(v7_path):
+def test_rc24c1_c12_get_emailed_auction_ids_returns_every_brands_ids_as_a_set_of_str(v7_path):
     run_id = store_run()
     with recording_watch_email("103538", run_id, ["a1", "b2"], T0):
         pass
     with recording_watch_email("777777", run_id, ["c3"], T0):
         pass
-    result = db.get_emailed_auction_ids("103538")
+    # RC-28: a listing emailed for one brand is not emailed again for another
+    result = db.get_emailed_auction_ids()
     assert isinstance(result, set)
-    assert result == {"a1", "b2"}
-    assert db.get_emailed_auction_ids("777777") == {"c3"}
-    assert db.get_emailed_auction_ids("999") == set()
+    assert result == {"a1", "b2", "c3"}
 
 
 # ---------------------------------------------------------------- criterion 12
@@ -263,7 +262,7 @@ def test_rc24c1_c12_no_row_is_stored_when_the_block_raises_and_the_error_propaga
         with recording_watch_email("103538", run_id, ["a1", "b2"], T0):
             raise RuntimeError("gmail down")
     assert emailed_rows(v7_path) == []
-    assert db.get_emailed_auction_ids("103538") == set()
+    assert db.get_emailed_auction_ids() == set()
 
 
 def test_rc24c1_c12_the_rows_are_held_under_a_write_lock_during_the_block_and_invisible_to_others(v7_path):
@@ -389,8 +388,9 @@ def test_rc26_the_marks_of_every_brand_are_stored_together(v7_path):
     run_id = store_run()
     with db.recording_watch_emails([("103538", run_id, ["a1"]), ("777777", run_id, ["b2", "c3"])], T0):
         assert emailed_rows(v7_path) == []
-    assert db.get_emailed_auction_ids("103538") == {"a1"}
-    assert db.get_emailed_auction_ids("777777") == {"b2", "c3"}
+    assert [(brand, auction_id) for brand, auction_id, *_ in emailed_rows(v7_path)] == [
+        ("103538", "a1"), ("777777", "b2"), ("777777", "c3")
+    ]
 
 
 def test_rc26_a_problem_with_one_brands_marks_stores_none_and_never_reaches_the_send(v7_path):

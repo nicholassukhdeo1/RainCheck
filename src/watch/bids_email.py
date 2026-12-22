@@ -29,8 +29,6 @@ _HTML_START = (
 )
 _HTML_END = "</div></body></html>"
 _CELL_STYLE = "padding:12px 0;vertical-align:top;border-top:1px solid #dddddd"
-# The brand page's own count would otherwise hide it.
-_EMPTY_NAME_SEARCH = "The name search returned nothing at all, so Yahoo's search may have changed."
 
 
 @dataclass(frozen=True)
@@ -49,8 +47,8 @@ class PageSummary:
     page_cap_reached: bool
     min_price_yen: int | None = None  # None: the brand has no minimum, and the footer does not mention one
     price_removed: int = 0
-    # Records a search for the brand's name returned; the other counts include them. None: no search (RC-27).
-    name_search_count: int | None = None
+    name_search_count: int = 0  # searches for the brand's name that the other counts include (RC-27, RC-28)
+    empty_name_searches: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -95,11 +93,25 @@ def _end_lines(end: datetime | None, created_at: datetime) -> list[str]:
     ]
 
 
+def _name_searches(count: int) -> str:
+    return "name search" if count == 1 else f"{count} name searches"
+
+
+def _empty_search_lines(summary: PageSummary) -> list[str]:
+    # The other sources' listings would otherwise hide it.
+    return [
+        f'The name search "{_one_line(text)}" returned nothing at all, so Yahoo\'s search may have changed.'
+        for text in summary.empty_name_searches
+    ]
+
+
 def _footer_lines(summary: PageSummary) -> list[str]:
     below_minimum = ""
     if summary.min_price_yen is not None:
         below_minimum = f"{summary.price_removed} below ¥{summary.min_price_yen:,}, "
-    source = "Yahoo brand page and name search" if summary.name_search_count is not None else "Yahoo page"
+    source = "Yahoo page"
+    if summary.name_search_count > 0:
+        source = f"Yahoo brand page and {_name_searches(summary.name_search_count)}"
     lines = [
         f"{source}: {summary.listings_read} listings read, {summary.zero_bid_count} with no bids, "
         f"{summary.with_bids_count} with bids.",
@@ -113,9 +125,7 @@ def _footer_lines(summary: PageSummary) -> list[str]:
         lines.append(f"{summary.invalid_count} records on the page could not be read and were skipped.")
     if summary.page_cap_reached:
         lines.append("The page limit was reached, so listings past it were not read.")
-    if summary.name_search_count == 0:
-        lines.append(_EMPTY_NAME_SEARCH)
-    return lines
+    return lines + _empty_search_lines(summary)
 
 
 def _brand_footer_line(name: str, summary: PageSummary) -> str:
@@ -123,7 +133,10 @@ def _brand_footer_line(name: str, summary: PageSummary) -> str:
     removed = f"{summary.womens_removed} women's, {summary.keyword_removed} negative keyword"
     if summary.min_price_yen is not None:
         removed += f", {summary.price_removed} below ¥{summary.min_price_yen:,}"
-    source = " from the brand page and a name search" if summary.name_search_count is not None else ""
+    source = ""
+    if summary.name_search_count > 0:
+        article = "a " if summary.name_search_count == 1 else ""
+        source = f" from the brand page and {article}{_name_searches(summary.name_search_count)}"
     parts = [
         f"{_one_line(name)}: {summary.listings_read} listings read{source}, {summary.with_bids_count} with bids.",
         f"Removed: {removed}.",
@@ -135,9 +148,7 @@ def _brand_footer_line(name: str, summary: PageSummary) -> str:
         parts.append(f"{summary.invalid_count} records could not be read and were skipped.")
     if summary.page_cap_reached:
         parts.append("The page limit was reached, so listings past it were not read.")
-    if summary.name_search_count == 0:
-        parts.append(_EMPTY_NAME_SEARCH)
-    return " ".join(parts)
+    return " ".join(parts + _empty_search_lines(summary))
 
 
 def _html_detail(line: str) -> str:
@@ -232,8 +243,7 @@ def _compose(
         notices.append(_one_line(nag_line))
 
     shown = [(brand, listing, photos.get(listing.auction_id)) for brand, listing in rows]
-    # keyed by cid, so a listing shown under two brands has its photo attached once
-    inline_images = tuple({photo.cid: photo for _, _, photo in shown if photo is not None}.values())
+    inline_images = tuple(photo for _, _, photo in shown if photo is not None)
 
     # text body
     text_blocks = list(notices)
@@ -322,9 +332,16 @@ def build_daily_email(
     nag_line: str | None,
     preview: bool = False,
 ) -> BidsEmail:
-    """One email for every brand (D88): one list, most bids first, with the brand name on each row (D89)."""
-    rows = [(brand.name, listing) for brand in brands for listing in brand.listings]
-    # sorted() is stable, so equal bid counts keep the config order, then the page order
+    """One email for every brand (D88): one list, most bids first, with the brand name on each row (D89).
+
+    A listing that several brands found has one row, which names them all (D94).
+    """
+    found = {}  # auction ID -> (the first brand's copy of the listing, the names of every brand that found it)
+    for brand in brands:
+        for listing in brand.listings:
+            found.setdefault(listing.auction_id, (listing, []))[1].append(brand.name)
+    rows = [(", ".join(names), listing) for listing, names in found.values()]
+    # sort() is stable, so equal bid counts keep the config order, then the page order
     rows.sort(key=lambda row: -row[1].bid_count)
     problems = []
     if failed_brands:

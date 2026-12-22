@@ -3,6 +3,7 @@
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import partial
 import json
 import logging
 import time
@@ -63,7 +64,7 @@ class SourceResult:
     invalid_count: int
     duplicate_count: int
     page_cap_reached: bool
-    name_search_count: int | None = None  # records the name search returned; None when there was no search
+    empty_name_searches: tuple[str, ...] = ()  # searches that returned no records at all
 
 
 def _checked_start(start: int) -> int:
@@ -359,46 +360,50 @@ def _read_pages(build_url, max_pages: int, sleep) -> SourceResult:
     )
 
 
-def _merge(brand_page: SourceResult, name_search: SourceResult) -> SourceResult:
-    """Both sources as one list, most bids first, with each listing kept once.
+def _merge(sources: list[SourceResult], empty_name_searches: tuple[str, ...]) -> SourceResult:
+    """Every source as one list, most bids first, with each listing kept once.
 
-    A listing in both is kept as the brand page showed it, unless it got a bid before the name search read it:
+    A listing in several is kept as the first one showed it, unless it got a bid before a later one was read:
     the older copy could still have no bids, and would be dropped.
     """
-    merged = {listing.auction_id: listing for listing in brand_page.listings}
-    for listing in name_search.listings:
-        known = merged.get(listing.auction_id)
-        if known is None or listing.bid_count > known.bid_count:
-            merged[listing.auction_id] = listing
-    in_both = len(brand_page.listings) + len(name_search.listings) - len(merged)
+    merged = {}
+    for source in sources:
+        for listing in source.listings:
+            known = merged.get(listing.auction_id)
+            if known is None or listing.bid_count > known.bid_count:
+                merged[listing.auction_id] = listing
+    repeats = sum(len(source.listings) for source in sources) - len(merged)
     return SourceResult(
-        # sorted() is stable, so ties keep the brand page's listings first
+        # sorted() is stable, so ties keep the order in which the listings were first found
         tuple(sorted(merged.values(), key=lambda listing: -listing.bid_count)),
-        brand_page.pages_fetched + name_search.pages_fetched,
-        brand_page.record_count + name_search.record_count,
-        brand_page.invalid_count + name_search.invalid_count,
-        brand_page.duplicate_count + name_search.duplicate_count + in_both,
-        brand_page.page_cap_reached or name_search.page_cap_reached,
-        name_search.record_count,
+        sum(source.pages_fetched for source in sources),
+        sum(source.record_count for source in sources),
+        sum(source.invalid_count for source in sources),
+        sum(source.duplicate_count for source in sources) + repeats,
+        any(source.page_cap_reached for source in sources),
+        empty_name_searches,
     )
 
 
 def fetch_most_bid_listings(
-    yahoo_brand_id: str, *, name_search: str | None = None, max_pages: int = MAX_PAGES, sleep=time.sleep
+    yahoo_brand_id: str, *, name_searches: tuple[str, ...] = (), max_pages: int = MAX_PAGES, sleep=time.sleep
 ) -> SourceResult:
-    """The brand page's listings, plus a whole-site search for name_search when the brand has one (RC-27).
+    """The brand page's listings, plus a whole-site search for each text in name_searches (RC-27, RC-28).
 
-    max_pages applies to each source. If either source fails, so does the call: half a result would look complete.
+    max_pages applies to each source. If any source fails, so does the call: a partial result would look complete.
     """
     if not isinstance(max_pages, int) or isinstance(max_pages, bool) or max_pages < 1:
         raise ValueError("max_pages must be an integer of at least 1")
-    # Validate the ID and the search text before any fetch.
+    # Validate the ID and every search text before any fetch.
     build_most_bid_url(yahoo_brand_id)
-    if name_search is not None:
-        build_name_search_url(name_search)
+    for text in name_searches:
+        build_name_search_url(text)
 
-    brand_page = _read_pages(lambda start: build_most_bid_url(yahoo_brand_id, start), max_pages, sleep)
-    if name_search is None:
-        return brand_page
-    sleep(PAGE_PAUSE_SECONDS)
-    return _merge(brand_page, _read_pages(lambda start: build_name_search_url(name_search, start), max_pages, sleep))
+    sources = [_read_pages(partial(build_most_bid_url, yahoo_brand_id), max_pages, sleep)]
+    for text in name_searches:
+        sleep(PAGE_PAUSE_SECONDS)
+        sources.append(_read_pages(partial(build_name_search_url, text), max_pages, sleep))
+    empty = tuple(
+        text for text, source in zip(name_searches, sources[1:], strict=True) if source.record_count == 0
+    )
+    return _merge(sources, empty)

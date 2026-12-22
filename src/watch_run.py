@@ -187,7 +187,8 @@ def _page_summary(check, already_emailed_count) -> bids_email.PageSummary:
         page_cap_reached=source.page_cap_reached,
         min_price_yen=check.brand.min_price_yen,
         price_removed=removed_by("min_price"),
-        name_search_count=source.name_search_count,
+        name_search_count=len(check.brand.name_searches),
+        empty_name_searches=source.empty_name_searches,
     )
 
 
@@ -274,8 +275,8 @@ def _print_after_send(line: str, stream=None) -> None:
 
 
 def _split_new(check: _BrandCheck) -> tuple[list, int]:
-    """The survivors not emailed before, and how many were."""
-    already_ids = db.get_emailed_auction_ids(check.brand.yahoo_brand_id)
+    """The survivors not emailed before, for this brand or any other (D94), and how many were."""
+    already_ids = db.get_emailed_auction_ids()
     new = [listing for listing in check.survivors if listing.auction_id not in already_ids]
     return new, len(check.survivors) - len(new)
 
@@ -311,7 +312,7 @@ def _build_daily_email(checks, listings_by_brand, already_by_brand, failed, nag_
     photos = {}
     for listings in listings_by_brand:
         used_bytes = sum(len(photo.data) for photo in photos.values())
-        # a listing that Yahoo shows under two brands needs its photo only once
+        # a listing that several brands found has one row, so it needs its photo only once
         photos.update(_prepare_photos([item for item in listings if item.auction_id not in photos], used_bytes))
     # taken after the photos, because they can take minutes
     created_at = _utc_now()
@@ -348,7 +349,9 @@ def _send_daily_email(checks, failed, nag_state) -> int:
         return finish(0, 0, 0, "failed", 1)
     new_by_brand = [new for new, _ in split]
     already_by_brand = [already for _, already in split]
-    total = sum(len(new) for new in new_by_brand)
+    # a listing that several brands found counts once here; each brand's footer line keeps its own count
+    new_ids = {listing.auction_id for new in new_by_brand for listing in new}
+    already_ids = {listing.auction_id for check in checks for listing in check.survivors} - new_ids
 
     email, photos = _build_daily_email(checks, new_by_brand, already_by_brand, failed, nag_state, preview=False)
     marks = [
@@ -356,9 +359,8 @@ def _send_daily_email(checks, failed, nag_state) -> int:
         for check, new in zip(checks, new_by_brand, strict=True)
         if new
     ]
-    no_photo = sum(listing.auction_id not in photos for new in new_by_brand for listing in new)
     result, code = _send_and_mark(email, marks)
-    return finish(total, sum(already_by_brand), no_photo, result, code)
+    return finish(len(new_ids), len(already_ids), len(new_ids - photos.keys()), result, code)
 
 
 def _show_preview(args, email) -> int:
@@ -396,7 +398,7 @@ def _read_brand(loaded, brand):
     gate_list = build_shared_gates(loaded.config, brand)
     started_at = _utc_now()
     try:
-        source = fetch_most_bid_listings(brand.yahoo_brand_id, name_search=brand.name_search)
+        source = fetch_most_bid_listings(brand.yahoo_brand_id, name_searches=brand.name_searches)
         stage = run_shared_stage(source.listings, gate_list)
         finished_at = _utc_now()
     except requests.HTTPError as error:

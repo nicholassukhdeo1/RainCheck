@@ -54,7 +54,7 @@ def fetch(monkeypatch, tag, name, **kwargs):
 
     yahoo, sleeps = Yahoo(tag, name), []
     monkeypatch.setattr(source, "fetch_page", yahoo)
-    kwargs.setdefault("name_search", "visvim")
+    kwargs.setdefault("name_searches", ("visvim",))
     return source.fetch_most_bid_listings(VISVIM, sleep=sleeps.append, **kwargs), yahoo, sleeps
 
 
@@ -189,17 +189,17 @@ def test_a_search_with_no_results_adds_nothing(monkeypatch):
 
 
 def test_a_brand_without_a_name_search_reads_only_its_page(monkeypatch):
-    result, yahoo, sleeps = fetch(monkeypatch, make_page(rows(("t1", 1, 100))), AssertionError("not asked for"), name_search=None)
+    result, yahoo, sleeps = fetch(monkeypatch, make_page(rows(("t1", 1, 100))), AssertionError("not asked for"), name_searches=())
     assert facts(result) == [("t1", 1)]
     assert yahoo.calls == [("tag", VISVIM, 1)]
     assert sleeps == []
 
 
-def test_the_result_says_how_many_records_the_name_search_returned(monkeypatch):
+def test_the_result_names_a_search_that_returned_nothing(monkeypatch):
     tag = make_page(rows(("t1", 1, 100)))
-    assert fetch(monkeypatch, tag, make_page(rows(("t1", 1, 100), zero=2)))[0].name_search_count == 3
-    assert fetch(monkeypatch, tag, make_page([], total=0))[0].name_search_count == 0
-    assert fetch(monkeypatch, tag, None, name_search=None)[0].name_search_count is None
+    assert fetch(monkeypatch, tag, make_page(rows(("t1", 1, 100), zero=2)))[0].empty_name_searches == ()
+    assert fetch(monkeypatch, tag, make_page([], total=0))[0].empty_name_searches == ("visvim",)
+    assert fetch(monkeypatch, tag, None, name_searches=())[0].empty_name_searches == ()
 
 
 # ---------------------------------------------------------------- the config
@@ -215,24 +215,26 @@ def _load(monkeypatch, tmp_path, **visvim):
 
 
 def test_name_search_is_optional(monkeypatch, tmp_path):
-    config = _load(monkeypatch, tmp_path, name_search="visvim")
-    assert config.brands["visvim"].name_search == "visvim"
-    assert config.brands["rick_owens"].name_search is None
+    config = _load(monkeypatch, tmp_path, name_searches=["visvim"])
+    assert config.brands["visvim"].name_searches == ("visvim",)
+    assert config.brands["rick_owens"].name_searches == ()
 
 
 @pytest.mark.parametrize("value", ["", "  ", " visvim", "vis\nvim", 5, True])
 def test_a_bad_name_search_stops_the_run_and_names_the_setting(monkeypatch, tmp_path, value):
     from watch.config import WatchConfigError
 
-    with pytest.raises(WatchConfigError, match=r"brands\.visvim\.name_search"):
-        _load(monkeypatch, tmp_path, name_search=value)
+    with pytest.raises(WatchConfigError, match=r"brands\.visvim\.name_searches\[0\]"):
+        _load(monkeypatch, tmp_path, name_searches=[value])
 
 
-def test_only_visvim_uses_a_name_search():
+def test_the_committed_name_searches():
     from watch.config import load_watch_config
 
     brands = load_watch_config().config.brands
-    assert {key: brand.name_search for key, brand in brands.items() if brand.name_search} == {"visvim": "visvim"}
+    assert {key: brand.name_searches for key, brand in brands.items() if brand.name_searches} == {
+        "rick_owens": ("rick owens", "リックオウエンス", "DRKSHDW"), "visvim": ("visvim",),
+    }
 
 
 # ---------------------------------------------------------------- the daily email
@@ -247,7 +249,7 @@ def env(monkeypatch, tmp_path):
     data = config_data()
     data["brands"] = {
         "visvim": {
-            "name": "Visvim", "yahoo_brand_id": VISVIM, "name_search": "visvim",
+            "name": "Visvim", "yahoo_brand_id": VISVIM, "name_searches": ["visvim"],
             "negative_keywords": [{"keyword": "wrangler", "reason": "test", "added": NOW.date()}],
         }
     }
@@ -320,7 +322,7 @@ def test_the_one_brand_email_says_a_name_search_was_included(env):
     assert "Yahoo brand page and name search: 11 listings read, 7 with no bids, 4 with bids." in lines
 
 
-EMPTY_SEARCH = "The name search returned nothing at all, so Yahoo's search may have changed."
+EMPTY_SEARCH = 'The name search "visvim" returned nothing at all, so Yahoo\'s search may have changed.'
 
 
 @pytest.mark.parametrize("args", [EMAIL, ["--yahoo-brand-id", VISVIM, "--email"]])
@@ -343,7 +345,7 @@ def test_the_watch_jobs_time_limit_grows_with_each_name_search(monkeypatch, tmp_
 
     data = config_data()
     data["brands"] = {
-        f"b{n}": {"name": f"B{n}", "yahoo_brand_id": str(n + 1), **({"name_search": "b"} if n < searches else {})}
+        f"b{n}": {"name": f"B{n}", "yahoo_brand_id": str(n + 1), **({"name_searches": ["b"]} if n < searches else {})}
         for n in range(3)
     }
     install_test_config(monkeypatch, tmp_path, render_toml(data))

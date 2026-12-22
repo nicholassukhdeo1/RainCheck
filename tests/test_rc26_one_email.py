@@ -331,15 +331,68 @@ def test_the_failed_brand_comes_before_the_review_page_nag(env):
 # ---------------------------------------------------------------- unusual input
 
 
-def test_a_listing_under_two_brands_has_its_photo_fetched_and_attached_once(env, capsys):
+def test_a_listing_under_two_brands_has_one_row_that_names_both(env, capsys):
+    # RC-28: one row, one photo, one in the subject's count
     env.yahoo.pages[KAPITAL] = page([("r1", 5, 23000)])
     assert env.run(EMAIL) == 0
     (sent,) = env.sender.calls
-    assert ids_in(sent.text).count("r1") == 2  # one row for each brand
+    assert ids_in(sent.text) == ["u1", "u2", "r1", "r2"]
+    assert sent.subject.startswith("RainCheck: 4 listings with bids - ")
+    assert "   Rick Owens, Kapital" in sent.text.splitlines()
+    assert "Rick Owens, Kapital" in html_facts(sent.html).text
     assert len(env.photos.calls) == 4
     assert sorted(photo.cid for photo in sent.inline_images) == ["photo-r1", "photo-r2", "photo-u1", "photo-u2"]
     assert "Photo unavailable" not in sent.text
-    assert " new=5 already_emailed=0 no_photo=0 " in capsys.readouterr().out
+    assert " new=4 already_emailed=0 no_photo=0 " in capsys.readouterr().out
+    # both brands still say what they found, and both remember it was emailed
+    assert "Kapital: 11 listings read, 1 with bids. Removed: 0 women's, 0 negative keyword. Passed: 1, 0 emailed before." in sent.text
+    assert marked(env) == {RICK: ["r1", "r2"], KAPITAL: ["r1"], UNDERCOVER: ["u1", "u2"]}
+
+
+def test_a_shared_row_shows_what_the_first_brand_read(env):
+    env.yahoo.pages[KAPITAL] = page([("r1", 99, 77777)])
+    assert env.run(EMAIL) == 0
+    (sent,) = env.sender.calls
+    assert ids_in(sent.text) == ["u1", "u2", "r1", "r2"]  # still sorted by Rick Owens' 5 bids
+    assert "   5 bids\n   Current price ¥23,000" in sent.text
+    assert "77,777" not in sent.text and "99 bids" not in sent.text
+
+
+def test_the_log_counts_a_shared_listing_once_on_both_days(env, capsys):
+    env.yahoo.pages[KAPITAL] = page([("r1", 5, 23000)])
+    env.run(EMAIL)
+    assert " new=4 already_emailed=0 " in capsys.readouterr().out
+    env.run(EMAIL)
+    assert " new=0 already_emailed=4 " in capsys.readouterr().out
+
+
+def test_a_listing_under_two_brands_without_a_photo_is_counted_once(env, capsys):
+    env.yahoo.pages[KAPITAL] = page([("r1", 5, 23000)])
+    env.photos.missing = ("r1",)
+    assert env.run(EMAIL) == 0
+    assert env.sender.calls[0].text.count("Photo unavailable") == 1
+    assert " new=4 already_emailed=0 no_photo=1 " in capsys.readouterr().out
+
+
+def test_a_listing_emailed_for_one_brand_is_not_emailed_again_for_another(env):
+    assert env.run(EMAIL) == 0
+    # the next day a second brand finds a listing that went out under Rick Owens
+    env.yahoo.pages[KAPITAL] = page([("r1", 6, 24000), ("k9", 1, 500)])
+    assert env.run(EMAIL) == 0
+    assert ids_in(env.sender.calls[1].text) == ["k9"]
+    assert "Kapital: 12 listings read, 2 with bids. Removed: 0 women's, 0 negative keyword. Passed: 2, 1 emailed before." in (
+        env.sender.calls[1].text
+    )
+    # the same rule for one brand's own email
+    env.yahoo.pages[KAPITAL] = page([("r2", 6, 24000)])
+    assert env.run(["--yahoo-brand-id", KAPITAL, "--email"]) == 0
+    assert ids_in(env.sender.calls[2].text) == []
+
+
+def test_a_preview_also_shows_a_listing_under_two_brands_once(env, capsys):
+    env.yahoo.pages[KAPITAL] = page([("r1", 5, 23000)])
+    assert env.run(ALL + ["--preview"]) == 0
+    assert ids_in(capsys.readouterr().out).count("r1") == 1
 
 
 def test_a_brand_name_cannot_break_the_email():

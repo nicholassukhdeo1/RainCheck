@@ -73,9 +73,10 @@ python3 src/watch_run.py --yahoo-brand-id 103538
 ### The bids email (RC-24c1, RC-26)
 
 The daily bids email holds every watched brand in one list, most bids first, with the brand name on each row.
-It lists every survivor of each brand's most-bid page, plus its name search if it has one: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
+It lists every survivor of each brand's most-bid page, plus its name searches if it has any: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
 Each row has a photo, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
-Each listing is emailed once per brand, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
+Each listing is emailed once, whichever brand finds it, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
+A listing that several brands find has one row, which names them all (RC-28).
 The subject has the Mac's local date, for example `RainCheck: 27 listings with bids - 2026-12-22`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
 The footer has one line per brand that counts what it read (listings read, listings with bids, and those removed as women's, by a keyword, or by the minimum price), so you can compare the email with the Yahoo page yourself.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
@@ -106,15 +107,15 @@ With `RAINCHECK_DRY_RUN` on, `--email` prints the email and marks nothing.
 
 `config/watches.toml` holds the watch settings, and the brand ID on the command line must name a brand in it.
 It watches Rick Owens (`103538`), Kapital (`106095`), Number Nine (`115256`), Undercover (`103696`), Visvim (`105731`), and Vetements (`164094`).
-It lists four women's category IDs that apply to every brand, and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, its negative keywords, an optional minimum price, and an optional name search.
+It lists four women's category IDs that apply to every brand, and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, its negative keywords, an optional minimum price, and an optional list of name searches.
 Each negative keyword has an optional `unless` list of exceptions, a reason, and the date it was added.
 For example, `風` (as in "-style", a lookalike) has the exceptions `風合い` (texture) and `防風` (windproof), so those titles are not removed.
 `min_price_yen` is a whole number of yen; leave it out and the brand has no minimum.
 Undercover's is 8000.
-`name_search` is text to search for across all of Yahoo Auctions, like the search bar on its home page (RC-27).
-It finds listings the seller did not tag with the brand, and listings outside the Fashion section.
-Its results are added to the brand page's, each listing is kept once, and every gate checks them all.
-Only Visvim has one so far (D93).
+`name_searches` is a list of texts to search for across all of Yahoo Auctions, like the search bar on its home page (RC-27, RC-28).
+They find listings the seller did not tag with the brand, and listings outside the Fashion section.
+Their results are added to the brand page's, each listing is kept once, and every gate checks them all.
+Rick Owens has three (`rick owens`, `リックオウエンス`, and `DRKSHDW`), and Visvim has one (`visvim`).
 A search also returns other brands' listings that mention the name, so remove unwanted ones with negative keywords.
 An invalid file stops the run before anything is fetched, and the error lists every problem at once.
 List changes are proposed in a pull request, and nothing edits the file automatically.
