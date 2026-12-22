@@ -1,6 +1,6 @@
 # RC-26: One daily email for every brand
 
-**Status:** Draft, waiting for Nick's approval; the layout is the open question
+**Status:** Approved by Nick on 2026-12-22 with layout B (D89)
 
 ## Goal
 
@@ -11,7 +11,7 @@ Nick gets one bids email a day that holds every watched brand, instead of one em
 1. `watch_run.py --all-brands` checks every brand in `config/watches.toml`, in file order, and combines with `--email`, `--preview`, or `--send-preview`.
    `--yahoo-brand-id N` keeps working for one brand.
 2. Each brand still gets its own stored run and its own review page, exactly as today.
-3. After the last brand, one email is sent with every new listing, most bids first inside each group of the chosen layout.
+3. After the last brand, one email is sent with every new listing in one list, most bids first across all brands, and the brand name on each row (D89).
 4. The subject counts the listings across all brands, for example `RainCheck: 27 listings with bids - 2026-12-22`.
 5. The footer has one line per brand with its counts, so each brand can still be compared with its Yahoo page.
 6. When no brand has anything new, one short "nothing new with bids" email is sent (D73), so quiet brands never add emails.
@@ -41,10 +41,10 @@ The database stays at version 7: `watch_emailed_listings` already stores the bra
 Gmail hides the end of an email whose HTML is over about 102 KB.
 The 27 rows of 2026-12-22 take about 25 KB, so that is roughly 100 new listings in one day.
 
-## Open question: the layout
+## Layout (D89)
 
-- **A. A section per brand,** most bids first inside each.
-- **B. One list,** most bids first across all brands, with the brand name on each row.
+Nick chose one list over a section per brand, so the most wanted items are always on top.
+Listings with the same number of bids keep the order of the brands in the config file, then the order of the Yahoo page.
 
 ## Files
 
