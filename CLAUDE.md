@@ -4,20 +4,21 @@ RainCheck scrapes Yahoo Auctions Japan for new listings of tracked items and ema
 It benchmarks each listing against a market price computed from active eBay listings.
 It is written in Python with a SQLite database.
 
-RC-01 through RC-23a, RC-24a, RC-24b, and RC-25 are merged.
+RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, and RC-25 are merged.
 The AWS Lambda run is paused while the AWS account is suspended, so the daily run moves to the user's Mac through `src/local_runner.py`.
 
-## Current handoff (2026-12-21)
+## Current handoff (2026-12-22)
 
 - RC-24b is merged in [PR #44](https://github.com/nicholassukhdeo1/RainCheck/pull/44) and [PR #45](https://github.com/nicholassukhdeo1/RainCheck/pull/45), and RC-25 in [PR #46](https://github.com/nicholassukhdeo1/RainCheck/pull/46).
-- Mac setup is in progress: follow the README section "Running daily on your Mac (RC-25)".
+- The daily run works on the user's Mac; see the README section "Running daily on your Mac (RC-25)".
   The daily run uses whatever branch is checked out in the main checkout, so keep that checkout on `main` and do feature work in worktrees (D70).
-- RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is built on branch `rc-24c1-bids-email`: `watch_run.py --email` sends each new survivor once, and it moves the database to schema version 7.
-  On the Mac, follow the README's "Upgrading a database to schema version 7" steps in order, because the hourly runner uses the main checkout.
-- The next feature is RC-24c2 (the type classifier, routing, and per-watch gates), which needs its own spec, written by `planner` from the outline in `docs/specs/RC-24-watch-pipeline.md` and approved by the user.
+- RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is merged in [PR #49](https://github.com/nicholassukhdeo1/RainCheck/pull/49): `watch_run.py --email` sends each new survivor once, and the Mac's database is at schema version 7.
+- The watched brands are Rick Owens, Kapital, and Number Nine (`config/watches.toml`).
+  Chrome Hearts waits, because its listings with bids include many fakes (D84).
+- The next feature is RC-24c2 (the type classifier, routing, and per-watch gates), whose draft spec is on branch `rc-24c2-types-skip-lists` and waits for the user's approval.
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
   Never upload a local database over the production one.
-- Settled decisions (D1 to D70) are on the Notion page "Design Decisions"; do not reopen them unless new facts come up.
+- Settled decisions are on the Notion page "Design Decisions"; do not reopen them unless new facts come up.
 
 ## Layout
 
