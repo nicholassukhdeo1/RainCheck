@@ -13,7 +13,7 @@ import pytest
 from rc24b_config import Raw, config_data, install_test_config, render_toml, write_config
 from rc24b_html import make_listing
 from rc24c1_helpers import (
-    EMAIL_ARGV, NOW, SURVIVORS, PhotoFactory, Sender, db_rows, emailed, html_facts, page_html, patch_photos,
+    ARGV, EMAIL_ARGV, NOW, SURVIVORS, PhotoFactory, Sender, db_rows, emailed, html_facts, page_html, patch_photos,
     patch_sender,
 )
 
@@ -143,9 +143,9 @@ def run(monkeypatch, tmp_path):
     with contextlib.redirect_stdout(io.StringIO()):
         db.init_db()
 
-    def go(html):
+    def go(html, argv=EMAIL_ARGV):
         monkeypatch.setattr(source, "fetch_page", lambda url: html)
-        return watch_run.main(EMAIL_ARGV)
+        return watch_run.main(argv)
 
     go.sender = sender
     go.db = Path(db.get_db_path())
@@ -164,6 +164,13 @@ def test_only_listings_at_the_minimum_are_emailed_and_the_rest_are_counted_and_s
     assert "Removed: 2 women's, 0 negative keyword, 5 below ¥25,000, 0 gate errors." in sent.text
     rows = db_rows(run.db, "SELECT reason FROM watch_gate_results WHERE gate = 'min_price' AND auction_id = 'w1249215095'")
     assert [tuple(row) for row in rows] == [("¥1,200, below the ¥25,000 minimum",)]
+
+
+def test_a_preview_applies_and_reports_the_minimum_too(run, capsys):
+    assert run(page_html(), ARGV + ["--preview"]) == 0
+    out = capsys.readouterr().out
+    assert "RainCheck PREVIEW: 3 listings with bids - Rick Owens - " in out
+    assert "5 below ¥25,000, 0 gate errors." in out
 
 
 def test_a_listing_below_the_minimum_is_emailed_on_a_later_day_once_its_price_gets_there(run):

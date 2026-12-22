@@ -96,7 +96,7 @@ def _footer_lines(summary: PageSummary) -> list[str]:
     lines = [
         f"Yahoo page: {summary.listings_read} listings read, {summary.zero_bid_count} with no bids, "
         f"{summary.with_bids_count} with bids.",
-        # A listing can fail two gates, so these can add up to more than the number of removed listings.
+        # A listing can fail several gates, so these can add up to more than the number of removed listings.
         f"Removed: {summary.womens_removed} women's, {summary.keyword_removed} negative keyword, "
         f"{below_minimum}{summary.gate_error_count} gate errors.",
         f"Passed: {summary.passed_count}, of which {summary.already_emailed_count} were emailed before.",
