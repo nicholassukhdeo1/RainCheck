@@ -493,6 +493,19 @@ That the model is the fallback is settled; this is only about timing and reach.
   - Example: 7.3% of labeled Rick Owens listings, and the boots, stay unsure until then.
   - Fits when more brands matter sooner than fewer unsure rows.
 
+**Nick's idea, 2026-12-22: one model for all of Yahoo, not one per brand.**
+A single brand never has enough listings, while an item's type looks much the same in every brand's titles.
+
+- **Where the labels come from:** sellers often file a listing under a category that already names its type, such as `メンズファッション > ジャケット、上着`.
+  In a sample of 500 listings from Yahoo's Fashion section (about 13.9 million listings), 404 had a category that the word rule reads as one type.
+  In the labeled Rick Owens data only 270 of 874 do, because brand categories often say only `男性用`.
+- **What must be done right:** train on the title alone, because with the category included the model would only learn to read the category.
+  Sellers sometimes choose the wrong category, the sample was mostly tops (252) with few shoes (17), and women's items are mixed in, so the types need balancing.
+- **How to check it:** the 107 hand-checked Rick Owens types, plus some hand-checked titles from Kapital and Number Nine.
+- **Not measured yet:** whether it beats the current model.
+
+If this is chosen, it replaces the training data in options A to C, and only the timing stays open: right after RC-24c2c, or after more brands are added.
+
 ## Rollback
 
 - **Any piece:** revert its merge and pull; the database did not change, so nothing needs restoring.
