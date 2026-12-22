@@ -3,14 +3,19 @@
 Yahoo's pages are fake and chosen by the requested address. A listing under two brands is tested in
 tests/test_rc26_one_email.py, and the single-search rules in tests/test_rc27_name_search.py.
 """
+import contextlib
+import io
 from datetime import date
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
 
 from rc24b_config import config_data, install_test_config, render_toml
-from rc24c1_helpers import NOW, with_bids_record
+from rc24c1_helpers import (
+    NOW, PhotoFactory, Sender, db_rows, patch_photos, patch_sender, with_bids_record,
+)
 from rc24_pages import make_page
 
 RICK = "103538"
@@ -149,3 +154,31 @@ def test_the_runner_counts_every_search(monkeypatch, tmp_path):
 
     _load(monkeypatch, tmp_path, list(SEARCHES))
     assert local_runner._watch_timeout_seconds(load_watch_config().config.brands.values()) == 4 * 900
+
+
+def test_a_real_run_stores_the_merged_counts_and_says_how_many_searches_it_used(monkeypatch, tmp_path):
+    import db
+    import watch.yahoo_source as source
+    import watch_run
+
+    _load(monkeypatch, tmp_path, list(SEARCHES))
+    monkeypatch.setattr(watch_run, "_utc_now", lambda: NOW)
+    monkeypatch.setattr(watch_run, "fetch_most_bid_listings", lambda brand_id, name_searches: (
+        source.fetch_most_bid_listings(brand_id, name_searches=name_searches, sleep=lambda _: None)
+    ))
+    monkeypatch.setattr(source, "fetch_page", lambda url: (
+        lambda query: PAGES["tag" if "brand_id" in query else query["p"][0]]
+    )(parse_qs(urlsplit(url).query)))
+    monkeypatch.delenv("RAINCHECK_DRY_RUN", raising=False)
+    sender = patch_sender(monkeypatch, Sender())
+    patch_photos(monkeypatch, PhotoFactory())
+    with contextlib.redirect_stdout(io.StringIO()):
+        db.init_db()
+
+    assert watch_run.main(["--all-brands", "--email"]) == 0
+    assert sender.calls[0].text.splitlines()[-1] == (
+        "Rick Owens: 5 listings read from the brand page and 3 name searches, 5 with bids. "
+        "Removed: 0 women's, 0 negative keyword. Passed: 5, 0 emailed before."
+    )
+    counts = "pages_fetched, record_count, parsed_count, duplicate_count, with_bids_count"
+    assert db_rows(Path(db.get_db_path()), f"SELECT {counts} FROM watch_runs") == [(4, 9, 5, 4, 5)]

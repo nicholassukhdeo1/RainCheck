@@ -349,6 +349,23 @@ def test_a_listing_under_two_brands_has_one_row_that_names_both(env, capsys):
     assert marked(env) == {RICK: ["r1", "r2"], KAPITAL: ["r1"], UNDERCOVER: ["u1", "u2"]}
 
 
+def test_a_shared_row_shows_what_the_first_brand_read(env):
+    env.yahoo.pages[KAPITAL] = page([("r1", 99, 77777)])
+    assert env.run(EMAIL) == 0
+    (sent,) = env.sender.calls
+    assert ids_in(sent.text) == ["u1", "u2", "r1", "r2"]  # still sorted by Rick Owens' 5 bids
+    assert "   5 bids\n   Current price ¥23,000" in sent.text
+    assert "77,777" not in sent.text and "99 bids" not in sent.text
+
+
+def test_the_log_counts_a_shared_listing_once_on_both_days(env, capsys):
+    env.yahoo.pages[KAPITAL] = page([("r1", 5, 23000)])
+    env.run(EMAIL)
+    assert " new=4 already_emailed=0 " in capsys.readouterr().out
+    env.run(EMAIL)
+    assert " new=0 already_emailed=4 " in capsys.readouterr().out
+
+
 def test_a_listing_under_two_brands_without_a_photo_is_counted_once(env, capsys):
     env.yahoo.pages[KAPITAL] = page([("r1", 5, 23000)])
     env.photos.missing = ("r1",)

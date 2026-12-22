@@ -349,8 +349,9 @@ def _send_daily_email(checks, failed, nag_state) -> int:
         return finish(0, 0, 0, "failed", 1)
     new_by_brand = [new for new, _ in split]
     already_by_brand = [already for _, already in split]
-    # a listing that several brands found is one row in the email, so it counts once
+    # a listing that several brands found counts once here; each brand's footer line keeps its own count
     new_ids = {listing.auction_id for new in new_by_brand for listing in new}
+    already_ids = {listing.auction_id for check in checks for listing in check.survivors} - new_ids
 
     email, photos = _build_daily_email(checks, new_by_brand, already_by_brand, failed, nag_state, preview=False)
     marks = [
@@ -359,7 +360,7 @@ def _send_daily_email(checks, failed, nag_state) -> int:
         if new
     ]
     result, code = _send_and_mark(email, marks)
-    return finish(len(new_ids), sum(already_by_brand), len(new_ids - photos.keys()), result, code)
+    return finish(len(new_ids), len(already_ids), len(new_ids - photos.keys()), result, code)
 
 
 def _show_preview(args, email) -> int:
