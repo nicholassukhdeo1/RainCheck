@@ -82,7 +82,7 @@ A listing that several brands find has one row, which names them all (RC-28).
 The subject has the Mac's local date, for example `RainCheck: 27 listings with bids - 2026-12-22`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
 The footer has one line per brand that counts what it read (listings read, listings with bids, and those removed as women's, by a keyword, by the minimum price, or as unrelated), so you can compare the email with the Yahoo page yourself.
 When above zero, it also counts the listings removed for a banned or unknown seller, and those that passed only because the seller is trusted.
-A brand limited to categories or to price and bid rules also has those counts, and another brand's line says how many listings the strict brand's rules removed.
+A brand limited to categories or to price and bid rules also has those counts, and another brand's line says how many listings the strict brand's rules removed, when above zero.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
 When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
 When one brand cannot be checked, the email still goes out with the others, its first line names that brand, and the brand's listings come in the next day's email.
@@ -163,6 +163,7 @@ bids_above = 5
 The config has two optional seller lists, and both are empty when left out.
 `[[banned_sellers]]` is one list at the top level that applies to every brand.
 `[[brands.<brand>.trusted_sellers]]` belongs to one brand: that seller's listing needs only a bid there, and goes through the normal gates for every other brand.
+The one exception is a brand with `strict_everywhere`: its trusted sellers also skip its rules when another brand finds their listing.
 Each entry has the same three keys:
 
 ```toml
@@ -203,10 +204,10 @@ Every listing with bids then goes through the brand's gates, and each gate check
 - `price_bids` runs only for a brand with `price_bid_rules`.
 - `banned_seller` runs for every brand once `banned_sellers` has an entry.
   It fails a listed seller's listing, and also a listing with no seller ID, so a change in Yahoo's data cannot switch the bans off unnoticed.
-- `strict_brand` runs for every brand except the one with `strict_everywhere`, and applies that brand's own gates to its listings.
-  Only that brand's trusted sellers skip them.
+- `strict_brand` runs only when a brand has `strict_everywhere`, and then for every other brand.
+  It applies the strict brand's own gates to that brand's listings, and only the strict brand's trusted sellers skip them.
 
-For a brand with trusted sellers, a trusted seller's listing passes every gate it would have failed, and the stored reason starts with `trusted seller, skipped: `.
+For a brand with trusted sellers, a trusted seller's listing passes every gate it would have failed except `strict_brand`, and the stored reason starts with `trusted seller, skipped: `.
 A listing with no bids is still dropped, and a gate that raises an error still fails it.
 
 A gate that raises an error does not stop the run.

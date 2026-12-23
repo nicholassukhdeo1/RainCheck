@@ -129,6 +129,16 @@ def test_rc30b_c14_the_category_page_address_starts_at_the_first_listing_by_defa
     assert build_category_page_url(MEN, CH) == CATEGORY_PAGE.format(start=1)
 
 
+@pytest.mark.parametrize("category_id, brand_id", [
+    (0, CH), (-1, CH), (str(MEN), CH), (True, CH), (None, CH), (MEN, ""), (MEN, "10a"), (MEN, None),
+])
+def test_rc30b_c14_the_category_page_address_refuses_bad_ids(category_id, brand_id):
+    from watch.yahoo_source import build_category_page_url
+
+    with pytest.raises(ValueError):
+        build_category_page_url(category_id, brand_id)
+
+
 def is_fashion_brand_page(url):
     parts = urlsplit(url)
     return parts.path == "/category/list/23000" or "brand_id" in parse_qs(parts.query)
@@ -399,6 +409,23 @@ def test_rc30b_c19_an_error_in_an_inner_gate_is_an_error_of_the_strict_gate(tmp_
     assert result.reason.startswith("error: ") and len(result.reason) <= 80
     assert not verdict.passed
     assert stage.error_count == 1
+
+
+def test_rc30b_c19_a_later_inner_error_wins_over_an_earlier_removal(tmp_path, monkeypatch):
+    break_gate(monkeypatch, "PriceBidsGate")
+    item = listing(tag=CH, path=SMALL_GOODS_PATH, price=20000)  # category_match, which comes first, removes it
+    result = judge(rick_gates(tmp_path), item)["strict_brand"]
+    assert (result.passed, result.error) == (False, True)
+
+
+def test_rc30b_c19_a_listing_with_only_the_last_category_is_recognized(tmp_path):
+    from watch.gates import CategoryMatchGate
+
+    leaf = {"id": MEN, "name": "男性用"}
+    cheap = listing(title="silver ring", price=20000, bidCount=1, category=leaf)
+    assert cheap.category_path == () and cheap.category.id == MEN
+    assert CategoryMatchGate((MEN,)).check(cheap).passed
+    assert judge(rick_gates(tmp_path), cheap)["strict_brand"].reason.startswith(STRICT_PREFIX)
 
 
 def test_rc30b_c19_a_broken_inner_gate_does_not_touch_another_brands_own_listing(tmp_path, monkeypatch):
@@ -756,6 +783,20 @@ def test_rc30b_c22_a_gate_error_is_never_counted_as_a_removal(run_env, monkeypat
     assert AS_STRICT not in rick
 
 
+def test_rc30b_c22_a_store_only_the_strict_brand_trusts_is_not_counted_as_the_other_brands(run_env):
+    run_env.install(run_config())
+    ring = record("ring", bids=1, price=900, path=JEWELRY_PATH, tag=CH, seller_id=TRUSTED, title="Rick Owens x CH")
+    run_env.pages.update({"クロムハーツ": [ring], RICK_SEARCH: [ring]})
+    assert run_env.run(ALL_BRANDS) == 0
+    (sent,) = run_env.sender.calls
+    assert emailed_ids(sent) == ["ring"]  # both brands find it, and it has one row
+    assert "Rick Owens, Chrome Hearts" in sent.text
+    assert "trusted" not in brand_footer(sent, "Rick Owens")
+    assert_count(brand_footer(sent, CH_NAME), 1, "passed as a trusted seller")
+    reasons = db_rows(run_env.db, "SELECT reason FROM watch_gate_results WHERE gate = 'strict_brand'")
+    assert len(reasons) == 1 and reasons[0][0].startswith("Chrome Hearts trusted seller, skipped: ")
+
+
 # ---------------------------------------------------------------- criterion 23: nothing changes without them
 
 
@@ -819,3 +860,27 @@ def test_rc30b_c14_the_brand_check_reads_the_page_the_brand_has(monkeypatch, tmp
         assert calls == [CATEGORY_PAGE.format(start=1)]
     else:
         assert len(calls) == 1 and is_fashion_brand_page(calls[0])
+
+
+def test_rc30b_c14_the_brand_check_reads_the_next_category_page(monkeypatch, tmp_path):
+    import brand_check
+
+    install_test_config(monkeypatch, tmp_path, render_toml(ch_data()))
+    records = [record(f"c{n:03d}", path=MEN_PATH) for n in range(150)]
+    calls = []
+
+    def get(url, *, timeout):
+        calls.append(url)
+        start = int(parse_qs(urlsplit(url).query)["b"][0])
+
+        class Response:
+            status_code = 200
+            content = make_page(records[start - 1:start + 99], total=150).encode("utf-8")
+
+        return Response()
+
+    monkeypatch.setattr(brand_check.requests, "get", get)
+    monkeypatch.setattr(brand_check.time, "sleep", lambda _: None)
+    monkeypatch.setattr(brand_check, "_now", lambda: datetime.datetime(2026, 12, 23, 9, 0))
+    assert brand_check.main([CH]) == 0
+    assert calls == [CATEGORY_PAGE.format(start=1), CATEGORY_PAGE.format(start=101)]

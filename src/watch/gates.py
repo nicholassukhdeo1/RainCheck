@@ -328,9 +328,10 @@ class StrictBrandGate:
             if not result.passed:
                 return GateResult(self.name, False, f"{self._brand_name} rule: {result.reason}"[:80])
         for result in results:
-            # keep what the bypass skipped in the stored reason, so the footer can count it
+            # Store what the bypass skipped, with the brand's name first: the brand that found the listing does
+            # not trust this seller itself, so its footer must not count the listing as passed on trust.
             if result.reason.startswith(TRUSTED_SKIP_PREFIX):
-                return GateResult(self.name, True, result.reason)
+                return GateResult(self.name, True, f"{self._brand_name} {result.reason}"[:80])
         return GateResult(self.name, True, f"fits the {self._brand_name} rules"[:80])
 
 
