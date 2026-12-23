@@ -63,7 +63,7 @@ They require an initialized, current-version database.
   Do not run the local-file steps above against production.
 - Schema version 6 (RC-24b2) adds the `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables, which store each watch run and a snapshot of its listings with bids.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 5 database until it is upgraded.
-  Follow the backup-first steps in [Upgrading a database to schema version 8](../README.md#upgrading-a-database-to-schema-version-8), including the separate production procedure.
+  Follow the backup-first steps in [Upgrading a database to schema version 9](../README.md#upgrading-a-database-to-schema-version-9), including the separate production procedure.
 - Schema version 7 (RC-24c1) adds the `watch_emailed_listings` table, which remembers which listings the bids email already sent, so each listing is emailed once, whichever brand finds it.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 6 database until it is upgraded.
   A version 5 database reaches 7 in one run of `src/db.py`.
@@ -71,7 +71,12 @@ They require an initialized, current-version database.
 - Schema version 8 (RC-34a) adds three tables for the local website, which the daily runner's check fills.
   `website_listings` holds the listings that passed and are still open, `website_first_added` remembers the day each listing was first added, and `website_state` is one row about the latest check.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 7 database until it is upgraded.
-  `website_listings` is the only place seller IDs are stored, and each is deleted with its row.
+  A seller ID in `website_listings` is deleted with its row.
+- Schema version 9 (RC-34d1) adds `bid_count` to `website_listings` and adds the `website_sellers` table.
+  `bid_count` is empty on rows stored before the upgrade, until the next good read finds them.
+  `website_sellers` is for each seller's username and number of reviews, keyed by seller ID, and it stays empty until RC-34d2 adds the lookup.
+  `website_listings` and `website_sellers` are the only places for seller IDs.
+  Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 8 database until it is upgraded.
   Git ignores the database and no job uploads it, but a backup of it does contain them.
 - To back it up safely, run `sqlite3 src/raincheck.db ".backup '<destination>'"`.
   This makes a consistent copy even if another process is writing, so store it outside the repository.

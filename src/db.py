@@ -23,7 +23,7 @@ CATALOG_PATH = SRC_DIR / "catalog.json"
 # the schema version this code expects. it lives inside the database file
 # itself (PRAGMA user_version), so every database knows which shape it has.
 # schema.sql always describes this version.
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # how to upgrade an existing database, one step at a time.
 # the key is the version you END UP at, the value is the statements to get there.
@@ -163,6 +163,15 @@ MIGRATIONS = {
         "check_day TEXT NOT NULL, "
         "next_update_at TEXT NOT NULL, "
         "problem TEXT CHECK (problem IS NULL OR problem IN ('all', 'some', 'connection')))",
+    ),
+    9: (
+        # bid counts for the website, and the table for seller names (RC-34d). every existing row gets NULL.
+        "ALTER TABLE website_listings ADD COLUMN bid_count INTEGER CHECK (bid_count IS NULL OR bid_count >= 0)",
+        "CREATE TABLE website_sellers ("
+        "seller_id TEXT PRIMARY KEY NOT NULL, "
+        "name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100), "
+        "review_count INTEGER NOT NULL CHECK (review_count >= 0), "
+        "read_at TEXT NOT NULL)",
     ),
 }
 
@@ -1513,11 +1522,11 @@ def _apply_website_changes(conn, plan, check_day: str) -> None:
     conn.executemany(
         "INSERT OR REPLACE INTO website_listings "
         "(yahoo_brand_id, auction_id, url, title, price_yen, image_url, end_time, "
-        "seller_id, seller_rating, read_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "seller_id, seller_rating, read_at, bid_count) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         [
             (row.yahoo_brand_id, row.auction_id, row.url, row.title, row.price_yen,
-             row.image_url, row.end_time, row.seller_id, row.seller_rating, row.read_at)
+             row.image_url, row.end_time, row.seller_id, row.seller_rating, row.read_at, row.bid_count)
             for row in changes.save
         ],
     )
@@ -1634,7 +1643,7 @@ def get_website_rows() -> list[dict]:
     with closing(get_read_only_connection()) as conn:
         rows = conn.execute(
             "SELECT l.auction_id, l.url, l.title, l.price_yen, l.image_url, l.end_time, l.seller_id, "
-            "l.seller_rating, l.read_at, l.missing, f.check_day AS added_day, s.first_check_day, s.check_day "
+            "l.seller_rating, l.read_at, l.missing, l.bid_count, f.check_day AS added_day, s.first_check_day, s.check_day "
             "FROM website_listings l "
             "LEFT JOIN website_first_added f ON f.auction_id = l.auction_id "
             "LEFT JOIN website_state s ON s.id = 1"

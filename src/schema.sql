@@ -1,4 +1,4 @@
--- Schema version 8 (PRAGMA user_version = 8).
+-- Schema version 9 (PRAGMA user_version = 9).
 -- This file always describes the LATEST version, and it is only used to create
 -- a brand new database. An existing database is upgraded by MIGRATIONS in
 -- db.py instead, because CREATE TABLE IF NOT EXISTS cannot add a column to a
@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS watch_emailed_listings (
 );
 
 -- website_listings: what the local website shows (RC-34), one row per brand and listing.
--- The only table with seller IDs: each is deleted with its row and never printed.
+-- A seller ID here is deleted with its row and never printed.
 -- missing = 1 means the brand's latest good read did not find the listing.
 CREATE TABLE IF NOT EXISTS website_listings (
     yahoo_brand_id  TEXT NOT NULL,
@@ -174,6 +174,8 @@ CREATE TABLE IF NOT EXISTS website_listings (
     seller_rating   TEXT,
     read_at         TEXT NOT NULL,
     missing         INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0, 1)),
+    -- last, where the upgrade adds it; NULL until a read after the upgrade to version 9
+    bid_count       INTEGER CHECK (bid_count IS NULL OR bid_count >= 0),
     PRIMARY KEY (yahoo_brand_id, auction_id)
 );
 
@@ -190,4 +192,13 @@ CREATE TABLE IF NOT EXISTS website_state (
     check_day        TEXT NOT NULL,
     next_update_at   TEXT NOT NULL,
     problem          TEXT CHECK (problem IS NULL OR problem IN ('all', 'some', 'connection'))
+);
+
+-- website_sellers: names and review counts for the website (RC-34d). Seller IDs; never printed.
+-- Empty until the seller lookup (RC-34d2), which also deletes a seller with their last listing.
+CREATE TABLE IF NOT EXISTS website_sellers (
+    seller_id     TEXT PRIMARY KEY NOT NULL,
+    name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+    review_count  INTEGER NOT NULL CHECK (review_count >= 0),
+    read_at       TEXT NOT NULL
 );

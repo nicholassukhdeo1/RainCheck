@@ -61,10 +61,10 @@ See [local usage and previews](docs/usage.md) for normal operation and [item man
 
 The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, or for every configured brand with `--all-brands`, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
 By default it does not send email; the flags below add the bids email (RC-24c1).
-Since RC-24b2, a normal run needs a RainCheck database at the current schema version (8), and it checks that before its first Yahoo request.
+Since RC-24b2, a normal run needs a RainCheck database at the current schema version (9), and it checks that before its first Yahoo request.
 It stores every successful run there: one row of funnel counts, plus a snapshot and the gate results of each listing with bids.
 The `run=<id>` at the end of the funnel line names the stored run.
-An existing database must be upgraded first; see [Upgrading a database to schema version 8](#upgrading-a-database-to-schema-version-8).
+An existing database must be upgraded first; see [Upgrading a database to schema version 9](#upgrading-a-database-to-schema-version-9).
 
 ```bash
 python3 src/watch_run.py --yahoo-brand-id 103538
@@ -270,20 +270,21 @@ Exit code 4 wins over 1, and 1 wins over 3.
 The website updates its prices with `--all-brands --update-website` (RC-34c); see [Updating the prices](#updating-the-prices-rc-34c).
 The command checks one Yahoo brand ID per run, or every configured brand with `--all-brands`.
 
-## Upgrading a database to schema version 8
+## Upgrading a database to schema version 9
 
 RC-24b2 moved the database from schema version 5 to 6 by adding three tables, `watch_runs`, `watch_run_listings`, and `watch_gate_results`.
 RC-24c1 moves it from 6 to 7 by adding one more, `watch_emailed_listings`, which remembers which listings the bids email already sent.
 RC-34a moves it from 7 to 8 by adding `website_listings`, `website_first_added`, and `website_state`, which hold what the local website shows.
+RC-34d1 moves it from 8 to 9 by adding the `bid_count` column to `website_listings` and the `website_sellers` table, which stays empty until RC-34d2.
 Nothing else in the database changes.
-Version 8 code refuses an older database and older code refuses version 8, so a mismatch fails loudly instead of corrupting anything.
-A version 5 database reaches 8 in one run of `src/db.py`, and a version 7 database (your Mac) needs only the last step.
+Version 9 code refuses an older database and older code refuses version 9, so a mismatch fails loudly instead of corrupting anything.
+A version 5 database reaches 9 in one run of `src/db.py`, and a version 8 database (your Mac) needs only the last step.
 Each step below is run one at a time, and you stop at the first unexpected result.
 
 ### Production
 
 The production database is the versioned S3 object that the daily Lambda uses, in `us-east-2`.
-The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`; while AWS is unavailable it waits for the account to return, and then one run on a copy applies migrations 6, 7, and 8 together.
+The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`; while AWS is unavailable it waits for the account to return, and then one run on a copy applies migrations 6, 7, 8, and 9 together.
 It works by redeploying the unchanged Lambda from `main`: the function's logic does not change, only `db.py` and `schema.sql` in its package differ.
 The Lambda does not write the watch tables until RC-24d, and the website tables stay empty there.
 
@@ -291,20 +292,20 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
   Do not run `src/live_keywords.py` between P4 and P5.
 - **P1.** Download the current S3 object version into a new directory under `~/RainCheck-backups` with mode 0700, and record its `VersionId`, `ETag`, and SHA-256.
   Right after the download, make the backup read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails with "attempt to write a readonly database" instead of changing the backup.
-  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, or `website_state`.
+  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, or `website_sellers`.
   Record the row counts of `brands`, `items`, `item_keywords`, `listings`, `listing_matches`, and `ebay_listing_prices`.
   This file is the backup and is never modified.
 - **P2.** Copy the backup to a separate working file.
   A copy of the read-only backup is read-only too, so make the working file writable with `chmod 0600 <working file>`; the backup stays read-only.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/db.py` from the merged `main`, without `--seed`.
-  It prints `Migrated database at <working file> from schema version 5 to 8.`, followed by `Database initialized at <path>.`
+  It prints `Migrated database at <working file> from schema version 5 to 9.`, followed by `Database initialized at <path>.`
   If it prints only `Database initialized at <path>.` and no `Migrated database ...` line, the path was wrong and a new empty database was created; stop.
-- **P3.** On the working file, require `user_version` 8, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
-  Require every row of the six old tables to equal the backup's, and all four watch tables and all three website tables to be present and empty.
+- **P3.** On the working file, require `user_version` 9, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
+  Require every row of the six old tables to equal the backup's, and all four watch tables and all four website tables to be present and empty.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/reports.py doctor` as a read-only smoke test.
   Doctor exits 0 with no error findings and exits 3 with at least one; its findings describe the existing deal data, not the migration, so an exit 3 alone is not a reason to stop.
   The checks above decide whether the migration succeeded; only an `Error:` line with exit 1 means doctor could not read the working file, so stop.
-- **P4.** Build and deploy the version 8 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
+- **P4.** Build and deploy the version 9 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
   From here until the next step finishes, a daily run fails at the schema check without changing S3, which is safe and raises the existing error alarm.
 - **P5.** Upload the working file with SSE-S3 and `If-Match` set to the `ETag` from P1, record the new `VersionId`, and download that exact version.
   Repeat the version, integrity, and foreign key checks of P3 on the downloaded bytes.
@@ -315,26 +316,27 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-Your Mac has been at version 8 since 2026-12-23, so these steps are for a database that is still at version 7.
+Your Mac has been at version 8 since 2026-12-23, so these steps take it from 8 to 9.
+Do them once, and not between 18:30 (19:30 in summer) and the end of that day's check.
 The hourly runner and the website both use the main checkout, so pulling the new code first would make every start of the runner fail its database check and send an email, and the website could not read the listings.
 Run these in order:
 
 1. Stop the runner: `.venv/bin/python src/local_runner.py uninstall`.
    If the website is installed, stop it too, as for every database upgrade: `.venv/bin/python src/website_server.py uninstall`.
 2. Pull `main`.
-3. Upgrade the database with steps L1 to L4 below, now from version 7 to 8 (L1 requires version 7 on the backup and no website table).
+3. Upgrade the database with steps L1 to L4 below, now from version 8 to 9 (L1 requires version 8 on the backup and no `website_sellers` table).
 4. See the email, then start the runner again; both commands are given after L4.
 
 - **L1.** With no job running, make a SQLite online backup with `sqlite3 <db> ".backup <file>"` into a new 0700 directory under `~/RainCheck-backups`.
   Keep every local job stopped from this step until L4 is done.
   Right after the backup, make it read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails instead of changing the backup.
-  Require the checks of P1 on the backup: the version (7 on your Mac), integrity, foreign keys, and row counts.
-  A version 7 database already has `watch_runs`, `watch_run_listings`, `watch_gate_results`, and `watch_emailed_listings`, so record their row counts too; only `website_listings`, `website_first_added`, and `website_state` must be missing.
+  Require the checks of P1 on the backup: the version (8 on your Mac), integrity, foreign keys, and row counts.
+  A version 8 database already has `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, and `website_state`, so record their row counts too; only `website_sellers` and the `bid_count` column must be missing.
 - **L2.** Copy the backup to a working file, and make the working file writable with `chmod 0600 <working file>` before migrating, because the copy inherits the read-only mode.
-  Then migrate it as in P2; on a version 7 file it prints `from schema version 7 to 8.`
-- **L3.** Apply the checks of P3 to the working file, with one difference for a version 7 database.
-  Its `watch_runs`, `watch_run_listings`, `watch_gate_results`, and `watch_emailed_listings` tables hold your stored runs and emailed marks, so they must not be empty: require the same row counts as in L1 and every row to equal the backup's.
-  Only the new `website_listings`, `website_first_added`, and `website_state` tables must be present and empty.
+  Then migrate it as in P2; on a version 8 file it prints `from schema version 8 to 9.`
+- **L3.** Apply the checks of P3 to the working file, with one difference for a version 8 database.
+  Its `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, and `website_state` tables hold your stored runs, emailed marks, and website rows, so they must not be empty: require the same row counts as in L1 and every old value to equal the backup's.
+  `bid_count` must be empty on every row of `website_listings`, and only the new `website_sellers` table must be present and empty.
 - **L4.** Confirm there is no `<db>-journal` or `<db>-wal` file next to the database, because a leftover one would be applied to the wrong file.
   Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=<id>` (`run=1` for a new file).
   Only then may the local jobs run again.
@@ -345,12 +347,14 @@ After L4, on your Mac:
 - Start the runner again with `.venv/bin/python src/local_runner.py install`.
 - If you stopped the website, start it again with `.venv/bin/python src/website_server.py install`.
 
-A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 8 directly.
+A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 9 directly.
 After an upgrade from version 6 or older, the first scheduled email carries every current survivor, because `watch_emailed_listings` is new and empty.
 If that day's watch job already has a stamp, that email comes the next day, unless you delete the stamp as described in "Running a job again".
-An upgrade from version 7 does not change the email, and the website tables are filled by the next scheduled check.
-To undo the local upgrade, stop the website, uninstall the runner's agent, revert the merge, restore the backup from L1 over the database path with the previous release checked out, and install the agent again.
-Keep a copy of the version 8 file first, because watch runs and emailed marks recorded since the backup are lost from the live file, so those listings can be emailed again.
+An upgrade from version 8 does not change the email.
+The website's listings say `Bids unavailable` until the next good read finds them, which opening the page usually starts.
+Restoring the backup is one way back, and the rollback in [the RC-34d spec](docs/specs/RC-34d-bids-order-sellers.md#rollback) keeps what was stored since.
+To undo the local upgrade by restoring it, stop the website, uninstall the runner's agent, revert the merge, restore the backup from L1 over the database path with the previous release checked out, and install the agent again.
+Keep a copy of the version 9 file first, because watch runs and emailed marks recorded since the backup are lost from the live file, so those listings can be emailed again.
 
 ## Running daily on your Mac (RC-25)
 
@@ -412,7 +416,7 @@ If that file cannot be written, the job does not start and you are emailed.
 
 3. Fill in `.env` (copy `.env.example`) with the Gmail and eBay keys.
 4. Create the local database.
-   It is a fresh schema version 8 database and is never uploaded to the AWS copy:
+   It is a fresh schema version 9 database and is never uploaded to the AWS copy:
 
    ```bash
    .venv/bin/python src/db.py --seed
@@ -493,8 +497,20 @@ A name that does not exist is reported by email and nothing runs until you fix i
 
 ## The website on your Mac (RC-34b)
 
-A bare page of every listing that passed the checks and is still open for bidding: its photo, price, countdown, and seller rating.
-Listings that end soonest come first.
+A bare page of every listing that passed the checks and is still open for bidding: its photo, price, number of bids, countdown, and seller rating.
+A menu named `Order` at the top sorts the page (RC-34d1):
+
+| Choice | First |
+| --- | --- |
+| `Most wanted` | High in both price and bids, ranked against the others on the page |
+| `Ending soonest` | The end that comes first; this is the order until you pick another |
+| `Highest price` | The highest |
+| `Lowest price` | The lowest |
+| `Most bids` | The most |
+| `Fewest bids` | The fewest |
+
+Equal listings are ordered by ending soonest, and in the three orders that use bids, a listing with unknown bids comes last.
+The menu only reorders what is already on the page, so it asks Yahoo for nothing, and your browser remembers the choice.
 Only this Mac can open it.
 It shows the stored listings at once, and opening the page starts a price update.
 Holding the pointer over a price shows when it was read.
@@ -512,7 +528,7 @@ When a countdown reaches zero it says `May have ended`, because a late bid can m
 Opening or reloading the page starts an update when one is allowed.
 Going back to a tab that is already open starts none, and neither does a visit from a link on another website.
 A bar above the listings moves one step for each brand, and a second tab or a reload joins the running update.
-When it ends, prices, boxes, and listings change in place, and the listing at the top of your window stays where it is.
+When it ends, prices, bids, boxes, and listings change in place in the order you chose, and the listing at the top of your window stays where it is.
 
 An update reads the same lists as the daily check, with the same gates, so it can also add listings.
 It sends no email, marks nothing as emailed, stores no run, and writes no review page or daily stamp, so what it finds still comes in the next email.
@@ -579,7 +595,7 @@ The result is one of these:
 `stopping the running update` means the server was stopped while one ran.
 The brands it had already saved stay.
 `website-launchd.log` beside it holds anything printed before the server could log, such as an import error.
-If the page says `The listings could not be read.`, the database is missing, locked, or at another schema version; see [Upgrading a database to schema version 8](#upgrading-a-database-to-schema-version-8).
+If the page says `The listings could not be read.`, the database is missing, locked, or at another schema version; see [Upgrading a database to schema version 9](#upgrading-a-database-to-schema-version-9).
 If the page does not open at all, port 8734 may be taken by another program: the log says so, and launchd keeps trying.
 
 ## Running tests
