@@ -6,7 +6,7 @@
 ## Summary
 
 Chrome Hearts joins the daily email, limited to men's clothing that enough people bid on at a high enough price.
-Five sellers are banned, and one trusted store skips every rule.
+Five sellers are banned, and one trusted store only needs a bid.
 
 ## Motivation
 
