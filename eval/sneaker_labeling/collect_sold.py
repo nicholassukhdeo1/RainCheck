@@ -23,7 +23,8 @@ while True:
     for i in items:
         if i["auctionId"] in seen: continue
         seen.add(i["auctionId"]); new += 1
-        rows.append({k: i.get(k) for k in ("auctionId","title","bidCount","price","endTime","imageUrl","categoryPath","seller","watchCount")})
+        # Seller IDs identify real people, so they are never saved (the repository is public).
+        rows.append({k: i.get(k) for k in ("auctionId","title","bidCount","price","endTime","imageUrl","categoryPath","watchCount")})
     print(f"b={b} got={len(items)} new={new} total={total}", flush=True)
     if not items or new == 0 or b + 100 > min(total or 0, 2000): break
     b += 100
