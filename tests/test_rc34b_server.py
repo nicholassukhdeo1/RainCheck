@@ -405,3 +405,13 @@ def test_rc34_the_page_reads_through_a_connection_that_cannot_write(served, monk
 
     monkeypatch.setattr(db, "get_connection", refuse)
     assert served.get("/").status == 200
+
+
+def test_rc34_a_finished_connection_is_forgotten(served):
+    for _ in range(3):
+        served.get("/")
+    # the server lets go just after the browser has its answer
+    deadline = time.monotonic() + 5
+    while served.server.connections and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert not served.server.connections
