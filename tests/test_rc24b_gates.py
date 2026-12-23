@@ -378,13 +378,13 @@ def test_rc24b_c35_three_argument_gate_result_still_works_and_error_defaults_to_
 
 # ---------------------------------------------------------------- shared stage (36-38)
 
-def test_rc24b_c36_build_shared_gates_returns_the_two_gates_in_fixed_order(tmp_path):
+def test_rc24b_c36_build_shared_gates_returns_the_gates_in_fixed_order(tmp_path):
     from rc24b_config import load_test_config
     from watch.pipeline import build_shared_gates
 
     loaded = load_test_config(tmp_path)
     gate_list = build_shared_gates(loaded.config, loaded.config.brands["rick_owens"])
-    assert [gate.name for gate in gate_list] == ["not_womens", "negative_keywords"]
+    assert [gate.name for gate in gate_list] == ["not_womens", "negative_keywords", "item_type"]
     for category_id in GENERAL_IDS + (2084199089,):
         item = listing_in((0, "オークション"), (category_id, "x"))
         assert gate_list[0].check(item).passed is False, category_id
@@ -404,8 +404,8 @@ def test_rc24b_c37_shared_stage_on_the_fixture(tmp_path):
         l.auction_id for l in fixture_listings() if l.bid_count > 0
     ]
     assert len(stage.verdicts) == 14
-    assert all([r.gate for r in v.results] == ["not_womens", "negative_keywords"] for v in stage.verdicts)
-    assert stage.counts == (("not_womens", 12, 2), ("negative_keywords", 14, 0))
+    assert all([r.gate for r in v.results] == ["not_womens", "negative_keywords", "item_type"] for v in stage.verdicts)
+    assert stage.counts == (("not_womens", 12, 2), ("negative_keywords", 14, 0), ("item_type", 14, 0))
     assert stage.error_count == 0
 
 

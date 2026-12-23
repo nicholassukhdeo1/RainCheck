@@ -532,19 +532,20 @@ def test_rc24b_c93_every_listing_with_bids_gets_a_snapshot_and_h1253314322_has_t
     assert expected.image_url is not None
 
 
-def test_rc24b_c93_there_are_28_gate_rows_and_the_documented_two_for_h1253314322(db_path, config_path, fetch_calls):
+def test_rc24b_c93_there_are_42_gate_rows_and_the_documented_three_for_h1253314322(db_path, config_path, fetch_calls):
     assert run_main() == 0
-    assert rows(db_path, "SELECT COUNT(*) FROM watch_gate_results") == [(28,)]
+    assert rows(db_path, "SELECT COUNT(*) FROM watch_gate_results") == [(42,)]
     assert rows(
         db_path,
         "SELECT gate, passed, error, reason FROM watch_gate_results WHERE auction_id = ? ORDER BY gate",
         ("h1253314322",),
     ) == [
+        ("item_type", 1, 0, "tops (title word)"),
         ("negative_keywords", 1, 0, "no negative keyword"),
         ("not_womens", 0, 0, "women's category 2084199089"),
     ]
     assert rows(db_path, "SELECT DISTINCT gate FROM watch_gate_results ORDER BY gate") == [
-        ("negative_keywords",), ("not_womens",),
+        ("item_type",), ("negative_keywords",), ("not_womens",),
     ]
     assert rows(db_path, "SELECT COUNT(*) FROM watch_gate_results WHERE gate = 'bids_above_zero'") == [(0,)]
 
@@ -708,7 +709,7 @@ def test_rc24b_c98_two_runs_store_two_runs_two_pages_and_leave_the_first_unchang
     second_line = capsys.readouterr().out.splitlines()[-1]
 
     assert first_line.endswith(" run=1") and second_line.endswith(" run=2")
-    assert counts(db_path) == {"watch_runs": 2, "watch_run_listings": 28, "watch_gate_results": 56}
+    assert counts(db_path) == {"watch_runs": 2, "watch_run_listings": 28, "watch_gate_results": 84}
     assert len(review_files()) == 2
     assert (
         rows(db_path, "SELECT * FROM watch_runs WHERE id = 1"),
@@ -749,6 +750,7 @@ def test_rc24b_c100_a_gate_error_run_exits_3_and_stores_the_error_row(db_path, c
         "SELECT gate, passed, error, reason FROM watch_gate_results WHERE run_id = 1 AND auction_id = ? ORDER BY gate",
         ("a1",),
     ) == [
+        ("item_type", 1, 0, "shoes (title word)"),
         ("negative_keywords", 0, 0, "negative keyword 風"),
         ("not_womens", 0, 1, "error: KeyError"),
     ]
@@ -767,7 +769,7 @@ def test_rc24b_c101_a_page_write_failure_still_stores_the_whole_run_and_names_it
     assert run_main() == 3
     capsys.readouterr()
 
-    assert counts(db_path) == {"watch_runs": 1, "watch_run_listings": 14, "watch_gate_results": 28}
+    assert counts(db_path) == {"watch_runs": 1, "watch_run_listings": 14, "watch_gate_results": 42}
     assert rows(db_path, "SELECT id, survivor_count, with_bids_count FROM watch_runs") == [(1, 12, 14)]
     marker = json.loads(Path(latch().MARKER_PATH).read_text(encoding="utf-8"))
     assert [entry["run_id"] for entry in marker["failures"]] == [1]

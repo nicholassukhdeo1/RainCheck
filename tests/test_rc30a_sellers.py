@@ -202,7 +202,7 @@ OLDER_GATES = ("not_womens", "negative_keywords", "min_price", "name_match")
 
 def test_rc30a_c4_every_gate_of_a_brand_with_trusted_sellers_keeps_its_name(tmp_path):
     names = [gate.name for gate in gates_for(tmp_path, strict_data())]
-    assert names == [*OLDER_GATES, "banned_seller"]
+    assert names == [*OLDER_GATES, "item_type", "banned_seller"]
 
 
 def test_rc30a_c4_a_trusted_listing_with_one_bid_passes_and_each_skipped_gate_says_so(tmp_path):
@@ -723,16 +723,19 @@ def test_rc30a_c23_without_seller_lists_the_email_funnel_and_stored_gates_are_un
     funnel = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("funnel brand=103538 "))
     assert funnel == (
         "funnel brand=103538 pages=1 records=2 parsed=2 invalid=0 duplicate=0 zero_bids=0 with_bids=2 "
-        "gate.not_womens.pass=2 gate.not_womens.fail=0 gate.negative_keywords.pass=1 gate.negative_keywords.fail=1 "
+        "gate.not_womens.pass=2 gate.not_womens.fail=0 gate.negative_keywords.pass=1 gate.negative_keywords.fail=1 gate.item_type.pass=2 gate.item_type.fail=0 "
         "errors=0 unacked_review_failures=0 survivors=1 page_cap_reached=no run=1"
     )
     assert db_rows(
         run_env.db, "SELECT auction_id, gate, passed, reason FROM watch_gate_results ORDER BY auction_id, gate"
     ) == [
+        ("a1", "item_type", 1, "unsure (no clue)"),
         ("a1", "negative_keywords", 1, "no negative keyword"),
         ("a1", "not_womens", 1, "no category data"),
+        ("a2", "item_type", 1, "unsure (no clue)"),
         ("a2", "negative_keywords", 0, "negative keyword 風"),
         ("a2", "not_womens", 1, "no category data"),
+        ("k1", "item_type", 1, "unsure (no clue)"),
         ("k1", "negative_keywords", 1, "no negative keyword"),
         ("k1", "not_womens", 1, "no category data"),
     ]

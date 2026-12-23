@@ -1,6 +1,6 @@
 # RC-24c2: Item types, watches, and skip lists
 
-**Status:** Approved by Nick on 2026-12-23; RC-24c2a is being built, and RC-24c2d needs its own spec (D83)
+**Status:** Approved by Nick on 2026-12-23; RC-24c2a is merged in [PR #65](https://github.com/nicholassukhdeo1/RainCheck/pull/65), RC-24c2b is in [PR #67](https://github.com/nicholassukhdeo1/RainCheck/pull/67), and RC-24c2d needs its own spec (D83)
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, piece RC-24c2 (from the outline in `docs/specs/RC-24-watch-pipeline.md`)
 
 ## Summary
@@ -269,6 +269,7 @@ Each row gains the line `Type: shoes` or `Type: unsure`, in both the HTML and th
 Both email builders receive a mapping from auction ID to type, so they stay pure.
 The type comes from the rule itself, not from the stored reason, because the trusted sellers' bypass changes that text.
 A listing that several brands found has one row (D94); it shows the first type that any of them gives, in config order.
+Only the brands named in the row count: a brand whose own gates removed the listing, or whose rule raised on it, does not decide its type.
 Rows stay in one list, most bids first (D82).
 
 ### RC-24c2c: watches
@@ -450,7 +451,7 @@ A listing with no watch always fails `item_type` (D81): the reason is `unsure (<
 ## Test plan
 
 - **Fixtures:** the saved page, the labeled data (read only), and pages built with `tests/rc24_pages.py`; the six stuffed titles are written into the tests.
-- **New files:** `tests/test_rc24c2a_skip_words.py`, `tests/test_rc24c2b_types.py`, `tests/test_rc24c2c_watches.py`, and `tests/test_rc24c2d_model.py`.
+- **New files:** `tests/test_rc24c2a_skip_words.py`, `tests/test_rc24c2b_item_types.py`, `tests/test_rc24c2c_watches.py`, and `tests/test_rc24c2d_model.py`.
 - Tests replace the page fetch, photos, and `send_email`; nothing reaches the network, Gmail, or the real database.
 - The normal test run does not need scikit-learn: criteria 31 and 32 use a fake model, and criterion 35 is run by the verifier.
 
@@ -466,8 +467,7 @@ Nick checks one `--send-preview` on a phone before merging RC-24c2b.
 None of the pieces touches `src/schema.sql` or `src/catalog.json`.
 RC-24c2c adds one read-only query to `src/db.py`, so no other feature may change that file at the same time.
 The pieces touch the same watch files, so they are built one at a time, in order.
-The branch `remove-seller-ids` edits `auto_type.py` and the labeled data, so merge it before RC-24c2b, whose tests read both.
-It is local only, and pushing it waits for Nick's yes.
+The branch `remove-seller-ids` edits `auto_type.py` and the labeled data, so it was merged before RC-24c2b ([PR #66](https://github.com/nicholassukhdeo1/RainCheck/pull/66)), whose tests read both.
 
 ## Putting it on the Mac
 

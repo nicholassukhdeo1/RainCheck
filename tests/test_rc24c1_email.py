@@ -62,7 +62,7 @@ def build(items=None, photos=None, page=None, **overrides):
     items = listings() if items is None else items
     kwargs = dict(
         brand_name="Rick Owens", run_date=RUN_DATE, created_at=CREATED_AT,
-        nag_subject=None, nag_line=None, preview=False,
+        nag_subject=None, nag_line=None, preview=False, item_types={},
     )
     kwargs.update(overrides)
     return module().build_bids_email(

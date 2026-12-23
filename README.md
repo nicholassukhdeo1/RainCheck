@@ -76,7 +76,9 @@ The daily bids email holds every watched brand in one list, most bids first, wit
 It lists every survivor of each brand's most-bid page, plus its name searches if it has any: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
 A banned seller's listing is left out, and a trusted seller's listing needs only a bid (RC-30).
 A brand can also be limited to some categories and to price and bid rules.
-Each row has a photo, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
+Each row has a photo, the item type, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
+The type is shoes, bottoms, tops, bags, or accessories, or `unsure` when the category and the title do not settle it (RC-24c2b).
+Nothing is removed because of its type.
 Each listing is emailed once, whichever brand finds it, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
 A listing that several brands find has one row, which names them all (RC-28).
 The subject has the Mac's local date, for example `RainCheck: 27 listings with bids - 2026-12-22`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
@@ -114,11 +116,14 @@ With `RAINCHECK_DRY_RUN` on, `--email` prints the email and marks nothing.
 It watches Rick Owens (`103538`), Kapital (`106095`), Number Nine (`115256`), Undercover (`103696`), Visvim (`105731`), Vetements (`164094`), and Chrome Hearts (`100710`).
 Chrome Hearts has many fakes, so only its men's clothing is watched, over ¥35,000 with a bid or over ¥10,000 with more than 5 bids.
 The one exception is a trusted store, whose Chrome Hearts listings need only a bid (RC-30).
-The file lists women's category IDs that apply to every brand, and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, its negative keywords, an optional minimum price, and an optional list of name searches.
+The file lists women's category IDs that apply to every brand, and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, its negative keywords, an optional minimum price, an optional list of name searches, and optional type words.
 Each negative keyword has an optional `unless` list of exceptions, a reason, and the date it was added.
 For example, `風` (as in "-style", a lookalike) has the exceptions `風合い` (texture) and `防風` (windproof), so those titles are not removed.
 `min_price_yen` is a whole number of yen; leave it out and the brand has no minimum.
 Undercover's is 8000.
+`[brands.<brand>.type_words]` lists model names that always mean one item type, such as `ramones` for Rick Owens shoes.
+Its keys are `shoes`, `bottoms`, `tops`, `bags`, and `accessories`, each word may appear only once, and the words match like negative keywords.
+Words that mean the same for every brand, such as `スニーカー`, are in `src/watch/item_type.py`.
 `name_searches` is a list of texts to search for across all of Yahoo Auctions, like the search bar on its home page (RC-27, RC-28).
 They find listings the seller did not tag with the brand, and listings outside the Fashion section.
 Their results are added to the brand page's, each listing is kept once, and every gate checks them all.
@@ -205,10 +210,13 @@ Every listing with bids then goes through the brand's gates, and each gate check
   It fails any other listing that is outside the clothing sections or does not name the brand in its title.
 - `category_match` runs only for a brand with `only_category_ids`, and the brand's Yahoo tag does not get a listing past it.
 - `price_bids` runs only for a brand with `price_bid_rules`.
+- `item_type` runs for every brand and always passes (RC-24c2b).
+  Its stored reason gives the type and where it came from, such as `shoes (title word)` or `unsure (no clue)`.
+  A category that names one type answers, unless the title names another; otherwise the title must name exactly one.
 - `banned_seller` runs for every brand once `banned_sellers` has an entry.
   It fails a listed seller's listing, and also a listing with no seller ID, so a change in Yahoo's data cannot switch the bans off unnoticed.
 - `strict_brand` runs only when a brand has `strict_everywhere`, and then for every other brand.
-  It applies the strict brand's own gates to that brand's listings, and only the strict brand's trusted sellers skip them.
+  It applies the strict brand's own gates, except `item_type`, to that brand's listings, and only the strict brand's trusted sellers skip them.
 
 For a brand with trusted sellers, a trusted seller's listing passes every gate it would have failed except `strict_brand`, and the stored reason starts with `trusted seller, skipped: `.
 A listing with no bids is still dropped, and a gate that raises an error still fails it.
@@ -239,7 +247,7 @@ python3 src/watch_run.py --ack
 Each survivor prints on its own line, followed by one funnel line that counts every stage, for example:
 
 ```
-funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bids=86 with_bids=14 gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 errors=0 unacked_review_failures=0 survivors=12 page_cap_reached=no run=1
+funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bids=86 with_bids=14 gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 gate.item_type.pass=14 gate.item_type.fail=0 errors=0 unacked_review_failures=0 survivors=12 page_cap_reached=no run=1
 ```
 
 | Code | Meaning |

@@ -87,7 +87,7 @@ def test_rc24a_c34_superseded_by_rc24b_c52_fixture_command_formats_listing_and_f
     # RC-24b2 appends " run=1" (the first run on a new database).
     assert lines[-1] == (
         "funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bids=86 with_bids=14 "
-        "gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 "
+        "gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 gate.item_type.pass=14 gate.item_type.fail=0 "
         "errors=0 unacked_review_failures=0 survivors=12 page_cap_reached=no run=1"
     )
 
@@ -110,7 +110,7 @@ def test_rc24a_c36_superseded_by_rc24b_c58_zero_bid_listings_give_only_the_funne
     out = capsys.readouterr().out.splitlines()
     assert out == [
         "funnel brand=103538 pages=1 records=3 parsed=3 invalid=0 duplicate=0 zero_bids=3 with_bids=0 "
-        "gate.not_womens.pass=0 gate.not_womens.fail=0 gate.negative_keywords.pass=0 gate.negative_keywords.fail=0 "
+        "gate.not_womens.pass=0 gate.not_womens.fail=0 gate.negative_keywords.pass=0 gate.negative_keywords.fail=0 gate.item_type.pass=0 gate.item_type.fail=0 "
         "errors=0 unacked_review_failures=0 survivors=0 page_cap_reached=no run=1"
     ]
     import watch.review_page as review_page

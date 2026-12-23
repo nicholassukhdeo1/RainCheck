@@ -56,6 +56,14 @@ yahoo_brand_id = "103538"
 name_searches = ["rick owens", "リックオウエンス", "DRKSHDW"]  # DRKSHDW is the diffusion line (D94)
 womens_category_ids = [2084199089]  # 女性用 under リックオウエンス
 
+# Rick Owens model names that always mean one item type, on top of the general words in src/watch/item_type.py.
+[brands.rick_owens.type_words]
+shoes = [
+    "ramones", "ラモーンズ", "geobasket", "ジオバス", "bumper", "バンパー", "dunk", "dunks", "ダンク", "strobe",
+    "vintage sneaks", "vintage sneakers", "jumbolace", "ジャンボレース", "runner", "ランナー",
+]
+bottoms = ["detroit", "デトロイト", "creatch", "クリーチ", "pods", "ポッズ", "bela", "ベラ"]
+
 [[brands.rick_owens.negative_keywords]]
 keyword = "風"
 unless = ["風合い", "防風"]  # 風合い = texture, 防風 = windproof

@@ -203,7 +203,11 @@ def _html_detail(line: str) -> str:
     return f"<div>{kept}</div>"
 
 
-def _html_row(listing: Listing, photo, created_at: datetime, brand: str | None = None) -> str:
+def _type_line(item_type: str | None) -> str:
+    return f"Type: {item_type or 'unsure'}"
+
+
+def _html_row(listing: Listing, photo, created_at: datetime, item_type: str | None, brand: str | None = None) -> str:
     url = html.escape(listing.url, quote=True)
     title = html.escape(_one_line(listing.title), quote=True)
     if photo is not None:
@@ -215,7 +219,7 @@ def _html_row(listing: Listing, photo, created_at: datetime, brand: str | None =
         picture = "Photo unavailable"
     details = "".join(
         _html_detail(line)
-        for line in [_bids(listing.bid_count), f"Current price ¥{listing.price_yen:,}"]
+        for line in [_type_line(item_type), _bids(listing.bid_count), f"Current price ¥{listing.price_yen:,}"]
         + _end_lines(listing.end_time, created_at)
     )
     brand_line = ""
@@ -234,10 +238,13 @@ def _html_row(listing: Listing, photo, created_at: datetime, brand: str | None =
     )
 
 
-def _text_row(number: int, listing: Listing, photo, created_at: datetime, brand: str | None = None) -> str:
+def _text_row(
+    number: int, listing: Listing, photo, created_at: datetime, item_type: str | None, brand: str | None = None
+) -> str:
     lines = [f"{number}. {_one_line(listing.title)}"]
     if brand is not None:
         lines.append(f"   {_one_line(brand)}")
+    lines.append(f"   {_type_line(item_type)}")
     lines.append(f"   {_bids(listing.bid_count)}")
     lines.append(f"   Current price ¥{listing.price_yen:,}")
     lines += [f"   {line}" for line in _end_lines(listing.end_time, created_at)]
@@ -258,6 +265,7 @@ def _compose(
     photos: Mapping[str, object],
     footer: Sequence[str],
     *,
+    item_types: Mapping[str, str | None],
     footer_gap: int = 0,
     brand_name: str | None,
     problems: Sequence[str],
@@ -297,7 +305,7 @@ def _compose(
     if shown:
         text_blocks.append(
             "\n\n".join(
-                _text_row(number, listing, photo, created_at, brand)
+                _text_row(number, listing, photo, created_at, item_types.get(listing.auction_id), brand)
                 for number, (brand, listing, photo) in enumerate(shown, 1)
             )
         )
@@ -313,7 +321,10 @@ def _compose(
     if shown:
         html_parts.append(
             '<table style="border-collapse:collapse;width:100%">'
-            + "".join(_html_row(listing, photo, created_at, brand) for brand, listing, photo in shown)
+            + "".join(
+                _html_row(listing, photo, created_at, item_types.get(listing.auction_id), brand)
+                for brand, listing, photo in shown
+            )
             + "</table>"
         )
     else:
@@ -344,16 +355,19 @@ def build_bids_email(
     created_at: datetime,
     nag_subject: str | None,
     nag_line: str | None,
+    item_types: Mapping[str, str | None],
     preview: bool = False,
 ) -> BidsEmail:
     """
     One email for one brand. `photos` maps an auction ID to an object with a `cid`; a listing
-    without a key is shown with "Photo unavailable". No listings gives the short "nothing new" email (D73).
+    without a key is shown with "Photo unavailable". `item_types` maps an auction ID to its item type;
+    None, or no key, is shown as "unsure". No listings gives the short "nothing new" email (D73).
     """
     return _compose(
         [(None, listing) for listing in listings],
         photos,
         _footer_lines(summary),
+        item_types=item_types,
         brand_name=brand_name,
         problems=(),
         run_date=run_date,
@@ -382,6 +396,7 @@ def build_daily_email(
     created_at: datetime,
     nag_subject: str | None,
     nag_line: str | None,
+    item_types: Mapping[str, str | None],
     preview: bool = False,
     retried_brands: Sequence[str] = (),
     will_retry: bool = False,
@@ -412,6 +427,7 @@ def build_daily_email(
         rows,
         photos,
         [_brand_footer_line(brand.name, brand.summary) for brand in brands],
+        item_types=item_types,
         # each brand's line wraps on a phone, so a gap keeps the brands apart
         footer_gap=8,
         # a retry names its brands in the subject, where the one-brand email has its name

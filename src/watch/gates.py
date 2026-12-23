@@ -7,6 +7,7 @@ import unicodedata
 from typing import Iterable, Protocol, Sequence
 
 from watch import keywords
+from watch.item_type import TypeRule
 from watch.listing import Listing
 from watch.sellers import seller_hash
 
@@ -251,6 +252,22 @@ class PriceBidsGate:
                 return GateResult(self.name, True, reason[:80])
         noun = "bid" if bids == 1 else "bids"
         return GateResult(self.name, False, f"¥{price:,} with {bids} {noun} fits no rule"[:80])
+
+
+class ItemTypeGate:
+    """Records a listing's item type (RC-24c2b). It always passes: nothing is removed by type yet.
+
+    It does not catch exceptions, so a rule that raises becomes a gate error like any other (D37).
+    """
+
+    name = "item_type"
+
+    def __init__(self, rule: TypeRule):
+        self._rule = rule
+
+    def check(self, listing: Listing) -> GateResult:
+        answer = self._rule.classify(listing)
+        return GateResult(self.name, True, f"{answer.item_type or 'unsure'} ({answer.source})")
 
 
 class BannedSellerGate:

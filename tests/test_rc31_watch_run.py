@@ -311,7 +311,7 @@ def build(**kwargs):
     )
     options = {
         "failed_brands": [], "run_date": date(2026, 12, 22), "created_at": NOW, "nag_subject": None,
-        "nag_line": None,
+        "nag_line": None, "item_types": {},
     }
     options.update(kwargs)
     return bids_email.build_daily_email([bids_email.BrandListings("Rick Owens", (), summary)], {}, **options)

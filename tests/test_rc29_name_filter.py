@@ -130,9 +130,10 @@ def test_only_a_brand_with_searches_gets_the_gate(tmp_path):
         return [each.name for each in build_shared_gates(config, config.brands["rick_owens"])]
 
     with_searches = load(tmp_path, data_with(["DRKSHDW"]))
-    assert names(with_searches) == ["not_womens", "negative_keywords", "name_match"]
-    assert names(load(tmp_path, data_with([], clothing=False))) == ["not_womens", "negative_keywords"]
-    last = build_shared_gates(with_searches, with_searches.brands["rick_owens"])[-1]
+    assert names(with_searches) == ["not_womens", "negative_keywords", "name_match", "item_type"]
+    assert names(load(tmp_path, data_with([], clothing=False))) == ["not_womens", "negative_keywords", "item_type"]
+    gates = build_shared_gates(with_searches, with_searches.brands["rick_owens"])
+    (last,) = [each for each in gates if each.name == "name_match"]
     # the brand's own name counts, not only its searches
     assert last.check(make_listing(title="RICK OWENS coat", categoryPath=FASHION)).passed
     assert last.check(make_listing(title="drkshdw coat", categoryPath=FASHION)).passed

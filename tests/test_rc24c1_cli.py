@@ -518,7 +518,7 @@ def test_rc24c1_c24_without_email_nothing_is_fetched_sent_or_marked_and_stdout_i
     ]
     expected.append(
         "funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bids=92 with_bids=8 "
-        "gate.not_womens.pass=6 gate.not_womens.fail=2 gate.negative_keywords.pass=8 gate.negative_keywords.fail=0 "
+        "gate.not_womens.pass=6 gate.not_womens.fail=2 gate.negative_keywords.pass=8 gate.negative_keywords.fail=0 gate.item_type.pass=8 gate.item_type.fail=0 "
         "errors=0 unacked_review_failures=0 survivors=6 page_cap_reached=no run=1"
     )
     assert lines == expected
