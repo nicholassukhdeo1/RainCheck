@@ -1,6 +1,6 @@
 # RC-31: Try a failed brand again an hour later
 
-**Status:** Draft, waiting for Nick's approval and the two questions at the end
+**Status:** Draft, waiting for Nick's approval; all questions settled (D100, D101)
 **Backlog item:** RC-31, new; the proposed entry is at the end of this file
 
 ## Summary
@@ -29,7 +29,11 @@ Nick chose a retry over keeping the Mac awake (D100), and wants the subject to s
 4. The first line of that email says: "These brands could not be checked in today's first run: Rick Owens."
 5. A listing that was already emailed is never repeated, because the retry uses the same record of emailed listings.
 6. With two failed brands, the one that works is emailed and only the other is tried again.
-7. If every brand fails, nothing was sent, so the whole run is repeated as today, with a normal subject.
+7. A brand gets at most 3 retries after the first run, one per hourly start.
+   Then RainCheck gives up for the day, and one problem notice names the brands that were missed.
+   A failed retry before that sends no notice of its own.
+8. A retry that works but finds nothing new still sends a short email: `RainCheck RETRY: nothing new with bids - Rick Owens - 2026-12-22`.
+9. If every brand fails, nothing was sent, so the whole run is repeated as today, with a normal subject.
 
 ## Scope
 
@@ -45,6 +49,7 @@ Nick chose a retry over keeping the Mac awake (D100), and wants the subject to s
 
 - The runner gives the watch job a file to write: `watch_run.py --all-brands --email --failed-file <path>`.
   The file is `<state folder>/stamps/<day>.watch-failed.json` and holds the Yahoo brand IDs that failed.
+- The runner counts the retries in its own file, `<day>.watch-retry-count.json`, and adds one **before** each retry starts, so a crash can never cause endless tries.
 - The job writes it only after the email was sent and only when a brand failed, by writing a temporary file and renaming it.
 - The watch job's completion stamp is written as today, so the first email can never be sent twice.
 - At the next start, a file with brands in it adds one more job, `watch-retry`, with its own stamp.
@@ -85,14 +90,17 @@ None.
 5. A listing already emailed in the first run is not in the retry email, also when both brands find it.
 6. After a retry that worked, `watch-retry` has a stamp, and the next hourly start requests nothing.
 7. When two brands failed and one works in the retry, it is emailed, and the next attempt checks only the other.
-8. A retry in which every brand fails again sends no listings email and writes no stamp, so the next start tries again, within the limit from question 1.
-9. A retry whose email was sent but could not be recorded (exit 4) is stamped and not repeated for the brands that worked.
-10. A file from an earlier day, an empty file, and a brand ID that is no longer in the config are ignored; a damaged file is logged and not retried.
-11. If the file cannot be written, the watch stamp is still written and the notice says that the brand will not be retried.
-12. The first run's problem notice says "Will retry today: yes, at the next hourly start" when a retry is due.
-13. `local_runner.py status` shows a waiting retry and its brands by name.
-14. `--retry` without `--all-brands`, `--email`, and `--failed-file` is refused before any fetch.
-15. A day without failures gives the same requests, email, and stamps as before.
+8. A retry in which every brand fails again sends no listings email and writes no stamp, so the next start tries again.
+9. After the third failed retry, no more pages are requested that day, exactly one notice names the missed brands, and `watch-retry` is stamped.
+   The first and second failed retries send no notice.
+10. A retry that finds nothing new sends one email with the subject from "Behavior" step 8.
+11. A retry whose email was sent but could not be recorded (exit 4) is stamped and not repeated for the brands that worked.
+12. A file from an earlier day, an empty file, and a brand ID that is no longer in the config are ignored; a damaged file is logged and not retried.
+13. If the file cannot be written, the watch stamp is still written and the notice says that the brand will not be retried.
+14. The first run's problem notice says "Will retry today: yes, at the next hourly start" when a retry is due.
+15. `local_runner.py status` shows a waiting retry and its brands by name.
+16. `--retry` without `--all-brands`, `--email`, and `--failed-file` is refused before any fetch.
+17. A day without failures gives the same requests, email, and stamps as before.
 
 ## Edge cases
 
@@ -112,35 +120,16 @@ This reproduces the failure of 2026-12-22 and is written first.
 `src/schema.sql`, `src/db.py`, and `src/catalog.json` are not touched.
 RC-30 also changes `src/watch_run.py` and `src/watch/bids_email.py`, so the two are built one after the other.
 
-## Open questions
+## Settled questions
 
-### 1. When does it stop trying?
+Nick answered both on 2026-12-23 (D101) and gave no reasons.
 
-**Option A: after 3 tries, so within about 3 hours.**
+| Question | Choice | Not chosen |
+| --- | --- | --- |
+| When does it stop trying? | After 3 retries, about 3 hours | Every hour until the next day's run |
+| What if a retry finds nothing new? | Send a short email | Stay silent |
 
-- Strength: it is gentle with Yahoo; after the block of 2026-12-22, more requests would not have helped.
-- Strength: you soon get a final answer that the brand was missed.
-- Cost: if the Wi-Fi is out from 7 PM to 11 PM, Rick Owens is missed that day.
-
-**Option B: every hour until the next day's run.**
-
-- Strength: it survives a long outage; Wi-Fi back at 11 PM still gives you Rick Owens that night.
-- Cost: up to 23 more tries, about 4 pages each for Rick Owens, against a site that may be blocking us.
-- Cost: an email can arrive at 3 AM.
-
-In both, a failed retry sends no notice of its own; one notice comes when it gives up.
-
-### 2. What if the retry works but finds nothing new?
-
-**Option A: send a short retry email.**
-
-- Strength: you know that Rick Owens was checked after all, like the normal "nothing new" email (D73).
-- Cost: a second email with nothing to look at.
-
-**Option B: stay silent.**
-
-- Strength: a second email always means new listings.
-- Cost: silence could also mean that it is still failing, until the notice that it gave up.
+The accepted cost of the first choice: an outage longer than about 3 hours means that the brand is missed that day.
 
 ## Proposed backlog entry
 
