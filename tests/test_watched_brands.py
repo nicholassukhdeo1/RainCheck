@@ -1,10 +1,18 @@
 """The brands in the committed config/watches.toml: each one's settings and what its gates keep."""
 import pytest
 
-from rc24b_html import category_path, make_listing
+from rc24b_html import category_path
+from rc24b_html import make_listing as _make_listing
 
 WOMENS_KAPITAL = 2084228066
 WOMENS_UNDERCOVER = 2084050751
+MENS_FASHION = (23176, "メンズファッション")
+
+
+def make_listing(**record):
+    # RC-30c: the committed config bans sellers, which also removes a listing whose seller is unknown.
+    # Without a seller every "is dropped" assertion here would hold for that reason alone.
+    return _make_listing(seller={"userId": "MadeUpSellerForTheseTests123"}, **record)
 
 
 def _config():
@@ -70,7 +78,8 @@ def test_visvim_keeps_the_categories_yahoo_has_under_it():
 )
 def test_a_general_womens_category_is_dropped_for_every_brand(section, womens):
     def passing(*tail):
-        path = category_path((23000, "ファッション"), *tail)
+        # RC-30c: Chrome Hearts keeps only its watched categories, so the path is in one of them
+        path = category_path((23000, "ファッション"), MENS_FASHION, *tail)
         config = _config()
         # Tagged with each brand and priced above every minimum, so only the category can drop it.
         return [
