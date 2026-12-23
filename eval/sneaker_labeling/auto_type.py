@@ -34,7 +34,7 @@ TITLE_PATTERNS = {
             r"|ロンT|スウェット|トレーナー|アウター|ボンバー|\btee\b|t-shirt|\bshirt|jacket|coat|hoodie|knit|sweater|cardigan"
             r"|\bvest\b|blouson|bomber|\btank\b|flight|フライト|\bjkt\b",
     "bags": r"バッグ|トート|ポーチ|\bbag\b|tote|pouch|backpack|リュック",
-    # Not リング or ストール: both hide inside ドローストリング (drawstring).
+    # Not リング: it hides inside ドローストリング (drawstring). ストール (stole) was dropped as a precaution.
     "accessories": r"キャップ|帽子|ハット|ビーニー|ネックレス|ブレスレット|イヤーカフ|ベルト|マフラー|サングラス|手袋|ヘアバンド|ハンガー"
                    r"|グローブ|財布|ウォレット|\bcap\b|\bhat\b|beanie|necklace|bracelet|\bbelt\b|scarf|sunglass|gloves?\b|wallet",
 }

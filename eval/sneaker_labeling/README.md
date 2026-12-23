@@ -7,6 +7,7 @@ They are the training and test data for the listing-finding filters (the "watche
 
 1. `collect_sold.py` collected all 1,033 sold Rick Owens auctions from the last six months (2026-06-02 to 2026-11-28).
 2. Listings with 0 bids or in a women's category were dropped, leaving 874 in `sold_rick_owens.json`.
+   Seller IDs are not kept: they identify real people and the repository is public (removed on 2026-12-23).
 3. Nick labeled each one by hand in `label.html`, judging from the cover photo, title, and price: yes, no (undesirable), or replica.
    The result is `labels_v1.jsonl` (873 labeled, one skipped).
 4. Nick gave each "no" a reason in `no_review.html` (`no_reasons_raw.json`): good item but ugly color, item not wanted, or actually a replica.
@@ -31,7 +32,7 @@ They are the training and test data for the listing-finding filters (the "watche
 
 - 75 of the 90 replicas are PayPay Flea Market items, which show one "bid" for a single fixed-price purchase.
   Real auctions have a replica rate of about 2%, flea-market items about 31%.
-- Short Japanese keywords match inside longer words: `ドローストリング` (drawstring) contains `リング` (ring) and `ストール` (stole).
+- Short Japanese keywords match inside longer words: `ドローストリング` (drawstring) contains `リング` (ring).
   Keyword rules need care for the same reason.
 
 ## Using the pages
