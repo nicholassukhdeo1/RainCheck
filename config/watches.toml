@@ -24,6 +24,7 @@ section_ids = [
 ]
 
 # Words that drop a listing for every brand; a brand's own words are under that brand (D104).
+# Unlike a brand's own words, these also drop a trusted seller's listing.
 # Sock-style shoes, and shoes that come with a pair of socks, are kept.
 [[negative_keywords]]
 keyword = "靴下"
@@ -201,7 +202,7 @@ unless = ["風合い", "防風"]  # 風合い = texture, 防風 = windproof
 reason = "-style: marks a lookalike, and many Chrome Hearts replicas are listed (D99)"
 added = 2026-12-23
 
-# This store's Chrome Hearts listings need only a bid (D99).
+# This store's Chrome Hearts listings need only a bid (D99), but its socks are dropped too (D104).
 [[brands.chrome_hearts.trusted_sellers]]
 id_sha256 = "9b4c2d9bf777531290dfd7a385738e0066c3324290e6c21aa0741c5b1ef2ae9c"
 note = "trusted store 1"

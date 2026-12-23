@@ -74,7 +74,7 @@ python3 src/watch_run.py --yahoo-brand-id 103538
 
 The daily bids email holds every watched brand in one list, most bids first, with the brand name on each row.
 It lists every survivor of each brand's most-bid page, plus its name searches if it has any: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
-A banned seller's listing is left out, and a trusted seller's listing needs only a bid (RC-30).
+A banned seller's listing is left out, and a trusted seller's listing needs only a bid, unless it is something nobody wants from any brand, such as socks (RC-30, D104).
 A brand can also be limited to some categories and to price and bid rules.
 Each row has a photo, the item type, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
 The type is shoes, bottoms, tops, bags, or accessories, or `unsure` when the category and the title do not settle it (RC-24c2b).
@@ -115,7 +115,7 @@ With `RAINCHECK_DRY_RUN` on, `--email` prints the email and marks nothing.
 `config/watches.toml` holds the watch settings, and the brand ID on the command line must name a brand in it.
 It watches Rick Owens (`103538`), Kapital (`106095`), Number Nine (`115256`), Undercover (`103696`), Visvim (`105731`), Vetements (`164094`), and Chrome Hearts (`100710`).
 Chrome Hearts has many fakes, so only its men's clothing is watched, over ¥35,000 with a bid or over ¥10,000 with more than 5 bids.
-The one exception is a trusted store, whose Chrome Hearts listings need only a bid (RC-30).
+The one exception is a trusted store, whose Chrome Hearts listings need only a bid (RC-30), unless it is something nobody wants from any brand, such as socks.
 The file lists the women's category IDs and negative keywords that apply to every brand, such as socks (`靴下`), and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, its own negative keywords, an optional minimum price, an optional list of name searches, and optional type words.
 Each negative keyword has an optional `unless` list of exceptions, a reason, and the date it was added.
 For example, `風` (as in "-style", a lookalike) has the exceptions `風合い` (texture) and `防風` (windproof), so those titles are not removed.
@@ -171,6 +171,7 @@ bids_above = 5
 The config has two optional seller lists, and both are empty when left out.
 `[[banned_sellers]]` is one list at the top level that applies to every brand.
 `[[brands.<brand>.trusted_sellers]]` belongs to one brand: that seller's listing needs only a bid there, and goes through the normal gates for every other brand.
+Only the shared `[[negative_keywords]]` still apply to it, because they name things nobody wants from anyone, such as socks (D104).
 The one exception is a brand with `strict_everywhere`: its trusted sellers also skip its rules when another brand finds their listing.
 Each entry has the same three keys:
 
@@ -218,7 +219,7 @@ Every listing with bids then goes through the brand's gates, and each gate check
 - `strict_brand` runs only when a brand has `strict_everywhere`, and then for every other brand.
   It applies the strict brand's own gates, except `item_type`, to that brand's listings, and only the strict brand's trusted sellers skip them.
 
-For a brand with trusted sellers, a trusted seller's listing passes every gate it would have failed except `strict_brand`, and the stored reason starts with `trusted seller, skipped: `.
+For a brand with trusted sellers, a trusted seller's listing passes every gate it would have failed except `strict_brand` and the shared negative keywords, and the stored reason starts with `trusted seller, skipped: `.
 A listing with no bids is still dropped, and a gate that raises an error still fails it.
 
 A gate that raises an error does not stop the run.

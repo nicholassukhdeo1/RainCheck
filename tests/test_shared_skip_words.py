@@ -6,6 +6,8 @@ import pytest
 from rc24b_config import config_data, render_toml, write_config
 from rc24b_html import make_listing
 from test_rc26_one_email import three_brands
+from test_rc30a_sellers import TRUSTED, results_of, run_stage
+from test_rc30b_page_and_prices import CH, ch_data, listing as ch_listing
 
 
 def committed():
@@ -92,3 +94,45 @@ def test_repeated_shared_words_are_rejected_also_when_a_brand_has_them(tmp_path)
     message = str(caught.value)
     assert "- negative_keywords[1].keyword: keywords must not repeat" in message
     assert "- brands.rick_owens.negative_keywords[1].keyword: keyword is already in the shared negative_keywords" in message
+
+
+# ---------------------------------------------------------------- trusted sellers (D104)
+
+
+def trusted_verdict(config, key, title):
+    """The store's listing, filed as a Chrome Hearts item outside the watched categories, at 1,000 yen."""
+    from watch.pipeline import build_shared_gates
+
+    found = ch_listing(seller_id=TRUSTED, tag=CH, title=title, price=1000, bidCount=1)
+    (verdict,) = run_stage(build_shared_gates(config, config.brands[key]), found).verdicts
+    return verdict
+
+
+def trusting_config(tmp_path):
+    data = ch_data(trusted=True)
+    data["negative_keywords"] = [rule("ソックス", unless=["ソックス付き"])]
+    data["brands"]["chrome_hearts"]["negative_keywords"] = [rule("widget")]
+    return load(tmp_path, data)
+
+
+@pytest.mark.parametrize("title", ["クロムハーツ ソックス", "クロムハーツ widget ソックス"])
+def test_a_trusted_sellers_socks_are_dropped_whichever_brand_finds_them(tmp_path, title):
+    config = trusting_config(tmp_path)
+    for key in ("chrome_hearts", "rick_owens"):
+        verdict = trusted_verdict(config, key, title)
+        assert not verdict.passed
+        assert results_of(verdict)["negative_keywords"].reason == "negative keyword ソックス"
+
+
+@pytest.mark.parametrize(
+    "title, reason",
+    [
+        ("クロムハーツ widget", "trusted seller, skipped: negative keyword widget"),
+        ("クロムハーツ widget ソックス付き", "trusted seller, skipped: negative keyword widget"),
+        ("クロムハーツ リング", "no negative keyword"),
+    ],
+)
+def test_a_trusted_seller_still_skips_the_brands_own_words_and_every_other_rule(tmp_path, title, reason):
+    verdict = trusted_verdict(trusting_config(tmp_path), "chrome_hearts", title)
+    assert verdict.passed
+    assert results_of(verdict)["negative_keywords"].reason == reason
