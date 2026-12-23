@@ -249,6 +249,43 @@ def test_c10_words_that_need_care(title, item_type):
     assert answer({}, title)[0] == item_type
 
 
+GENERAL_WORDS = {
+    "shoes": "スニーカー ブーツ シューズ サンダル 靴 クリーパー sneaker sneakers boot boots sandal creeper",
+    "bottoms": "パンツ ジーンズ カーゴ スカート ショーツ ショートパンツ トラウザ ボトム ブーツカット デニム pants jeans cargo "
+               "trouser shorts denim bootcut",
+    "tops": "ジャケット コート シャツ ニット セーター パーカ フーディ カーディガン ベスト ブルゾン ライダース カットソー "
+            "タンクトップ ロンT スウェット トレーナー アウター ボンバー フライト tee t-shirt shirt jacket coat hoodie knit sweater "
+            "cardigan vest blouson bomber tank flight jkt",
+    "bags": "バッグ トート ポーチ リュック bag tote pouch backpack",
+    "accessories": "キャップ 帽子 ハット ビーニー ネックレス ブレスレット イヤーカフ ベルト マフラー サングラス 手袋 ヘアバンド "
+                   "ハンガー グローブ 財布 ウォレット cap hat beanie necklace bracelet belt scarf sunglass glove gloves wallet",
+}
+CATEGORY_NAMES = {
+    "shoes": "シューズ スニーカー ブーツ サンダル",
+    "bottoms": "パンツ ジーンズ スラックス ショートパンツ スカート",
+    "tops": "ジャケット コート Tシャツ シャツ ニット セーター パーカ カーディガン ベスト トップス スウェット カットソー タンクトップ",
+    "bags": "バッグ",
+    "accessories": "ファッション小物 アクセサリー 帽子 ベルト 財布 マフラー 手袋",
+}
+
+
+def test_c10_no_general_title_word_or_category_name_is_lost():
+    # one word at a time: the labeled listings alone would not notice many of these going missing
+    for item_type in TYPES:
+        for word in GENERAL_WORDS[item_type].split():
+            assert answer({}, f"abc {word}") == (item_type, "title word"), word
+        for name in CATEGORY_NAMES[item_type].split():
+            assert answer({}, "abc", f"メンズ > {name}") == (item_type, "category"), name
+
+
+def test_c7_a_category_without_its_path_still_counts():
+    from watch.item_type import TypeRule
+
+    leaf = category_path((1, "スニーカー"))[-1]
+    found = TypeRule({}).classify(make_listing(title="abc", categoryPath=[], category=leaf))
+    assert (found.item_type, found.source) == ("shoes", "category")
+
+
 # ---------------------------------------------------------------- criteria 11 and 12: the config
 
 
