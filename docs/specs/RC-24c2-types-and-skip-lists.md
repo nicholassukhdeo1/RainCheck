@@ -157,7 +157,7 @@ From RC-24c2c on, those are reported to Nick instead of emailed (D81).
 ### Out of scope
 
 - The website, user accounts, and monitoring listings without bids.
-- Adding a second brand, another marketplace, or a generic "source" setting.
+- Adding brands, another marketplace, or a generic "source" setting.
 - Allow lists (D44).
 - Holding another brand's finds to a brand's skip words.
   Only Chrome Hearts does that, with `strict_everywhere`; no saved listing needed it for these words.
@@ -258,7 +258,8 @@ A setting that names it would never match, so such an item is "unsure" and the c
 
 **The gate.**
 `ItemTypeGate`, name `item_type`, is the last of the brand's own gates in `_brand_gates`, before `banned_seller` and `strict_brand`.
-There it gets the trusted sellers' bypass, and the Chrome Hearts rules inside `strict_brand` include it, like every other gate of that brand.
+There it gets the trusted sellers' bypass.
+It is not among the Chrome Hearts gates inside `strict_brand`: the brand that found the listing already judges its type, and a second verdict would count one problem twice and hide it from the report.
 In RC-24c2b it always passes, with the reason `<type> (<source>)` or `unsure (<source>)`.
 A rule that raises is handled like any gate error (D37).
 The funnel line gains `gate.item_type.pass` and `gate.item_type.fail`.
@@ -291,14 +292,22 @@ A listing that several brands found is emailed when it passes for any of them (D
 - The file is `watch_review/left-out-<date>.html`, where the date is the Mac's local day.
 - Each run of `--all-brands --email` rebuilds the day's page from the stored runs of that day, before the email is built.
   So a retry (RC-31) adds its brands to the same file instead of making a second one.
+- Only each brand's latest stored run of that day counts.
+  A listing is on the page when `item_type` is its single failure there, it passed for no brand, and it was never emailed.
 - A listing appears once, with its photo, title, link, bids, price, the brands that found it, and the reason.
-  One that passed for any brand that day is not on the page.
+  The link is built from the auction ID, because the database stores no address; listings with bids are auctions, never flea market ones.
+- The day is the Mac's local date when the run started, chosen once and used for the query, the file name, and the footer.
+  The database stores times in UTC, where 19:00 in New York is already the next day, so the query uses the local day's start and end.
 - Listings left out for the first time come first, under "New today"; the others follow under "Left out before".
   Without this split, an auction that stays open for a week would look new every day.
 - A day with nothing left out still gets a page that says so, so a missing page always means a problem.
 - The file is replaced in one step, so a crash never leaves half a page.
-- A page that cannot be written does not stop the email; it goes into the same failure marker as a review page (D41, D42).
-- The email's footer says how many listings were left out that day and names the file.
+- A page that cannot be built or written, also because of a database error, does not stop the email.
+  The email's footer then says so instead of naming the file, the run prints the problem and exits 3, and the runner's notice reports it.
+  It does not use the review page's failure marker, whose entries each need one brand ID and run.
+  The next run that day rebuilds the page; after midnight, those listings are under "Left out before".
+- Each brand's footer line counts the listings that `item_type` alone left out, and one line below names the file.
+  A preview shows the counts and no file name, because it reads no database.
 - The brands' own review pages stay as they are.
 
 A skip word has no `types` setting, because it blocks the whole brand (D80).
@@ -395,7 +404,7 @@ The first row is what the website is for.
 11. The config rejects a `type_words` key that is not one of the five types (including `other`), a blank word, and a word listed twice after normalizing, also under two types; every problem is reported at once.
 12. A brand without `type_words` loads and runs.
 13. For every brand, `item_type` is the last gate before `banned_seller`, the other gates keep their order, and every listing with bids has a stored `item_type` row whose reason is `<type or unsure> (<source>)`.
-14. Every listing passes `item_type`, including inside `strict_brand`, and the survivors of every brand are the same as before this piece.
+14. Every listing passes `item_type`, except when the rule raises (criterion 15), and the survivors of every brand are the same as before this piece.
 15. When the rule raises on one listing, that listing gets `error: <class name>`, is not emailed, and the exit code is 3; the others are unaffected.
 16. Every row of the daily email, the retry email, and the one-brand email shows `Type: <type>` or `Type: unsure` in the HTML and the text; a listing found by two brands shows one type.
 17. `db.SCHEMA_VERSION` stays 7, and `src/db.py` and `src/schema.sql` are unchanged.
@@ -404,16 +413,17 @@ The first row is what the website is for.
 
 18. A brand without `watch_types` watches all five types, and no committed brand has `watch_types`.
 19. The config rejects an empty `watch_types`, an unknown type, and a repeated type.
-20. A trusted seller's listing is emailed whatever its type, and a listing that is unsure for one brand and passes for another is emailed.
-    Only listings whose single failure is `item_type` are in the report.
-21. One brand's skip words, type words, and `watch_types` never affect another brand.
+20. A trusted seller's listing is emailed whatever its type when the brand that trusts the seller finds it, and a listing that is unsure for one brand and passes for another is emailed.
+    Only listings whose single failure is `item_type` are in the report, including a Chrome Hearts listing that only another brand found.
+21. One brand's skip words, type words, and `watch_types` never affect another brand, except the Chrome Hearts skip words through `strict_everywhere`.
 22. A listing left out because of its type is not marked as emailed, so it is emailed if a later config change lets it pass.
 23. The add-brand skill has the type step above.
 24. A day's first run and its retry leave one page, which holds the left-out listings of both.
 25. A listing left out for two brands appears once and names both; one that passes for either brand is absent.
 26. A listing also left out on an earlier day is under "Left out before", and a first one is under "New today".
 27. A day with nothing left out still writes a page that says so.
-28. When the page cannot be written, the email still goes out, the failure marker records it, and the exit code is 3.
+28. When the page cannot be written or the query fails, the email still goes out, its footer says the page is missing, the output names the problem, and the exit code is 3.
+    A run at 19:00 in New York and its retry use the same local date, also in the file name.
 29. Titles and URLs on the page are escaped, and no seller ID or seller name is on it.
 30. A preview, a dry run of the email, and a one-brand run write no left-out page.
 
@@ -425,7 +435,7 @@ The first row is what the website is for.
 34. No committed file contains a description, or a seller ID in the labeled data.
 35. The committed results file is reproduced by the evaluation script, and lists right, wrong, and unsure separately.
 
-A listing with no watch always fails `item_type` (D81): the reason is `unsure (<source>)` or `<type> (<source>), not watched`, it is not emailed, the brand's footer line counts it, and the daily page shows it with that reason (D103).
+A listing with no watch always fails `item_type` (D81): the reason is `unsure (<source>)` or `<type> (<source>), not watched`, it is not emailed, and when nothing else failed, the brand's footer line counts it and the daily page shows it with that reason (D103).
 
 ## Edge cases
 

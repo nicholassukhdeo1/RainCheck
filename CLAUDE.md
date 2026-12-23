@@ -4,7 +4,7 @@ RainCheck scrapes Yahoo Auctions Japan for new listings of tracked items and ema
 It benchmarks each listing against a market price computed from active eBay listings.
 It is written in Python with a SQLite database.
 
-RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, RC-30, and RC-31 are merged.
+RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, RC-30, RC-31, and RC-24c2a are merged.
 The AWS Lambda run is paused while the AWS account is suspended, so the daily run moves to the user's Mac through `src/local_runner.py`.
 
 ## Current handoff (2026-12-23)

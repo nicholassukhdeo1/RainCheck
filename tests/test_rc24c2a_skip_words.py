@@ -89,7 +89,7 @@ def test_c3_on_the_saved_page_only_the_adidas_runner_is_newly_removed_and_the_re
     removed = {key: reason for key, reason in _keyword_results(stage).items() if reason != PASSES}
     assert len(stage.verdicts) == 14
     assert removed.pop("g1253587518") == "negative keyword adidas"
-    assert set(removed.values()) <= {"negative keyword 風"}
+    assert removed == {}
     page = render_review_page(
         stage, yahoo_brand_id="103538", started_at=datetime(2026, 12, 23, tzinfo=timezone.utc)
     )
