@@ -740,8 +740,12 @@ def _stamp_or_notice(settings, window, job, outcome, result, started_at, finishe
         try:
             # A rename needs no new disk space, and any file at the stamp path counts as complete.
             os.replace(_reserve_path(settings, window.key, job.name), _stamp_path(settings, window.key, job.name))
-            will_retry = False
             text += "; the reserved file was renamed into its place, so the email will not be sent again"
+            # The watch job is done now, but the brands it could not check are still tried again (RC-31).
+            missed = _retry_is_waiting(settings, window.key) if job.name == "watch" else []
+            will_retry = will_retry and bool(missed)
+            if missed:
+                text += f". Not checked yet: {', '.join(brand.name for brand in missed)}"
         except OSError as rename_error:
             text += f" and the reserved file could not be renamed either ({type(rename_error).__name__}). "
             if outcome == "gave_up":
