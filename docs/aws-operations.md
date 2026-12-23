@@ -90,12 +90,14 @@ Check that the artifact contains only the ten runtime files from `src/`, with no
    Review the production change set in CloudFormation, then obtain approval for that exact application change set before executing it from the console.
    Always deploy the built template so the explicit Makefile allowlist, rather than the repository root, becomes the Lambda package.
    The S3 bucket is retained if the stack is deleted, and its name is available from the `DatabaseBucketName` stack output.
-5. Upload the verified snapshot to the stack's bucket at the configured `DatabaseKey` using an HTTPS S3 request with SSE-S3 (`AES256`).
+5. Upload a copy of the verified snapshot, without the website's listings, to the stack's bucket at the configured `DatabaseKey` using an HTTPS S3 request with SSE-S3 (`AES256`).
    Record the returned S3 `VersionId`, download that exact version to a separate temporary file, and repeat the SQLite integrity, foreign-key, and schema-version checks on the downloaded bytes.
    Confirm the bucket and key in the Lambda configuration match this object before the schedule is enabled.
 
    Set `BUCKET` and `KEY` from the production stack outputs, and set `BACKUP_PATH` to the verified SQLite backup outside the repository.
    The commands stop if any of these values is missing or a database check fails, and the downloaded copy is removed when the shell exits.
+   The upload is a copy with `website_listings` emptied, because that table holds seller IDs; the backup itself is not changed.
+   `VACUUM` rewrites the copy, so the deleted rows do not stay in the file's free space.
    The first upload creates the object only when its key is absent.
    An S3 412 response means an object already exists at that key; stop and inspect it, and do not retry with an unconditional upload.
 
@@ -116,11 +118,16 @@ Check that the artifact contains only the ten runtime files from `src/`, with no
        test "$result" = "$EXPECTED_SCHEMA"
    }
    check_sqlite "$BACKUP_PATH"
-   VERSION_ID="$(aws s3api put-object --bucket "$BUCKET" --key "$KEY" --body "$BACKUP_PATH" --if-none-match '*' --server-side-encryption AES256 --region us-east-2 --query VersionId --output text)"
+   UPLOAD_PATH="$(mktemp "${TMPDIR:-/tmp}/raincheck-s3-upload.XXXXXX")"
+   DOWNLOAD_PATH=""
+   trap 'rm -f "$UPLOAD_PATH" "$DOWNLOAD_PATH"' EXIT
+   cat "$BACKUP_PATH" > "$UPLOAD_PATH"
+   sqlite3 "$UPLOAD_PATH" 'DELETE FROM website_listings WHERE 1; VACUUM;'
+   check_sqlite "$UPLOAD_PATH"
+   VERSION_ID="$(aws s3api put-object --bucket "$BUCKET" --key "$KEY" --body "$UPLOAD_PATH" --if-none-match '*' --server-side-encryption AES256 --region us-east-2 --query VersionId --output text)"
    case "$VERSION_ID" in ''|None|null) echo 'S3 did not return a version ID' >&2; exit 1;; esac
    printf 'Initial database S3 VersionId: %s\n' "$VERSION_ID"
    DOWNLOAD_PATH="$(mktemp "${TMPDIR:-/tmp}/raincheck-s3-verify.XXXXXX")"
-   trap 'rm -f "$DOWNLOAD_PATH"' EXIT
    aws s3api get-object --bucket "$BUCKET" --key "$KEY" --version-id "$VERSION_ID" --region us-east-2 "$DOWNLOAD_PATH" >/dev/null
    check_sqlite "$DOWNLOAD_PATH"
    ```

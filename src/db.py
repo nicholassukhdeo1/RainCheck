@@ -23,7 +23,7 @@ CATALOG_PATH = SRC_DIR / "catalog.json"
 # the schema version this code expects. it lives inside the database file
 # itself (PRAGMA user_version), so every database knows which shape it has.
 # schema.sql always describes this version.
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # how to upgrade an existing database, one step at a time.
 # the key is the version you END UP at, the value is the statements to get there.
@@ -138,6 +138,31 @@ MIGRATIONS = {
         "emailed_at TEXT NOT NULL, "
         "PRIMARY KEY (yahoo_brand_id, auction_id), "
         "FOREIGN KEY (run_id, auction_id) REFERENCES watch_run_listings(run_id, auction_id))",
+    ),
+    8: (
+        # what the website shows (RC-34a). only creates tables, so no existing row changes.
+        "CREATE TABLE website_listings ("
+        "yahoo_brand_id TEXT NOT NULL, "
+        "auction_id TEXT NOT NULL, "
+        "url TEXT NOT NULL, "
+        "title TEXT NOT NULL, "
+        "price_yen INTEGER NOT NULL CHECK (price_yen >= 1), "
+        "image_url TEXT, "
+        "end_time TEXT, "
+        "seller_id TEXT, "
+        "seller_rating TEXT, "
+        "read_at TEXT NOT NULL, "
+        "missing INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0, 1)), "
+        "PRIMARY KEY (yahoo_brand_id, auction_id))",
+        "CREATE TABLE website_first_added ("
+        "auction_id TEXT PRIMARY KEY NOT NULL, "
+        "check_day TEXT NOT NULL)",
+        "CREATE TABLE website_state ("
+        "id INTEGER PRIMARY KEY CHECK (id = 1), "
+        "first_check_day TEXT NOT NULL, "
+        "check_day TEXT NOT NULL, "
+        "next_update_at TEXT NOT NULL, "
+        "problem TEXT CHECK (problem IS NULL OR problem IN ('all', 'some', 'connection')))",
     ),
 }
 
@@ -1476,6 +1501,75 @@ def recording_watch_emails(marks: Iterable[tuple[str, int, Iterable[str]]], emai
             if conn.in_transaction:
                 conn.rollback()
             raise
+
+
+def save_website_check(check_day: str, next_update_at: datetime, everything_worked: bool, plan) -> None:
+    """
+    Store what one daily check found for the website (RC-34a), in one transaction.
+    plan gets (brand ID, auction ID, end time) for every stored row and returns the rows to save,
+    mark missing, and delete (watch.website.plan_changes). It runs under the write lock,
+    so the rows cannot change between reading them and changing them.
+    """
+    allowed_at = _aware_utc(next_update_at, "next_update_at").isoformat()
+
+    with closing(get_connection()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            stored = [
+                tuple(row)
+                for row in conn.execute("SELECT yahoo_brand_id, auction_id, end_time FROM website_listings")
+            ]
+            changes = plan(stored)
+            # REPLACE writes a whole new row, so missing goes back to its default of 0
+            conn.executemany(
+                "INSERT OR REPLACE INTO website_listings "
+                "(yahoo_brand_id, auction_id, url, title, price_yen, image_url, end_time, "
+                "seller_id, seller_rating, read_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [
+                    (row.yahoo_brand_id, row.auction_id, row.url, row.title, row.price_yen,
+                     row.image_url, row.end_time, row.seller_id, row.seller_rating, row.read_at)
+                    for row in changes.save
+                ],
+            )
+            conn.executemany(
+                "UPDATE website_listings SET missing = 1 WHERE yahoo_brand_id = ? AND auction_id = ?",
+                changes.missing,
+            )
+            conn.executemany(
+                "DELETE FROM website_listings WHERE yahoo_brand_id = ? AND auction_id = ?",
+                changes.delete,
+            )
+            # a listing keeps its first day for good, so one that returns later is not new again
+            conn.executemany(
+                "INSERT INTO website_first_added (auction_id, check_day) VALUES (?,?) "
+                "ON CONFLICT (auction_id) DO NOTHING",
+                [(row.auction_id, check_day) for row in changes.save],
+            )
+            # first_check_day is written once; a failure message stays until everything works
+            updated = conn.execute(
+                "UPDATE website_state SET check_day = ?, next_update_at = ?, "
+                "problem = CASE WHEN ? THEN NULL ELSE problem END WHERE id = 1",
+                (check_day, allowed_at, int(everything_worked)),
+            ).rowcount
+            if not updated:
+                conn.execute(
+                    "INSERT INTO website_state (id, first_check_day, check_day, next_update_at) VALUES (1,?,?,?)",
+                    (check_day, check_day, allowed_at),
+                )
+            conn.commit()
+        except BaseException:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+
+def delay_website_update(next_update_at: datetime) -> None:
+    """No brand could be read: only move the next allowed update. Does nothing before the first check."""
+    allowed_at = _aware_utc(next_update_at, "next_update_at").isoformat()
+    with closing(get_connection()) as conn:
+        conn.execute("UPDATE website_state SET next_update_at = ? WHERE id = 1", (allowed_at,))
+        conn.commit()
 
 
 def get_known_listing_urls(urls: Iterable[str]) -> set[str]:

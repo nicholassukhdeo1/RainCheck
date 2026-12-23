@@ -349,8 +349,11 @@ def _watch_timeout_seconds(brands):
     return max(JOB_TIMEOUT_SECONDS, WATCH_TIMEOUT_SECONDS_PER_BRAND * sources)
 
 
-def build_jobs(settings, kinds):
-    """The selected jobs in the fixed order, and a message if the watch config could not be read."""
+def build_jobs(settings, kinds, day=None):
+    """The selected jobs in the fixed order, and a message if the watch config could not be read.
+
+    day is the day this attempt's stamps use. The watch job gets it, so its check is saved for the website.
+    """
     src = Path(settings.repo_root) / "src"
     cwd = Path(settings.repo_root)
     jobs = []
@@ -368,10 +371,11 @@ def build_jobs(settings, kinds):
         else:
             # One job for every brand, because they share one email (RC-26). Only the runner passes --email:
             # typing the plain command by hand never uses up a listing.
+            website = [] if day is None else ["--website-day", day.isoformat()]
             jobs.append(
                 Job(
                     "watch",
-                    [sys.executable, str(src / "watch_run.py"), "--all-brands", "--email"],
+                    [sys.executable, str(src / "watch_run.py"), "--all-brands", "--email", *website],
                     cwd,
                     _watch_timeout_seconds(loaded.config.brands.values()),
                 )
@@ -873,7 +877,7 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
     except JobSelectionError as error:
         problem = str(error)
     else:
-        jobs, watch_problem = build_jobs(settings, kinds)
+        jobs, watch_problem = build_jobs(settings, kinds, window.key)
         pending = [job for job in jobs if not _stamp_exists(settings, window.key, job.name)]
         # Decided before any job runs, so a retry never starts in the attempt of the first run.
         watch_job = next((job for job in jobs if job.name == "watch"), None)

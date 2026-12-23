@@ -140,7 +140,7 @@ After a merge that changes the database schema or untracks files, the user's rea
 - Handoff, 2026-12-23:
   1. The daily run works on the user's Mac; see the README section "Running daily on your Mac (RC-25)".
      The daily run uses whatever branch is checked out in the main checkout, so keep that checkout on `main` and do feature work in worktrees (D70).
-  2. RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is merged in [PR #49](https://github.com/nicholassukhdeo1/RainCheck/pull/49): `watch_run.py --email` sends each new survivor once, and the Mac's database is at schema version 7.
+  2. RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is merged in [PR #49](https://github.com/nicholassukhdeo1/RainCheck/pull/49): `watch_run.py --email` sends each new survivor once, and the Mac's database was upgraded for it.
      The watched brands are Rick Owens, Kapital, Number Nine, Undercover, Visvim, Vetements, Chrome Hearts, and Supreme; only Undercover has a minimum price, ¥8,000 (D87, `config/watches.toml`).
      RC-26 (`docs/specs/RC-26-one-daily-email.md`), merged in [PR #52](https://github.com/nicholassukhdeo1/RainCheck/pull/52), puts every brand in one daily email, most bids first (D88, D89): the runner has one `watch` job, which runs `watch_run.py --all-brands --email`.
      RC-27 (`docs/specs/RC-27-name-search.md`), merged in [PR #54](https://github.com/nicholassukhdeo1/RainCheck/pull/54), adds a whole-site search for a brand's name to its brand page (D91, D92, D93).
@@ -158,8 +158,9 @@ After a merge that changes the database schema or untracks files, the user's rea
      Next is RC-24c2c (one daily page for listings without a type, D81, D103), which waits until the user has checked the types for a few days.
      RC-32, merged in [PR #69](https://github.com/nicholassukhdeo1/RainCheck/pull/69), adds Supreme: ¥25,250 or more with a bid, or over ¥20,000 with more than 20 bids, from any seller who is not banned (D105, D106, which replaces D86).
      RC-33 in `docs/BACKLOG.md`, price checks in an auction's last minutes, needs the user's decisions and a price sample first.
+     RC-34 (`docs/specs/RC-34-website.md`, a website of everything still open) is approved, and RC-34a is built in [PR #70](https://github.com/nicholassukhdeo1/RainCheck/pull/70); after its merge the Mac's database needs the upgrade to schema version 8.
      Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
-  3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
+  3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 8" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.
   The user, not you, decides every open design choice: give at least two viable options with a concrete RainCheck example each, and share any lean only after they choose.
   The user's prompt edit, description data, and type experiment are saved on the local branch `wip-local-notes-and-eval`; do not push it, because the description data's photo links can identify sellers.

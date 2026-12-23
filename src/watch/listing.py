@@ -71,5 +71,6 @@ class Listing(_ListingModel):
     category_path: tuple[Category, ...]
     seller_id: NonBlankText | None
     seller_type: NonBlankText | None
+    seller_rating: NonBlankText | None = None  # Yahoo's own text, such as 99.8%
     watch_count: NonNegativeInt | None
     yahoo_brand_id: PositiveInt | None = None  # the brand Yahoo files it under; None when the seller chose none

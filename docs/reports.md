@@ -7,8 +7,8 @@ Run commands from the repository root unless stated otherwise.
 `python3 src/reports.py` reads the database and never writes to it.
 It opens the file read-only and runs one SQL file per question from `src/sql/`.
 The agents wrote those queries and they were reviewed, as recorded in Amendment 1 of the RC-22 spec.
-It honors `RAINCHECK_DB_PATH` like the jobs, and it needs a schema version 7 database.
-An older database must be upgraded first; see [Upgrading a database to schema version 7](../README.md#upgrading-a-database-to-schema-version-7).
+It honors `RAINCHECK_DB_PATH` like the jobs, and it needs a schema version 8 database.
+An older database must be upgraded first; see [Upgrading a database to schema version 8](../README.md#upgrading-a-database-to-schema-version-8).
 
 ```bash
 python3 src/reports.py report --min-deals 2 --since 2026-10-01
