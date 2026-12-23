@@ -3,6 +3,7 @@
 --all-brands checks every brand and puts them in one email (RC-26); the daily runner uses it.
 --email also sends the bids email (RC-24c1); --preview prints it and --send-preview sends it as a preview,
 and neither of those stores a run or marks anything as emailed.
+--failed-file and --retry are how the daily runner tries a failed brand again later (RC-31).
 """
 
 import argparse
@@ -21,6 +22,7 @@ import requests
 import db
 import listing_images
 import sendemail
+import state_files
 from watch import bids_email
 from watch import config as watch_config
 from watch import review_latch, review_page
@@ -327,7 +329,9 @@ def _send_bids_email(check: _BrandCheck, nag_state) -> int:
     return finish(len(new), already, len(new) - len(photos), result, code)
 
 
-def _build_daily_email(checks, listings_by_brand, already_by_brand, failed, nag_state, *, preview):
+def _build_daily_email(
+    checks, listings_by_brand, already_by_brand, failed, nag_state, *, preview, retry=False, will_retry=False
+):
     """The one email for every brand (RC-26), and its photos."""
     photos = {}
     for listings in listings_by_brand:
@@ -348,11 +352,13 @@ def _build_daily_email(checks, listings_by_brand, already_by_brand, failed, nag_
         nag_subject=review_latch.nag_subject(nag_state),
         nag_line=review_latch.nag_line(nag_state),
         preview=preview,
+        retried_brands=[check.brand.name for check in checks] if retry else (),
+        will_retry=will_retry,
     )
     return email, photos
 
 
-def _send_daily_email(checks, failed, nag_state) -> int:
+def _send_daily_email(checks, failed, nag_state, *, retry, will_retry) -> int:
     """--all-brands --email: one email with the new listings of every brand. Returns 0, 1, or 4."""
 
     def finish(new, already, no_photo, result, code):
@@ -373,7 +379,10 @@ def _send_daily_email(checks, failed, nag_state) -> int:
     new_ids = {listing.auction_id for new in new_by_brand for listing in new}
     already_ids = {listing.auction_id for check in checks for listing in check.survivors} - new_ids
 
-    email, photos = _build_daily_email(checks, new_by_brand, already_by_brand, failed, nag_state, preview=False)
+    email, photos = _build_daily_email(
+        checks, new_by_brand, already_by_brand, failed, nag_state,
+        preview=False, retry=retry, will_retry=will_retry,
+    )
     marks = [
         (check.brand.yahoo_brand_id, check.run_id, [listing.auction_id for listing in new])
         for check, new in zip(checks, new_by_brand, strict=True)
@@ -381,6 +390,22 @@ def _send_daily_email(checks, failed, nag_state) -> int:
     ]
     result, code = _send_and_mark(email, marks)
     return finish(len(new_ids), len(already_ids), len(new_ids - photos.keys()), result, code)
+
+
+def _update_failed_file(path, failed, *, retry) -> None:
+    """After a sent email, leave in the file exactly the brands that still need a retry (RC-31)."""
+    try:
+        if failed:
+            state_files.write_failed_brand_ids(path, [brand.yahoo_brand_id for brand, _ in failed])
+        elif retry:
+            path.unlink(missing_ok=True)
+    except OSError as error:
+        # never the exit code: the email has left, and a failure code could send it again
+        names = ", ".join(brand.name for brand, _ in failed)
+        outcome = f"so {names} will not be retried today" if failed else "so nothing more will be retried today"
+        _print_after_send(
+            f"Error: could not update the failed brands file ({type(error).__name__}), {outcome}", sys.stderr
+        )
 
 
 def _show_preview(args, email) -> int:
@@ -589,7 +614,17 @@ def main(argv=None) -> int:
     action.add_argument(
         "--send-preview", action="store_true", help="send the bids email labeled PREVIEW; stores and marks nothing"
     )
+    # Only the daily runner passes these two (RC-31).
+    parser.add_argument(
+        "--failed-file", type=Path, help="with --all-brands --email: write the brands that could not be checked here"
+    )
+    parser.add_argument("--retry", action="store_true", help="check only the brands listed in --failed-file")
     args = parser.parse_args(argv)
+    # refused before any fetch: a half-given retry would check every brand and email a normal subject
+    if args.retry and not (args.all_brands and args.email and args.failed_file):
+        parser.error("--retry needs --all-brands, --email, and --failed-file")
+    if args.failed_file and not (args.all_brands and args.email):
+        parser.error("--failed-file needs --all-brands and --email")
     if (args.email or args.preview or args.send_preview) and args.ack:
         parser.error("--email, --preview, and --send-preview need --yahoo-brand-id or --all-brands")
     preview = args.preview or args.send_preview
@@ -625,6 +660,17 @@ def main(argv=None) -> int:
     if not brands:
         print(f"Error: Yahoo brand {args.yahoo_brand_id} is not in the watch config", file=sys.stderr)
         return 1
+    if args.retry:
+        try:
+            wanted = state_files.read_failed_brand_ids(args.failed_file)
+        except (OSError, ValueError) as error:
+            print(f"Error: could not read the failed brands file ({type(error).__name__})", file=sys.stderr)
+            return 1
+        # config order; a brand that has left the config is ignored
+        brands = [brand for brand in brands if brand.yahoo_brand_id in wanted]
+        if not brands:
+            print("No failed brands to retry")
+            return 0
 
     # Open and close the database now, so a missing or wrong-version file fails before any Yahoo request.
     # A preview never touches a database, so it works before the first database exists.
@@ -665,12 +711,20 @@ def main(argv=None) -> int:
     if preview:
         email_code = _preview(args, checks, failed, nag_state)
     elif args.email and args.all_brands:
-        email_code = _send_daily_email(checks, failed, nag_state)
+        # a dry run writes no file, so it must not promise a retry either
+        keeps_file = args.failed_file is not None and not sendemail.is_dry_run()
+        email_code = _send_daily_email(
+            checks, failed, nag_state, retry=args.retry, will_retry=keeps_file and not args.retry
+        )
     elif args.email:
         email_code = _send_bids_email(checks[0], nag_state)
 
     if args.all_brands:
         _print_brand_problems(checks, failed)
+
+    # Only after the email left (0, or 4 for sent but not recorded). Printed last, to be in the notice's tail.
+    if args.failed_file and email_code in (0, 4) and not sendemail.is_dry_run():
+        _update_failed_file(args.failed_file, failed, retry=args.retry)
 
     # 4 (sent, but not marked) wins over 1 (not sent), and 1 wins over 3.
     if email_code != 0:

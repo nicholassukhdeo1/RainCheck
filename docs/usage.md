@@ -110,6 +110,8 @@ RAINCHECK_DRY_RUN=0 python3 src/watch_run.py --all-brands --send-preview
 `--send-preview` is refused with exit code 1 while dry run is on.
 With dry run on, `--email` prints the email and marks nothing.
 Exit code 4 means the email was sent but marking its listings failed; see the README's "Output and exit codes".
+When a brand could not be checked, the daily runner tries it again at the next hourly starts and sends what it finds with a `RainCheck RETRY:` subject (RC-31).
+It does that with `--failed-file` and `--retry`, which you do not need by hand; see the README's "When it runs".
 
 For item add, update, remove, and adopt commands, see [Item management](database.md#item-management).
 

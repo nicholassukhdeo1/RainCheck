@@ -85,7 +85,8 @@ When above zero, it also counts the listings removed for a banned or unknown sel
 A brand limited to categories or to price and bid rules also has those counts, and another brand's line says how many listings the strict brand's rules removed, when above zero.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
 When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
-When one brand cannot be checked, the email still goes out with the others, its first line names that brand, and the brand's listings come in the next day's email.
+When one brand cannot be checked, the email still goes out with the others, and its first line names that brand.
+The daily runner then tries that brand again at the next hourly starts and sends what it finds in a second email (RC-31).
 When no brand can be checked, nothing is sent and the runner tries again an hour later.
 `--yahoo-brand-id` with an email flag makes an email for that brand alone, with the brand in the subject.
 
@@ -247,10 +248,11 @@ funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bi
 | 1 | A real failure: the config, the brand, the database, Yahoo, or recording the run failed, and nothing is printed to stdout. With `--email`, also when the email was not sent; the run is still stored and printed. |
 | 2 | A usage error. |
 | 3 | The run finished, but a gate raised an error, a review page failure is still unacknowledged, or, with `--all-brands`, some brands could not be checked. With `--email`, the email part succeeded. |
-| 4 | Only with `--email`: the email was sent, but marking its listings as emailed failed. The runner does not retry it, and the next day's email can repeat those listings once. |
+| 4 | Only with `--email`: the email was sent, but marking its listings as emailed failed. The runner does not retry it, and a later email can repeat those listings once. |
 
 With `--email` the last line is `email brand=103538 new=6 already_emailed=0 no_photo=0 result=sent`, where `result` is `sent`, `nothing_new`, `dry_run`, `failed`, or `sent_not_recorded`.
 With `--all-brands --email` it is `email brands=4 new=27 already_emailed=3 no_photo=0 failed_brands=0 result=sent`.
+The daily runner also passes `--failed-file <path>`, where the run saves the brands it could not check, and for a retry adds `--retry`, which checks only those brands (RC-31).
 Exit code 4 wins over 1, and 1 wins over 3.
 The command checks one Yahoo brand ID per run, or every configured brand with `--all-brands`.
 
@@ -347,10 +349,17 @@ The window closes at your Mac's local midnight.
 If the Mac was off or asleep when the window opened, the run starts as soon as the Mac is back on, as long as that is before midnight.
 There is no catch-up for a missed evening: if the Mac is off from the opening time until midnight, that day has no run, and the next morning does not make it up.
 A job that fails is retried every hour on the hour until it succeeds or the window closes, which gives a failing job at most 5 attempts in winter and 4 in summer.
-Every failed attempt sends you an email.
+Every failed attempt sends you an email, except a failed retry of single brands, which is described below.
 A brand added to the config after the day's email was sent is first checked the next day.
-A watch run that finishes with errors (exit code 3), such as one brand that could not be checked, counts as done for the day and is not retried, but you are still emailed.
-A watch run whose email was sent but not marked (exit code 4) is also done for the day; the next day's email can repeat those listings once, and the notice says so.
+A watch run that finishes with errors (exit code 3) counts as done for the day, so its email is never sent twice, but you are still emailed about the problem.
+If some brands could not be checked, the next hourly start checks only those brands again (RC-31).
+The first email says "RainCheck will try again within the next hours.", and what a retry finds comes in a second email whose subject starts with `RainCheck RETRY:` and names the brands.
+A retry that finds nothing new still sends a short email, and a listing that was already emailed is never repeated.
+A brand gets at most 3 retries, one per start (hourly, or at login) and fewer when midnight comes first.
+Then RainCheck gives up for the day and sends one problem email that names the missed brands.
+A gate error or a review page failure is not retried, because it is not a connection problem.
+If every brand fails, nothing was sent, so the whole watch run is repeated with a normal subject.
+A watch run whose email was sent but not marked (exit code 4) is also done for the day; a later email can repeat those listings once, and the notice says so.
 A watch run whose email Gmail refused exits 1 and is retried at the next start, which fetches the page again and sends the listings still on it.
 Two runs never overlap: a second runner sees the lock and exits quietly.
 Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
@@ -424,6 +433,7 @@ tail -f ~/Library/Logs/RainCheck/runner.log
 - `STATE_DIR` is `~/Library/Application Support/RainCheck/`, or `RAINCHECK_STATE_DIR` if set.
   It holds the lock file and one small stamp file per job per day in `stamps/`, such as `2026-12-20.deals.json`.
   A stamp's existence means that job is complete for that day.
+  On a day with a failed brand it also holds `<date>.watch-failed.json` (the brands still waiting), `<date>.watch-retry-count.json` (the retries used), and, once no brand is waiting or RainCheck gave up, the stamp `<date>.watch-retry.json`.
 - `LOG_DIR` is `~/Library/Logs/RainCheck/`, or `RAINCHECK_LOG_DIR` if set.
   `runner.log` holds the runner's lines and every job's output, and `launchd.log` holds anything launchd captured before the runner started, such as an import error.
   RainCheck never deletes or truncates either file; they grow by roughly 7 to 18 MB a year.
@@ -438,6 +448,7 @@ rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch.json"
 ```
 
 Only the job without a stamp runs.
+A new watch run also clears that day's retry files, so its failed brands get up to 3 retries of their own.
 Be careful with the deal job: deleting `<date>.deals.json` lets the next run email the deals again.
 Deleting a watch stamp is safe after a normal run: the next run emails only the listings not yet marked as emailed.
 The exception is a stamp that says `sent_then_failed` (exit code 4): its listings were emailed but not marked, so the next run emails them again.
@@ -483,6 +494,7 @@ src/
   eval_matching.py                 # offline keyword and Claude evaluation
   lambda_handler.py                # scheduled AWS entry point
   local_runner.py                  # local daily runner started by macOS launchd
+  state_files.py                   # small JSON files the runner and its jobs keep
 tests/                             # offline regression suite and fixtures
 docs/                              # user guides, operations, backlog, and specs
 eval/listing_match/                 # evaluation formats and labeling guide
