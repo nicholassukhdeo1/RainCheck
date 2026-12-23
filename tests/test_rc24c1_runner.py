@@ -55,7 +55,8 @@ def test_rc26_the_watch_command_checks_all_brands_and_emails(lr, settings, watch
     argv = [str(part) for part in watch_jobs[0].argv]
     assert argv[0] == sys.executable
     assert argv[1].endswith("watch_run.py")
-    assert argv[2:] == ["--all-brands", "--email"]
+    # RC-31: the first run also gets the file for failed brands, because another hourly start fits today
+    assert argv[2:] == ["--all-brands", "--email", "--failed-file", str(stamps_dir(settings) / f"{DAY}.watch-failed.json")]
 
 
 def test_rc26_two_brands_still_make_one_watch_command(lr, settings, monkeypatch, tmp_path):
@@ -65,7 +66,8 @@ def test_rc26_two_brands_still_make_one_watch_command(lr, settings, monkeypatch,
     executor = FakeExecutor(lr)
     attempt(lr, settings, dec20(19, 0), executor)
     watch_argv = [[str(p) for p in job.argv][2:] for job in executor.calls if job.name.startswith("watch")]
-    assert watch_argv == [["--all-brands", "--email"]]
+    failed_file = str(stamps_dir(settings) / f"{DAY}.watch-failed.json")
+    assert watch_argv == [["--all-brands", "--email", "--failed-file", failed_file]]
 
 
 def test_rc24c1_c31_the_ebay_and_deal_commands_do_not_get_email(lr, settings, watch_cfg):

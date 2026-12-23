@@ -91,7 +91,8 @@ def test_rc25_c11_jobs_run_in_fixed_order_with_the_right_commands(lr, settings, 
     assert [list(job.argv) for job in executor.calls] == [
         [sys.executable, str(src / "ebay_pricing.py")],
         [sys.executable, str(src / "yahoo_scrape.py")],
-        [sys.executable, str(src / "watch_run.py"), "--all-brands", "--email"],
+        [sys.executable, str(src / "watch_run.py"), "--all-brands", "--email",
+         "--failed-file", str(stamps_dir(settings) / f"{DAY}.watch-failed.json")],  # RC-31
     ]
     assert all(str(job.cwd) == str(settings.repo_root) for job in executor.calls)
 

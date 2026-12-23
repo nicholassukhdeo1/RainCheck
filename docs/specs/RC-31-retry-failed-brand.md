@@ -75,8 +75,13 @@ These follow from the rules above and change none of them.
 - **The file could not be updated after a retry was sent:** its list is then unchanged, which cannot happen otherwise, so the runner stamps the job and reports it.
 - **Notices during retries:** none while a brand is still waiting, except when the email was sent but not recorded (exit 4).
   A retry that leaves no brand waiting but had another problem, such as a gate error, sends the usual notice.
+- **Exit 4 while a brand still fails:** the notice about the unrecorded email is sent, and only the brand still in the file is tried again.
+  The same holds for the first run, whose notice then says that a retry comes.
 - **The counter cannot be saved:** the retry does not run, and a notice says so, as for the completion stamp today.
-  A damaged counter counts as used up.
+  A damaged counter counts as used up, so RainCheck gives up with its usual notice and stamp.
+- **The stamp's reserved space (D68)** is set aside for `watch-retry` too, because it sends email.
+- **Only unknown brand IDs in the file** means there is nothing to retry: no job, no stamp, and no notice.
+- **`watch` taken out of `RAINCHECK_LOCAL_JOBS`** also stops a waiting retry.
 - **An old file from an earlier attempt on the same day** is removed before the first run starts.
 - **The time limit** of `watch-retry` is computed from the brands it checks.
 
