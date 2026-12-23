@@ -171,8 +171,8 @@ bids_above = 5
 The config has two optional seller lists, and both are empty when left out.
 `[[banned_sellers]]` is one list at the top level that applies to every brand.
 `[[brands.<brand>.trusted_sellers]]` belongs to one brand: that seller's listing needs only a bid there, and goes through the normal gates for every other brand.
-Only the shared `[[negative_keywords]]` still apply to it, because they name things nobody wants from anyone, such as socks (D104).
 The one exception is a brand with `strict_everywhere`: its trusted sellers also skip its rules when another brand finds their listing.
+The shared `[[negative_keywords]]` still apply to a trusted seller, because they name things nobody wants from anyone, such as socks (D104).
 Each entry has the same three keys:
 
 ```toml

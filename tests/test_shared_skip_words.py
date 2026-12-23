@@ -47,6 +47,7 @@ def keyword_result(config, key, title):
         ("ＳＯＣＫＳ", "socks"),
         ("ｿｯｸｽ 新品", "ソックス"),
         ("ソックススニーカーと ソックス 2点", "ソックス"),
+        ("KAPITAL ホワイトソックス", "ソックス"),  # white socks, spelled like the White Sox
     ],
 )
 def test_socks_are_dropped_for_every_brand(key, title, word):
@@ -60,6 +61,8 @@ def test_socks_are_dropped_for_every_brand(key, title, word):
         "Rick Owens ソックススニーカー 42", "Rick Owens ソックスニーカー 42", "Rick Owens ソックスブーツ",
         "Rick Owens SOCKS SNEAKERS", "Rick Owens socks sneaker", "Rick Owens socks boots", "Rick Owens sock sneaker",
         "visvim ブーツ ソックス付き", "visvim ブーツ 靴下付き",
+        "Rick Owens ソックス スニーカー 41", "Rick Owens ソックス ブーツ", "Rick Owens ソックスシューズ",
+        "Rick Owens ソックスランナー", "Rick Owens SOCKS BOOT 41", "visvim ブーツ ソックス 付き", "visvim ブーツ 靴下 付き",
         "Rick Owens 靴 42",
     ],
 )

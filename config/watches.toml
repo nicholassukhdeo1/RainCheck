@@ -28,19 +28,22 @@ section_ids = [
 # Sock-style shoes, and shoes that come with a pair of socks, are kept.
 [[negative_keywords]]
 keyword = "靴下"
-unless = ["靴下付き"]  # 付き = comes with
+unless = ["靴下付き", "靴下 付き"]  # 付き = comes with
 reason = "socks: nobody wants them, whatever the brand"
 added = 2026-12-23
 
 [[negative_keywords]]
 keyword = "ソックス"
-unless = ["ソックススニーカー", "ソックスニーカー", "ソックスブーツ", "ソックス付き"]
+unless = [
+    "ソックススニーカー", "ソックス スニーカー", "ソックスニーカー", "ソックスブーツ", "ソックス ブーツ",
+    "ソックスシューズ", "ソックスランナー", "ソックス付き", "ソックス 付き",
+]
 reason = "socks in Japanese letters"
 added = 2026-12-23
 
 [[negative_keywords]]
 keyword = "socks"
-unless = ["socks sneaker", "socks sneakers", "socks boots"]
+unless = ["socks sneaker", "socks sneakers", "socks boot", "socks boots"]
 reason = "socks in English"
 added = 2026-12-23
 
