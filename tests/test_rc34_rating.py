@@ -20,7 +20,7 @@ def test_rc34_c1_a_percentage_is_read_as_the_rating(rating):
 
 @pytest.mark.parametrize(
     "rating",
-    ["101%", "100.1%", "-1%", "good", "99.8", "%", "", "nan%", "inf%", "99.8%%", 99.8, 100, None, True, ["99%"], {"a": 1}],
+    ["101%", "100.1%", "-1%", "good", "99.8", "%", "", "nan%", "inf%", "99.8%%", "９９.８%", "99.8 %", "99.123%", "100.00000000001%", 99.8, 100, None, True, ["99%"], {"a": 1}],
     ids=repr,
 )
 def test_rc34_c1_a_rating_of_another_shape_is_none_and_the_listing_is_still_read(rating):

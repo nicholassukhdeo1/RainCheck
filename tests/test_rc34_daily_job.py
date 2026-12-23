@@ -366,7 +366,7 @@ def test_rc34_c7_a_preview_changes_no_website_row_even_with_the_day(site, flag):
     assert snapshot(site.db) == before
 
 
-@pytest.mark.parametrize("day", ["yesterday", "2026-13-40", "", "28/11/2026"])
+@pytest.mark.parametrize("day", ["yesterday", "2026-13-40", "", "28/11/2026", "20261128"])
 def test_rc34_c7_a_day_that_is_not_a_date_is_refused_before_any_fetch(site, capsys, day):
     with pytest.raises(SystemExit) as stopped:
         site.run(EMAIL + ["--website-day", day])
@@ -556,3 +556,40 @@ def test_rc34_a_check_in_which_every_brand_failed_moves_only_the_next_update(sit
     assert site.check(DAY2) == 1
     assert instant(state(site.db)["next_update_at"]) == site.clock.now + timedelta(hours=1)
     assert state(site.db)["check_day"] == DAY1
+
+
+def test_rc34_an_extended_auction_stays_with_its_new_end_time(site):
+    old_end = site.clock.now + timedelta(hours=2)
+    site.yahoo.pages[RICK] = page_of(item("r1", end=old_end.isoformat()))
+    site.check(DAY1)
+    next_day(site)
+    new_end = site.clock.now + timedelta(hours=1)
+    site.yahoo.pages[RICK] = page_of(item("r1", end=new_end.isoformat()))
+    site.check(DAY2)
+    assert instant(listing_rows(site.db)[(RICK, "r1")]["end_time"]) == new_end
+
+
+def test_rc34_read_at_is_when_the_read_finished(site, monkeypatch):
+    import watch.yahoo_source as source
+
+    def slow_page(url):
+        site.clock.forward(minutes=1)
+        return site.yahoo(url)
+
+    monkeypatch.setattr(source, "fetch_page", slow_page)
+    site.check(DAY1)
+    assert min(instant(row["read_at"]) for row in listing_rows(site.db).values()) > NOW
+
+
+def test_rc34_an_update_problem_stays_until_a_check_in_which_every_brand_worked(site):
+    site.check(DAY1)
+    with contextlib.closing(sqlite3.connect(site.db)) as conn:
+        conn.execute("UPDATE website_state SET problem = 'some' WHERE id = 1")
+        conn.commit()
+    next_day(site)
+    offline(site, KAPITAL)
+    site.check(DAY2)
+    assert state(site.db)["problem"] == "some"
+    site.yahoo.pages = default_pages()
+    site.retry(DAY2)
+    assert state(site.db)["problem"] is None

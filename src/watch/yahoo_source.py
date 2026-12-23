@@ -124,7 +124,7 @@ def _valid_offset_datetime(value: object) -> datetime:
 
 
 def _valid_rating(value: str) -> str:
-    if re.fullmatch(r"[0-9]{1,3}(\.[0-9]+)?%", value) is None or float(value[:-1]) > 100:
+    if re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,2})?%", value) is None or float(value[:-1]) > 100:
         raise ValueError("rating must be a percentage from 0 to 100")
     return value
 

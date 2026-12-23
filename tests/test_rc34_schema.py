@@ -176,7 +176,10 @@ LISTING = "INSERT INTO website_listings (yahoo_brand_id, auction_id, url, title,
 STATE = "INSERT INTO website_state VALUES (?,'2026-11-28','2026-11-28','2026-11-28T13:30:00+00:00',?)"
 
 
-def test_rc34_c2_the_checks_of_the_website_tables(db_path):
+@pytest.mark.parametrize("build", [None, build_v7_database], ids=["fresh", "migrated"])
+def test_rc34_c2_the_checks_of_the_website_tables(build, db_path):
+    if build:
+        build(db_path)
     db.init_db()
     conn = sqlite3.connect(db_path)
     try:

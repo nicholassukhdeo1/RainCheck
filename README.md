@@ -407,7 +407,7 @@ If that file cannot be written, the job does not start and you are emailed.
 
 3. Fill in `.env` (copy `.env.example`) with the Gmail and eBay keys.
 4. Create the local database.
-   It is a fresh schema version 7 database and is never uploaded to the AWS copy:
+   It is a fresh schema version 8 database and is never uploaded to the AWS copy:
 
    ```bash
    .venv/bin/python src/db.py --seed

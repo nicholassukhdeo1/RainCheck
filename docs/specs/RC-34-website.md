@@ -183,6 +183,8 @@ A command run by hand, such as a preview, does not take the lock, as today.
 - The website step is the last one, after the email and the failed-brands file, whatever their result.
 - If it fails, it changes nothing, prints `Error: could not update the website (<class name>)`, and turns exit code 0 into 3.
   The runner sends its usual notice and never repeats the email.
+  One rare case is accepted without a notice: the step fails in a retry while another brand still waits, because the runner stays quiet then.
+  The log has the line, and the next check fills the rows.
 
 ### The update
 

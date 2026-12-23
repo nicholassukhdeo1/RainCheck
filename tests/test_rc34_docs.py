@@ -10,4 +10,5 @@ def test_rc34_privacy_the_first_time_aws_upload_empties_the_website_listings_of_
     emptying = section.find("DELETE FROM website_listings")
     upload = section.find("s3api put-object")
     assert emptying != -1, "the upload steps do not empty website_listings"
-    assert emptying < upload
+    assert emptying < section.find("VACUUM;") < upload  # without VACUUM the deleted IDs stay in the file
+    assert '--body "$UPLOAD_PATH"' in section and '--body "$BACKUP_PATH"' not in section
