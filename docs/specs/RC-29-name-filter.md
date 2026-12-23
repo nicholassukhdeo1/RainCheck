@@ -19,8 +19,9 @@ Others only share a word with the brand: `アンダーカバー` is also a car's
 3. Any other listing passes only if both are true:
    - its category path includes one of the clothing sections, or it has no category path;
    - its title contains the brand's name or one of the brand's `name_searches`, anywhere in the title.
-4. Titles are compared without case, character width, spaces, or punctuation, so `NUMBER(N)INE`, `Number Nine`, and `リック・オウエンス` all match.
-5. The clothing sections are a list in `config/watches.toml`: `[clothing] section_ids`, holding Fashion (23000) and Accessories and Watches (23140).
+4. Titles are compared without case, character width, spaces, punctuation, accents, or the long vowel mark `ー`.
+   So `NUMBER(N)INE`, `リック・オウエンス`, `VÊTEMENTS`, and `ナンバ-ナイン` all match.
+5. The clothing sections are a list in `config/watches.toml`: `[clothing] section_ids`, holding Fashion (23000), Accessories and Watches (23140), and Outdoor Wear (24802).
    The section is required as soon as one brand has `name_searches`.
 6. The email's footer counts what the filter removed as "unrelated", for brands with name searches only.
 7. Name searches are turned on for Undercover and for Kapital.
@@ -36,8 +37,9 @@ Better filters come later.
 ## Known limits
 
 - A seller who lists brand names as keywords still gets through.
-- Real pieces filed outside the two sections, without the brand's tag, are dropped.
-  The outdoor clothing section is left out, because in this check it held mostly "Marmot Capital" for Kapital.
+- Real pieces filed outside these sections, without the brand's tag, are dropped.
+- Outdoor Wear lets an unrelated brand, "Marmot Capital", through for Kapital (11 listings on 2026-12-23).
+  It is included because a real pair of Visvim gloves with 2 bids was filed there.
 - A misspelled name without the brand's tag is dropped.
 
 ## No schema change

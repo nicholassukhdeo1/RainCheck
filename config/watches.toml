@@ -17,6 +17,7 @@ category_ids = [
 section_ids = [
     23000,  # ファッション
     23140,  # アクセサリー、時計
+    24802,  # アウトドアウエア, under sports: some sellers file jackets and gloves here
 ]
 
 [brands.rick_owens]

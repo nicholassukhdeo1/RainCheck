@@ -117,7 +117,9 @@ They find listings the seller did not tag with the brand, and listings outside t
 Their results are added to the brand page's, each listing is kept once, and every gate checks them all.
 Each brand gets its three most common spellings, even when one finds nothing extra today (D95).
 Yahoo also matches similar words, so put a text in quotation marks when that finds too much: `'"KOUNTRY"'` finds 178 listings, and `KOUNTRY` finds every "country".
-A listing without the brand's Yahoo tag is kept only if it is in one of the `[clothing] section_ids` and its title names the brand, in any spelling (RC-29, D96).
+A listing without the brand's Yahoo tag is kept only if it is in one of the `[clothing] section_ids` and its title contains the brand's name or one of its `name_searches` (RC-29, D96).
+Case, spaces, punctuation, and accents do not matter, and a listing with no category data skips the section check.
+`[clothing]` is required as soon as one brand has name searches.
 This filter is loose on purpose, so a listing that only mentions the brand can still get through; remove unwanted ones with negative keywords.
 An invalid file stops the run before anything is fetched, and the error lists every problem at once.
 List changes are proposed in a pull request, and nothing edits the file automatically.

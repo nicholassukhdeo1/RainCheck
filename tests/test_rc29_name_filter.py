@@ -10,6 +10,7 @@ from rc24b_html import category_path, make_listing
 KAPITAL = 106095
 FASHION = category_path((0, "オークション"), (23000, "ファッション"))
 JEWELRY = category_path((0, "オークション"), (23140, "アクセサリー、時計"))
+OUTDOOR = category_path((0, "オークション"), (24698, "スポーツ、レジャー"), (24802, "アウトドアウエア"))
 CARS = category_path((0, "オークション"), (26318, "自動車、オートバイ"))
 
 
@@ -30,6 +31,26 @@ def check(title, path=FASHION, **fields):
 ])
 def test_the_name_may_be_anywhere_and_in_any_spelling(title):
     assert check(title) == (True, "brand name in the title")
+
+
+@pytest.mark.parametrize("name, title", [
+    ("vetements", "VÊTEMENTS hoodie"),
+    ("ナンバーナイン", "ナンバ-ナイン tee"),  # a hyphen typed for the long vowel mark
+    ("ナンバーナイン", "ナンバ―ナイン tee"),  # a dash
+    ("ナンバーナイン", "ﾅﾝﾊﾞｰﾅｲﾝ tee"),
+])
+def test_accents_and_long_vowel_marks_do_not_matter(name, title):
+    assert gate(names=(name,)).check(make_listing(title=title, categoryPath=FASHION)).passed
+
+
+def test_japanese_voicing_marks_do_matter():
+    assert not gate(names=("ビズビム",)).check(make_listing(title="ヒスヒム", categoryPath=FASHION)).passed
+
+
+def test_quotation_marks_reach_yahoo():
+    from watch.yahoo_source import build_name_search_url
+
+    assert "&p=%22KOUNTRY%22&" in build_name_search_url('"KOUNTRY"')
 
 
 @pytest.mark.parametrize("title", ["Wrangler jeans", "TOYO OPEN COUNTRY", "capital"])
@@ -140,6 +161,15 @@ def test_a_search_without_a_letter_or_digit_is_rejected(tmp_path):
         load(tmp_path, data_with(["DRKSHDW", "--"]))
 
 
+def test_a_brand_name_without_a_letter_or_digit_is_rejected_when_it_has_searches(tmp_path):
+    from watch.config import WatchConfigError
+
+    data = data_with(["DRKSHDW"])
+    data["brands"]["rick_owens"]["name"] = "--"
+    with pytest.raises(WatchConfigError, match=r"rick_owens\.name: the name of a brand with name searches needs"):
+        load(tmp_path, data)
+
+
 def test_the_committed_settings_keep_real_pieces_and_drop_junk():
     from watch.config import load_watch_config
     from watch.pipeline import build_shared_gates
@@ -150,9 +180,10 @@ def test_the_committed_settings_keep_real_pieces_and_drop_junk():
         listing = make_listing(title=title, categoryPath=path, price=20000)
         return all(each.check(listing).passed for each in build_shared_gates(config, config.brands[brand]))
 
-    assert config.clothing.section_ids == (23000, 23140)
+    assert config.clothing.section_ids == (23000, 23140, 24802)
     assert passes("number_nine", "SUPREME シュプリーム × NUMBER (N)INE ナンバーナイン 25AW SWEAT PANT")
     assert passes("number_nine", "NUMBER(N)INE 06SS ring", JEWELRY)
+    assert passes("visvim", "VISVIM ビズビム レザー グローブ", OUTDOOR)
     assert passes("undercover", "UNDER COVER ISM 02AW jacket")
     assert passes("kapital", "KOUNTRY◆長袖シャツ")
     assert not passes("undercover", "ジムニー エンジンアンダーカバー", CARS)
