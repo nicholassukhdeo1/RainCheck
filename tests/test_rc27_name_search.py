@@ -240,6 +240,7 @@ def test_the_committed_name_searches():
         "visvim": ("visvim", "ビズビム", "ヴィズヴィム"),
         "vetements": ("ヴェトモン", "vetements", "ヴェットモン"),
         "chrome_hearts": ("クロムハーツ", "chrome hearts", "matty boy"),
+        "supreme": ("supreme", "シュプリーム", "シュープリーム"),
     }
 
 

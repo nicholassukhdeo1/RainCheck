@@ -1,6 +1,6 @@
 ---
 name: add-brand
-description: Add a brand to RainCheck, or add or change a brand's name searches. Use whenever the user proposes a new brand to watch (Issey Miyake, Hysteric Glamour, Supreme), asks which spellings to search for, or asks whether a search needs quotation marks.
+description: Add a brand to RainCheck, or add or change a brand's name searches. Use whenever the user proposes a new brand to watch (Issey Miyake, Hysteric Glamour), asks which spellings to search for, or asks whether a search needs quotation marks.
 ---
 
 # Add a brand to RainCheck
@@ -13,8 +13,8 @@ It reads Yahoo slowly, changes nothing, and sends nothing.
 - **The brand page:** the number after `brand_id=` in its Yahoo address.
 - **A minimum price,** if they want one.
   Never guess it, and never reuse another brand's (D87).
-- **Known trouble:** fakes, unwanted collabs, or trusted sellers only (Supreme, D86).
-  A brand with many fakes can have a category limit, price and bid rules, and banned or trusted sellers, as Chrome Hearts has (RC-30).
+- **Known trouble:** fakes, unwanted collabs, or trusted sellers only.
+  A brand with many fakes can have a category limit, price and bid rules, and banned or trusted sellers, as Chrome Hearts has (RC-30); Supreme uses price and bid rules alone (D105, D106).
   Never put a seller ID in this repository, because it is public; `src/seller_hash.py` turns a seller's page address into the lines for the config.
 
 ## 2. Find the spellings
@@ -65,7 +65,7 @@ Ask about every skip word: each list change needs their approval (D14).
 In a worktree, never in the main checkout (D70):
 
 1. Add the brand to `config/watches.toml`, with a comment for anything surprising.
-2. Update the pinned settings in `tests/test_watched_brands.py`, `tests/test_rc24b_config.py`, and `tests/test_rc27_name_search.py`.
+2. Update the pinned settings in `tests/test_watched_brands.py`, `tests/test_rc24b_config.py`, `tests/test_rc27_name_search.py`, and `tests/test_rc24c2b_item_types.py`, and for a brand with price and bid rules also `tests/test_rc30c_chrome_hearts_on.py`.
 3. Update the brand lists in `README.md`, `CLAUDE.md`, and `AGENTS.md`.
 4. Run all the tests, then the real daily command on a copy of the database with the sender replaced.
 5. Open a pull request, and save the decision on the Notion page "Design Decisions".

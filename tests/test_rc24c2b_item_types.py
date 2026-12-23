@@ -358,6 +358,9 @@ def test_c12_a_brand_without_type_words_loads_and_runs(tmp_path):
         ("undercover", [
             "not_womens", "negative_keywords", "min_price", "name_match", "item_type", "banned_seller", "strict_brand",
         ]),
+        ("supreme", [
+            "not_womens", "negative_keywords", "name_match", "price_bids", "item_type", "banned_seller", "strict_brand",
+        ]),
         ("chrome_hearts", [
             "not_womens", "negative_keywords", "name_match", "category_match", "price_bids", "item_type",
             "banned_seller",
@@ -373,7 +376,7 @@ def test_c13_item_type_is_the_last_gate_before_the_seller_ban_for_every_brand(ke
 
 def test_c13_the_table_above_covers_every_committed_brand():
     assert set(committed().brands) == {
-        "rick_owens", "kapital", "number_nine", "undercover", "visvim", "vetements", "chrome_hearts",
+        "rick_owens", "kapital", "number_nine", "undercover", "visvim", "vetements", "chrome_hearts", "supreme",
     }
 
 
@@ -479,7 +482,7 @@ def varied_listings():
 
 
 @pytest.mark.parametrize(
-    "key", ["rick_owens", "kapital", "number_nine", "undercover", "visvim", "vetements", "chrome_hearts"]
+    "key", ["rick_owens", "kapital", "number_nine", "undercover", "visvim", "vetements", "chrome_hearts", "supreme"]
 )
 def test_c14_every_listing_passes_item_type_and_every_brand_keeps_the_same_survivors(key):
     from watch.pipeline import build_shared_gates, run_shared_stage

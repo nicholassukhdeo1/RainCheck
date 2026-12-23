@@ -113,9 +113,10 @@ With `RAINCHECK_DRY_RUN` on, `--email` prints the email and marks nothing.
 ### The config file
 
 `config/watches.toml` holds the watch settings, and the brand ID on the command line must name a brand in it.
-It watches Rick Owens (`103538`), Kapital (`106095`), Number Nine (`115256`), Undercover (`103696`), Visvim (`105731`), Vetements (`164094`), and Chrome Hearts (`100710`).
+It watches Rick Owens (`103538`), Kapital (`106095`), Number Nine (`115256`), Undercover (`103696`), Visvim (`105731`), Vetements (`164094`), Chrome Hearts (`100710`), and Supreme (`106605`).
 Chrome Hearts has many fakes, so only its men's clothing is watched, over ¥35,000 with a bid or over ¥10,000 with more than 5 bids.
-The one exception is a trusted store, whose Chrome Hearts listings need only a bid (RC-30), unless it is something nobody wants from any brand, such as socks.
+Supreme gets many bids, so it is kept only at ¥25,250 or more, or over ¥20,000 with more than 20 bids.
+A trusted store is the one exception to the Chrome Hearts rules: its Chrome Hearts listings need only a bid (RC-30), unless it is something nobody wants from any brand, such as socks.
 The file lists the women's category IDs and negative keywords that apply to every brand, such as socks (`靴下`), and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, its own negative keywords, an optional minimum price, an optional list of name searches, and optional type words.
 Each negative keyword has an optional `unless` list of exceptions, a reason, and the date it was added.
 For example, `風` (as in "-style", a lookalike) has the exceptions `風合い` (texture) and `防風` (windproof), so those titles are not removed.

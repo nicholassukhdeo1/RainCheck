@@ -382,3 +382,21 @@ The project is locked to Region `us-east-2`.
 - **Touches:** see docs/specs/RC-31-retry-failed-brand.md; `src/watch_run.py`, `src/watch/bids_email.py`, `src/local_runner.py`, new `src/state_files.py`, `README.md`, tests (no schema change)
 - **Why:** On 2026-12-22 one lost connection meant no Rick Owens for the day.
 - **Scope:** The next hourly start checks only the failed brands, and the subject of its email says RETRY (D100).
+
+### RC-32: Watch Supreme under Nick's two buckets
+
+- **Size:** S
+- **Depends on:** RC-30 merged, whose price and bid rules it uses
+- **Touches:** `config/watches.toml`, `README.md`, tests (no code and no schema change); no spec, because it is configuration only and decided in D105 and D106
+- **Why:** Supreme had 124 listings with bids on 2026-12-23, twice as many as the other seven brands send together, and most are cheap.
+- **Scope:** Keep a Supreme listing at ¥25,250 or more with at least 1 bid, or over ¥20,000 with more than 20 bids (D105).
+  Any seller who is not banned counts (D106).
+
+### RC-33: Check prices again in an auction's last minutes
+
+- **Size:** L, needs a spec and a price sample first
+- **Depends on:** RC-32, and probably the website
+- **Why:** Many auctions stay cheap until the last 10 minutes and then jump, for example from ¥10,000 to ¥40,000, so the daily check at 19:00 misses them.
+- **Scope:** For brands like Supreme, keep watching a listing that fails only the price and bid rules, check its price again near its end, and alert when it passes.
+  One check with 10 minutes left can miss a later jump, and a bid near the end can extend the auction.
+- **Open questions:** one late check or repeated ones, whether the alert is for buying or for learning what is wanted, and where it is shown (Notion, Design Decisions, Pending).
