@@ -399,12 +399,12 @@ def test_rc34_an_update_that_hangs_is_ended_after_a_limit(web, monkeypatch):
     # after the update's own 20 minutes, which it checks between brands
     assert 20 * 60 < web.module.UPDATE_KILL_SECONDS <= 40 * 60
     pid = stubborn(web, monkeypatch)
-    monkeypatch.setattr(web.module, "UPDATE_KILL_SECONDS", 1)
+    monkeypatch.setattr(web.module, "UPDATE_KILL_SECONDS", 4)  # time enough for the process to start
     assert started(web.port)["running"]
     child = None
     try:
         child = pid()
-        wait_for(lambda: not status(web.port)["running"], "the update is over", timeout=10)
+        wait_for(lambda: not status(web.port)["running"], "the update is over", timeout=30)
         assert not alive(child)
     finally:
         if child and alive(child):
