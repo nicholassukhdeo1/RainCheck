@@ -138,15 +138,15 @@ FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 # The look Nick approved in the mockup. A missing photo's words get their own size, because .frame has 0.
 # A photo without a safe address is an <a> without href, which must not look like a link.
 STYLE = """
-body{font:16px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;color:#2f2c2b;display:flex;flex-wrap:wrap;gap:32px}
-div{width:240px}
-.photo{margin-bottom:8px;display:flex;width:240px;height:240px;align-items:center;justify-content:center}
+body{font:14px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;color:#2f2c2b;max-width:920px;margin:8px auto;padding:0 8px;display:grid;grid-template-columns:repeat(auto-fill,122px);justify-content:center;gap:24px 11px}
+body>p{grid-column:1/-1}
+.photo{margin-bottom:8px;display:flex;height:122px;align-items:center;justify-content:center}
 .frame{position:relative;display:block;font-size:0}
-img{max-width:240px;max-height:240px}
-.none{display:flex;width:240px;height:240px;align-items:center;justify-content:center;font-size:16px}
+img{max-width:122px;max-height:122px}
+.none{display:flex;width:122px;height:122px;align-items:center;justify-content:center;text-align:center;font-size:14px}
 .new{position:absolute;top:0;right:0;padding:2.5px 4px;background:#fff;color:#ccc;border-left:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;font:13px/1.2 "Courier New",Courier,monospace}
 .uncertain{background:#e9173d;color:#fff;border:0}
-#update{flex:0 0 100%}
+#update{grid-column:1/-1}
 #update[hidden]{display:none}
 progress{display:block;width:240px;height:8px;margin-top:4px;accent-color:#e9173d}
 progress[hidden]{display:none}
@@ -154,7 +154,7 @@ p{margin:4px 0}
 a{color:#0f55e8;text-decoration:none}
 a:hover{text-decoration:underline}
 a:not([href]){color:inherit;text-decoration:none}
-.price{font-size:24px;font-weight:bold;line-height:1.3}
+.price{font-size:18px;font-weight:bold;line-height:1.3}
 .time{display:flex;align-items:center;gap:4px}
 .time svg{color:#6c6a69}
 .left{color:#e9173d;font-variant-numeric:tabular-nums}
