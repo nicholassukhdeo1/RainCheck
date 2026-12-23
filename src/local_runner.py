@@ -5,6 +5,7 @@ as child processes of the existing commands.  launchd starts an attempt at login
 the top of every hour; the stamps make every start after the first one cheap and safe.
 A brand that the watch job could not check is tried again by a later start (RC-31).
 A job that reads Yahoo holds yahoo.lock, and waits up to 10 minutes while a price update of the website has it (RC-34c).
+After a good day's watch job it starts seller_lookup.py, which takes the lock itself (RC-34d).
 
 Commands:
     python src/local_runner.py run [--now]   one attempt
@@ -50,6 +51,8 @@ JOB_TIMEOUT_SECONDS = 1800
 WATCH_TIMEOUT_SECONDS_PER_BRAND = 900
 # After SIGTERM, how long a child gets to exit before SIGKILL.
 KILL_GRACE_SECONDS = 10
+# The seller lookup stops itself after 10 minutes; this ends one that hangs (RC-34d).
+SELLER_LOOKUP_TIMEOUT_SECONDS = 900
 TAIL_LINES = 20
 # One runaway line (for example a dry-run HTML email) must not fill a notice email.
 TAIL_LINE_CHARS = 500
@@ -928,6 +931,22 @@ def _run_retry(settings, window, job, brands, execute, current, notify, stop):
             _report(notify, settings, stop, problem(outcome, False, result))
 
 
+def _start_seller_lookup(settings, window, execute, stop):
+    """Start the website's seller lookup after the day's check (RC-34d).
+
+    Its result changes nothing: no stamp, no notice, no second try, and not the attempt's return value.
+    A step of its own, so that one which hangs cannot turn a sent email into a failed job.
+    """
+    if stop.requested or sendemail.is_dry_run():
+        return
+    # only when the email left, and no brand waits for a retry
+    if not _stamp_exists(settings, window.key, "watch") or _retry_is_waiting(settings, window.key):
+        return
+    root = Path(settings.repo_root)
+    argv = [sys.executable, str(root / "src" / "seller_lookup.py")]
+    _execute(settings, execute, Job("sellers", argv, root, SELLER_LOOKUP_TIMEOUT_SECONDS))
+
+
 def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
     # The jobs read the same .env; loading it here also lets it set RAINCHECK_LOCAL_JOBS and the DB path.
     load_dotenv(dotenv_path=Path(settings.repo_root) / ".env", override=False)
@@ -1063,6 +1082,10 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
                     timeout_seconds=job.timeout_seconds,
                 )
             _report(notify, settings, stop, notice)
+
+    # after all stamps and notices, and only in an attempt that ran the watch job or its retry
+    if any(job.name in ("watch", RETRY_JOB) for job in pending):
+        _start_seller_lookup(settings, window, execute, stop)
 
     still_pending = any(not _stamp_exists(settings, window.key, job.name) for job in jobs)
     retry_waiting = watch_job is not None and bool(_retry_is_waiting(settings, window.key))

@@ -1544,6 +1544,11 @@ def _apply_website_changes(conn, plan, check_day: str) -> None:
         "ON CONFLICT (auction_id) DO NOTHING",
         [(row.auction_id, check_day) for row in changes.save],
     )
+    # a seller is forgotten with their last listing, in the same transaction, so no name is left behind (RC-34d)
+    conn.execute(
+        "DELETE FROM website_sellers WHERE seller_id NOT IN "
+        "(SELECT seller_id FROM website_listings WHERE seller_id IS NOT NULL)"
+    )
 
 
 def save_website_check(check_day: str, next_update_at: datetime, problem: str | None, plan) -> None:
@@ -1643,12 +1648,37 @@ def get_website_rows() -> list[dict]:
     with closing(get_read_only_connection()) as conn:
         rows = conn.execute(
             "SELECT l.auction_id, l.url, l.title, l.price_yen, l.image_url, l.end_time, l.seller_id, "
-            "l.seller_rating, l.read_at, l.missing, l.bid_count, f.check_day AS added_day, s.first_check_day, s.check_day "
+            "l.seller_rating, l.read_at, l.missing, l.bid_count, f.check_day AS added_day, s.first_check_day, s.check_day, "
+            "w.name AS seller_name, w.review_count "
             "FROM website_listings l "
+            "LEFT JOIN website_sellers w ON w.seller_id = l.seller_id "
             "LEFT JOIN website_first_added f ON f.auction_id = l.auction_id "
             "LEFT JOIN website_state s ON s.id = 1"
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def get_website_seller_rows() -> list[dict]:
+    """Every listing with a seller ID, and when that seller was last looked up, or None (RC-34d)."""
+    with closing(get_read_only_connection()) as conn:
+        rows = conn.execute(
+            "SELECT l.seller_id, l.url, l.end_time, l.missing, w.read_at "
+            "FROM website_listings l "
+            "LEFT JOIN website_sellers w ON w.seller_id = l.seller_id "
+            "WHERE l.seller_id IS NOT NULL"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_website_seller(seller_id: str, name: str, review_count: int, read_at: datetime) -> None:
+    """Add or replace one seller's username and number of reviews (RC-34d)."""
+    stamp = _aware_utc(read_at, "read_at").isoformat()
+    with closing(get_connection()) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO website_sellers (seller_id, name, review_count, read_at) VALUES (?,?,?,?)",
+            (seller_id, name, review_count, stamp),
+        )
+        conn.commit()
 
 
 def get_known_listing_urls(urls: Iterable[str]) -> set[str]:
