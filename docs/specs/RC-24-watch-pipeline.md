@@ -1,6 +1,6 @@
 # RC-24: Watch pipeline (listing finding)
 
-**Status:** RC-24a merged in [PR #43](https://github.com/nicholassukhdeo1/RainCheck/pull/43) on 2026-11-28; RC-24b has its own spec, `docs/specs/RC-24b-shared-gates.md`, and is merged; RC-24c is split into RC-24c1 (`docs/specs/RC-24c1-bids-email.md`, merged) and RC-24c2 (`docs/specs/RC-24c2-types-and-skip-lists.md`, a draft waiting for approval); RC-24d and RC-24e are outlines and each needs its own spec and approval
+**Status:** RC-24a merged in [PR #43](https://github.com/nicholassukhdeo1/RainCheck/pull/43) on 2026-11-28; RC-24b has its own spec, `docs/specs/RC-24b-shared-gates.md`, and is merged; RC-24c is split into RC-24c1 (`docs/specs/RC-24c1-bids-email.md`, merged) and RC-24c2 (`docs/specs/RC-24c2-types-and-skip-lists.md`, approved, being built in pieces); RC-24d and RC-24e are outlines and each needs its own spec and approval
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, split into RC-24a, RC-24b, RC-24c1, RC-24c2, RC-24d, and RC-24e
 
 **Resolved, 2026-11-28:** Nick approved this spec for RC-24a and authorized continuing on `rc-24-watch-pipeline`.
@@ -97,7 +97,7 @@ The eight RC-24a implementation choices (package layout, the `Listing` model, th
 | **RC-24a** (this spec, full) | Walking skeleton: most-bid source, `Listing` record, gate interface, bids above zero gate, a command that prints survivors and a funnel line. | No | No |
 | **RC-24b** (outline) | Shared gates (not women's, negative keywords, seller blocklist), the watch config file, and gate reason recording in new tables. | Yes (`src/schema.sql`, `src/db.py`) | No |
 | **RC-24c1** (own spec) | Bids email: every new survivor of the shared gates, emailed once per brand, with report-once storage and a preview. | Yes (`src/schema.sql`, `src/db.py`) | No (it changes the local Mac runner) |
-| **RC-24c2** (own spec, draft) | Skip lists, item types, and watch routing, in four pull requests. | No | No (it changes the local Mac run) |
+| **RC-24c2** (own spec) | Skip lists, item types, and watch routing, in four pull requests. | No | No (it changes the local Mac run) |
 | **RC-24d** (outline) | Switch the daily Lambda to the watch pipeline, packaged as a container image. | Possibly `src/db.py` | Yes |
 | **RC-24e** (outline) | Park the old pricing and deal code in its own folder with its tests still running. | Yes (`src/db.py` imports) | Yes (redeploy) |
 
@@ -655,7 +655,7 @@ Until RC-24c2 adds watches, "once per watch" means once per brand.
 
 ### RC-24c2: type classifier, watch routing, watch gates
 
-The draft spec is `docs/specs/RC-24c2-types-and-skip-lists.md`, and it replaces this outline once approved.
+The approved spec is `docs/specs/RC-24c2-types-and-skip-lists.md`, and it replaces this outline.
 It needs no schema change, although the "Touches" line below expected one.
 
 - **Classifier:** the `auto_type.py` keyword rule first, the TF-IDF plus logistic regression model as fallback, as settled.

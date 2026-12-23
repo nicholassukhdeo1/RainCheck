@@ -62,6 +62,41 @@ unless = ["風合い", "防風"]  # 風合い = texture, 防風 = windproof
 reason = "-style: marks a lookalike; 8 of 9 labeled titles with it are replicas"
 added = 2026-11-28
 
+[[brands.rick_owens.negative_keywords]]
+keyword = "hexa"
+reason = "Hexa is a line nobody wants (D80)"
+added = 2026-12-23
+
+[[brands.rick_owens.negative_keywords]]
+keyword = "adidas"
+reason = "adidas collabs are not wanted, whatever the item (D80)"
+added = 2026-12-23
+
+[[brands.rick_owens.negative_keywords]]
+keyword = "アディダス"
+reason = "adidas in Japanese"
+added = 2026-12-23
+
+[[brands.rick_owens.negative_keywords]]
+keyword = "veja"
+reason = "Veja collabs are not wanted (D80)"
+added = 2026-12-23
+
+[[brands.rick_owens.negative_keywords]]
+keyword = "ヴェジャ"
+reason = "Veja in Japanese"
+added = 2026-12-23
+
+[[brands.rick_owens.negative_keywords]]
+keyword = "converse"
+reason = "Converse collabs are not wanted (D80)"
+added = 2026-12-23
+
+[[brands.rick_owens.negative_keywords]]
+keyword = "コンバース"
+reason = "Converse in Japanese"
+added = 2026-12-23
+
 [brands.kapital]
 name = "Kapital"
 yahoo_brand_id = "106095"
