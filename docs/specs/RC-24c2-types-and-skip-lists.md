@@ -1,6 +1,6 @@
 # RC-24c2: Item types, watches, and skip lists
 
-**Status:** Approved by Nick on 2026-12-23; RC-24c2a is merged in [PR #65](https://github.com/nicholassukhdeo1/RainCheck/pull/65), RC-24c2b is being built, and RC-24c2d needs its own spec (D83)
+**Status:** Approved by Nick on 2026-12-23; RC-24c2a is merged in [PR #65](https://github.com/nicholassukhdeo1/RainCheck/pull/65), RC-24c2b is in [PR #67](https://github.com/nicholassukhdeo1/RainCheck/pull/67), and RC-24c2d needs its own spec (D83)
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, piece RC-24c2 (from the outline in `docs/specs/RC-24-watch-pipeline.md`)
 
 ## Summary
@@ -451,7 +451,7 @@ A listing with no watch always fails `item_type` (D81): the reason is `unsure (<
 ## Test plan
 
 - **Fixtures:** the saved page, the labeled data (read only), and pages built with `tests/rc24_pages.py`; the six stuffed titles are written into the tests.
-- **New files:** `tests/test_rc24c2a_skip_words.py`, `tests/test_rc24c2b_types.py`, `tests/test_rc24c2c_watches.py`, and `tests/test_rc24c2d_model.py`.
+- **New files:** `tests/test_rc24c2a_skip_words.py`, `tests/test_rc24c2b_item_types.py`, `tests/test_rc24c2c_watches.py`, and `tests/test_rc24c2d_model.py`.
 - Tests replace the page fetch, photos, and `send_email`; nothing reaches the network, Gmail, or the real database.
 - The normal test run does not need scikit-learn: criteria 31 and 32 use a fake model, and criterion 35 is run by the verifier.
 

@@ -637,7 +637,7 @@ def test_c15_c16_only_the_brands_that_passed_a_shared_listing_decide_its_type(ty
     from watch.item_type import TypeRule
 
     # Rick Owens removes r1 for its skip word, and its rule raises on s3; Kapital passes both
-    shared = record("r1", 2, "風 widget")
+    shared = record("r1", 1, "風 widget")  # last on both pages, which must stay sorted by bids
     typed.yahoo.pages = {
         brand: make_page([*TYPED_PAGES[brand], *([shared] if brand in (RICK, KAPITAL) else [])]) for brand in TYPED_PAGES
     }
