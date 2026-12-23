@@ -169,14 +169,17 @@ A command run by hand, such as a preview, does not take the lock, as today.
 - A good read of a brand changes only that brand's rows.
   A passing listing is added or replaced.
   One that was read but no longer passes is removed, and one whose gate raised an error keeps its old row.
-  One that was not found gets `missing = 1`.
-- Rows past their end time plus 15 minutes, and rows of brands no longer in the config, are deleted.
+  One that was not found gets `missing = 1`, or is deleted if it has no end time, because it would never leave.
+- Rows past their end time plus 15 minutes, and rows of brands no longer in the config, are deleted at each save, also when the brand of an expired row could not be read.
+  When no brand could be read there is no save, so they wait.
 - A listing found by several brands is shown once: a row that is not missing first, then the one read last.
 
 ### The daily job
 
 - The runner passes `--website-day <date>`, the day its stamps use, to the daily job and to retries.
   Without this flag, `watch_run.py` leaves the website tables alone, so a run by hand changes nothing.
+  A dry run changes nothing either, also with the flag.
+- A check in which every brand worked allows an update 30 minutes after it finished, and one with a failed brand after one hour.
 - The website step is the last one, after the email and the failed-brands file, whatever their result.
 - If it fails, it changes nothing, prints `Error: could not update the website (<class name>)`, and turns exit code 0 into 3.
   The runner sends its usual notice and never repeats the email.
@@ -302,7 +305,7 @@ All are tested offline with made-up sellers, a fake clock, and a fake Yahoo.
 1. `goodRating` `"99.8%"` is read as the rating; a missing one, `"101%"`, `"good"`, and a number give `None`, and the listing is still read.
 2. Databases at versions 5 and 7 reach 8 with every existing row unchanged, a fresh one has the same shape, and a second run changes nothing.
 3. A listing emailed on an earlier day and read again has today's price and end time, and `missing` is 0.
-4. When one brand fails, its rows are unchanged and the other brands are updated; when every brand fails, no listing row, first day, or check day changes.
+4. When one brand fails, its rows are unchanged, except expired ones, and the other brands are updated; when every brand fails, no listing row, first day, or check day changes.
 5. A listing that no longer passes is removed, one whose gate raised keeps its row, one not found gets `missing = 1`, and one found again gets 0.
 6. A row is deleted at the first save more than 15 minutes after its end time, or after its brand left the config.
 7. The runner passes `--website-day` to the daily job and to retries, also after midnight; without it, or in a preview, no website row changes.

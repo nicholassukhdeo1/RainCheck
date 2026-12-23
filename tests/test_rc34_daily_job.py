@@ -512,3 +512,47 @@ def test_rc34_c9_a_failed_website_step_changes_nothing_at_all(site, capsys, fail
     stored = listing_rows(site.db)
     assert stored[(RICK, "r1")]["price_yen"] == 44000 and (RICK, "r2") not in stored
     assert stored[(KAPITAL, "k2")]["missing"] == 1 and (UNDERCOVER, "u9") in stored
+
+
+# ---------------------------------------------------------------- settled after the first tests were written
+
+
+def test_rc34_an_expired_row_of_a_failed_brand_is_deleted_when_another_brand_was_read(site):
+    site.yahoo.pages[KAPITAL] = page_of(item("k1", end=(site.clock.now + timedelta(hours=2)).isoformat()), item("k2"))
+    site.check(DAY1)
+    next_day(site)
+    offline(site, KAPITAL)
+    assert site.check(DAY2) == 3
+    kapital = {auction for brand, auction in listing_rows(site.db) if brand == KAPITAL}
+    assert kapital == {"k2"}
+
+
+def test_rc34_a_listing_without_an_end_time_that_is_not_found_is_deleted(site):
+    site.yahoo.pages[RICK] = page_of(item("r1", end=None), item("r2"))
+    site.check(DAY1)
+    next_day(site)
+    site.yahoo.pages[RICK] = page_of()
+    site.check(DAY2)
+    rick = {auction: row["missing"] for (brand, auction), row in listing_rows(site.db).items() if brand == RICK}
+    assert rick == {"r2": 1}
+
+
+def test_rc34_a_dry_run_changes_no_website_row_even_with_the_day(site, monkeypatch):
+    monkeypatch.setenv("RAINCHECK_DRY_RUN", "1")
+    site.check(DAY1)
+    assert snapshot(site.db) == EMPTY
+
+
+def test_rc34_a_check_with_a_failed_brand_allows_an_update_after_one_hour(site):
+    offline(site, KAPITAL)
+    assert site.check(DAY1) == 3
+    assert instant(state(site.db)["next_update_at"]) == site.clock.now + timedelta(hours=1)
+
+
+def test_rc34_a_check_in_which_every_brand_failed_moves_only_the_next_update(site):
+    site.check(DAY1)
+    next_day(site)
+    offline(site, *BRANDS)
+    assert site.check(DAY2) == 1
+    assert instant(state(site.db)["next_update_at"]) == site.clock.now + timedelta(hours=1)
+    assert state(site.db)["check_day"] == DAY1
