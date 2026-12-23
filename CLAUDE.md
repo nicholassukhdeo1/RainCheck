@@ -34,6 +34,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - `src/schema.sql` defines the tables at the latest schema version (`SCHEMA_VERSION` in `src/db.py` is the source of truth); `src/db.py` holds every database function and the versioned migrations.
 - `src/yahoo_scrape.py` scrapes Yahoo and emails deals.
 - `src/local_runner.py` is the local daily runner for macOS: launchd starts it, it runs the eBay, deal, and watch jobs with per-job daily stamps, and it emails every problem (RC-25).
+  `src/state_files.py` holds the small JSON files that it shares with the watch job (RC-31).
 - `src/ebay_pricing.py` computes each item's market price from the eBay Browse API and stores it.
 - `src/catalog.json` is seed input; jobs read tracked items from the database.
 - `docs/BACKLOG.md` is the prioritized feature list; `docs/specs/` holds one approved spec per feature.

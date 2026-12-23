@@ -67,6 +67,8 @@ These follow from the rules above and change none of them.
 
 - **No promise that cannot be kept:** the runner passes `--failed-file` to the first run only when another hourly start fits before midnight.
   Without it, the email says "could not be checked today." as before, so a run by hand is unchanged too.
+  One limit is accepted: a first run that starts before the last hourly start and ends after it has already made the promise.
+  Its notice then says "Will retry today: no" and names the brand, and the retry is stamped as given up.
 - **What the retry email names:** the subject and the first line name the brands that worked this time.
   A brand that failed again gets its own line, "Kapital still could not be checked.", without a promise.
 - **Exit codes of a retry** are those of a normal run: 1 when nothing was sent, 3 when it was sent but a brand failed again.
@@ -82,7 +84,7 @@ These follow from the rules above and change none of them.
 - **The stamp's reserved space (D68)** is set aside for `watch-retry` too, because it sends email.
 - **Only unknown brand IDs in the file** means there is nothing to retry: no job, no stamp, and no notice.
 - **`watch` taken out of `RAINCHECK_LOCAL_JOBS`** also stops a waiting retry.
-- **An old file from an earlier attempt on the same day** is removed before the first run starts.
+- **Old retry files of the same day** (list, count, and stamp) are removed before a first run starts, for example after its stamp was deleted by hand.
 - **The time limit** of `watch-retry` is computed from the brands it checks.
 
 ### The subject
@@ -97,6 +99,7 @@ The reminder about a failed review page still comes first after that.
 | --- | --- |
 | `src/watch_run.py` | `--failed-file` and `--retry` |
 | `src/watch/bids_email.py` | The retry subject and first line, and the new words in the first email |
+| `src/state_files.py` | New: the shared atomic JSON write, and the failed-brands file |
 | `src/local_runner.py` | The `watch-retry` job, its stamp, its line in `status`, and the notice's "Will retry today" |
 | `README.md`, `docs/usage.md`, `docs/BACKLOG.md`, `CLAUDE.md`, `AGENTS.md` | The new behavior |
 | Tests | See "Test plan" |

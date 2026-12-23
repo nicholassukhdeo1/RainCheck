@@ -348,13 +348,13 @@ The window closes at your Mac's local midnight.
 If the Mac was off or asleep when the window opened, the run starts as soon as the Mac is back on, as long as that is before midnight.
 There is no catch-up for a missed evening: if the Mac is off from the opening time until midnight, that day has no run, and the next morning does not make it up.
 A job that fails is retried every hour on the hour until it succeeds or the window closes, which gives a failing job at most 5 attempts in winter and 4 in summer.
-Every failed attempt sends you an email.
+Every failed attempt sends you an email, except a failed retry of single brands, which is described below.
 A brand added to the config after the day's email was sent is first checked the next day.
 A watch run that finishes with errors (exit code 3) counts as done for the day, so its email is never sent twice, but you are still emailed about the problem.
 If some brands could not be checked, the next hourly start checks only those brands again (RC-31).
 The first email says "RainCheck will try again within the next hours.", and what a retry finds comes in a second email whose subject starts with `RainCheck RETRY:` and names the brands.
 A retry that finds nothing new still sends a short email, and a listing that was already emailed is never repeated.
-A brand gets at most 3 retries, one per hourly start and fewer when midnight comes first.
+A brand gets at most 3 retries, one per start (hourly, or at login) and fewer when midnight comes first.
 Then RainCheck gives up for the day and sends one problem email that names the missed brands.
 A gate error or a review page failure is not retried, because it is not a connection problem.
 If every brand fails, nothing was sent, so the whole watch run is repeated with a normal subject.
@@ -447,7 +447,7 @@ rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch.json"
 ```
 
 Only the job without a stamp runs.
-A new watch run starts its own list of failed brands, but if the day already had retries, also delete `<date>.watch-retry.json` and `<date>.watch-retry-count.json`, or the new failures are not retried in full.
+A new watch run also clears that day's retry files, so its failed brands get their own 3 retries.
 Be careful with the deal job: deleting `<date>.deals.json` lets the next run email the deals again.
 Deleting a watch stamp is safe after a normal run: the next run emails only the listings not yet marked as emailed.
 The exception is a stamp that says `sent_then_failed` (exit code 4): its listings were emailed but not marked, so the next run emails them again.

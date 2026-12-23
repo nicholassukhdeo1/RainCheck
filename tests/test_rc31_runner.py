@@ -737,3 +737,168 @@ def test_rc31_c15_status_has_no_retry_line_on_a_day_without_failures(lr, setting
     write_stamp(settings, DAY, "watch")
     write_failed(settings, [RICK], day="2026-12-21")
     assert not [line for line in status(lr, settings, capsys, 19) if "watch-retry" in line]
+
+
+# ---------------------------------------------------------------- added after the review
+
+
+def test_rc31_c9_a_retry_that_sleeps_past_midnight_gives_up_with_a_notice(lr, settings, cfg, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lr, "_elapsed_seconds", lambda: clock[0])
+    scripted, notifier = Scripted(lr, settings), FakeNotifier()
+
+    def execute(job):
+        if job.name == "watch-retry":
+            clock[0] += 2.5 * 3600
+        return scripted(job)
+
+    attempt(lr, settings, dec22(19), execute, notifier)
+    attempt(lr, settings, dec22(22), execute, notifier)
+    (notice,) = notices_of(notifier, "watch-retry")
+    assert notice.outcome == "gave_up" and "Rick Owens" in notice.output_tail
+    assert read_json(retry_stamp(settings))["outcome"] == "gave_up"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS has this clock difference")
+def test_rc31_the_elapsed_clock_counts_sleep(lr):
+    import time
+
+    assert lr._elapsed_seconds() >= time.monotonic() - 1
+    assert abs(lr._elapsed_seconds() - time.clock_gettime(time.CLOCK_MONOTONIC)) < 1
+
+
+def test_rc31_c14_a_first_run_that_outlasts_the_last_start_gives_up_with_one_notice(
+    lr, settings, cfg, monkeypatch, capsys
+):
+    clock = [0.0]
+    monkeypatch.setattr(lr, "_elapsed_seconds", lambda: clock[0])
+    scripted, notifier = Scripted(lr, settings), FakeNotifier()
+
+    def execute(job):
+        clock[0] += 15 * 60
+        return scripted(job)
+
+    assert attempt(lr, settings, dec22(22, 50), execute, notifier) == 0
+    (notice,) = notifier.notices
+    assert (notice.job, notice.will_retry) == ("watch", False)
+    assert read_json(retry_stamp(settings))["outcome"] == "gave_up"
+    assert not any("pending" in line for line in status(lr, settings, capsys, 23) if "retry" in line)
+
+
+def test_rc31_c9_a_watch_run_repeated_by_hand_gets_fresh_retries(lr, settings, cfg):
+    execute, notifier = Scripted(lr, settings, retries=[(0, [])]), FakeNotifier()
+    attempt(lr, settings, dec22(19), execute, notifier)
+    attempt(lr, settings, dec22(20), execute, notifier)
+    stamp_path(settings, DAY, "watch").unlink()
+    assert attempt(lr, settings, dec22(21), execute, notifier) == 1
+    assert not retry_stamp(settings).exists() and not count_path(settings).exists()
+    assert notifier.notices[-1].will_retry is True
+    attempt(lr, settings, dec22(22), execute, notifier)
+    assert execute.names == ["watch", "watch-retry"] * 2
+
+
+def test_rc31_c12_a_config_broken_during_a_retry_does_not_end_the_retries(lr, settings, cfg, monkeypatch):
+    from watch import config as watch_config
+
+    scripted = Scripted(lr, settings, first=(3, [RICK, KAPITAL]), retries=[(3, [KAPITAL]), (0, [])])
+    real, broken = watch_config.load_watch_config, [False]
+
+    def load(*args, **kwargs):
+        if broken[0]:
+            raise watch_config.WatchConfigError("broken")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(watch_config, "load_watch_config", load)
+
+    def execute(job):
+        broken[0] = len(scripted.jobs) == 1  # the first retry
+        return scripted(job)
+
+    attempt(lr, settings, dec22(19), execute)
+    attempt(lr, settings, dec22(20), execute)
+    assert not retry_stamp(settings).exists()
+    broken[0] = False
+    attempt(lr, settings, dec22(21), execute)
+    assert scripted.names == ["watch", "watch-retry", "watch-retry"]
+
+
+def test_rc31_c9_a_stop_during_the_last_retry_does_not_give_up(lr, settings, cfg):
+    import signal
+
+    scripted, notifier = Scripted(lr, settings), FakeNotifier()
+    for hour in (19, 20, 21):
+        attempt(lr, settings, dec22(hour), scripted, notifier)
+    stop = lr.StopRequest()
+
+    def execute(job):
+        stop.handler(signal.SIGTERM, None)
+        return scripted(job)
+
+    lr.run_attempt(
+        now=dec22(22), settings=settings, execute=execute, notify=notifier, preflight=no_preflight_problem, stop=stop
+    )
+    assert not retry_stamp(settings).exists()
+    assert notices_of(notifier, "watch-retry") == []
+    attempt(lr, settings, dec22(23), scripted, notifier)
+    assert scripted.names == ["watch"] + ["watch-retry"] * 3  # no fourth try
+    assert [notice.outcome for notice in notices_of(notifier, "watch-retry")] == ["gave_up"]
+
+
+def test_rc31_c11_exit_4_on_the_last_retry_with_a_brand_left_sends_both_notices(lr, settings, cfg):
+    execute = Scripted(lr, settings, first=(3, [RICK, KAPITAL]), retries=[(4, [KAPITAL])])
+    notifier = FakeNotifier()
+    attempt(lr, settings, dec22(22), execute, notifier)
+    attempt(lr, settings, dec22(23), execute, notifier)
+    found = [(notice.outcome, notice.will_retry) for notice in notices_of(notifier, "watch-retry")]
+    assert found == [("sent_then_failed", False), ("gave_up", False)]
+
+
+def test_rc31_c11_exit_4_with_an_unchanged_file_is_reported_as_unrecorded(lr, settings, cfg):
+    execute, notifier = Scripted(lr, settings, retries=[(4, KEEP)]), FakeNotifier()
+    attempt(lr, settings, dec22(19), execute, notifier)
+    attempt(lr, settings, dec22(20), execute, notifier)
+    assert [notice.outcome for notice in notices_of(notifier, "watch-retry")] == ["sent_then_failed"]
+    assert retry_stamp(settings).exists()
+
+
+def test_rc31_c6_a_failed_retry_with_no_brand_left_is_not_stamped(lr, settings, cfg):
+    execute, notifier = Scripted(lr, settings, retries=[(1, [])]), FakeNotifier()
+    attempt(lr, settings, dec22(19), execute, notifier)
+    attempt(lr, settings, dec22(20), execute, notifier)
+    assert not retry_stamp(settings).exists()
+    assert [notice.outcome for notice in notices_of(notifier, "watch-retry")] == ["failed"]
+
+
+def test_rc31_c14_another_jobs_notice_does_not_promise_a_brand_retry(lr, settings, cfg, monkeypatch):
+    monkeypatch.setenv("RAINCHECK_LOCAL_JOBS", "deals,watch")
+    write_stamp(settings, DAY, "watch")
+    write_failed(settings, [RICK])
+    scripted, notifier = Scripted(lr, settings), FakeNotifier()
+
+    def execute(job):
+        if job.name == "deals":
+            return lr.JobResult(exit_code=4, timed_out=False, output_tail="")
+        return scripted(job)
+
+    attempt(lr, settings, dec22(20), execute, notifier)
+    (notice,) = notices_of(notifier, "deals")
+    assert notice.will_retry is False
+
+
+def test_rc31_c13_a_give_up_whose_stamp_cannot_be_saved_does_not_claim_an_email_was_sent(
+    lr, settings, cfg, monkeypatch
+):
+    execute, notifier = Scripted(lr, settings), FakeNotifier()
+    attempt(lr, settings, dec22(22), execute, notifier)
+    real = os.replace
+
+    def refuse(src, dst, *args, **kwargs):
+        if str(dst).endswith(".watch-retry.json"):
+            raise OSError(28, "simulated disk full")
+        return real(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", refuse)
+    attempt(lr, settings, dec22(23), execute, notifier)
+    outcomes = {notice.outcome: notice.output_tail for notice in notices_of(notifier, "watch-retry")}
+    assert set(outcomes) == {"stamp_failed", "gave_up"}
+    assert "email was sent" not in outcomes["stamp_failed"]

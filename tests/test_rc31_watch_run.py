@@ -116,6 +116,7 @@ def test_rc31_c2_no_file_in_a_dry_run(env, failed_file, monkeypatch):
     lose(env, RICK)
     assert env.run(first_args(failed_file)) == 3
     assert not failed_file.exists()
+    assert "will try again" not in env.sender.calls[-1].text
 
 
 def test_rc31_c13_a_file_that_cannot_be_written_keeps_exit_3_and_is_said_in_the_output(env, tmp_path, capsys):

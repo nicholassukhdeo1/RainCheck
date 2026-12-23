@@ -81,7 +81,7 @@ OUTCOME_NOTES = {
     "finished_with_errors": "The watch run finished but reported errors. It counts as done for today.",
     "sent_then_failed": (
         "The email was sent, then a later step failed. It will not be sent again today, "
-        "but the next day's email may repeat some of its listings."
+        "but a later email may repeat some of its listings."
     ),
     "stamp_failed": "The job finished but its completion stamp could not be written.",
     "gave_up": "RainCheck stopped trying for today. The brands named below were not checked.",
@@ -235,6 +235,14 @@ def _next_hour(instant, zone):
     """The next on-the-hour instant after `instant`, which is when launchd starts the runner again."""
     top_of_hour = instant.astimezone(zone).replace(minute=0, second=0, microsecond=0)
     return top_of_hour.astimezone(dt.timezone.utc) + dt.timedelta(hours=1)
+
+
+def _elapsed_seconds():
+    """A clock that never jumps and, on macOS, keeps counting while the Mac sleeps.
+
+    time.monotonic() stops during sleep there, so a job that slept past midnight would seem to end before it.
+    """
+    return monotonic_time.clock_gettime(monotonic_time.CLOCK_MONOTONIC)
 
 
 def _will_retry(instant, window, settings):
@@ -735,11 +743,14 @@ def _stamp_or_notice(settings, window, job, outcome, result, started_at, finishe
             will_retry = False
             text += "; the reserved file was renamed into its place, so the email will not be sent again"
         except OSError as rename_error:
+            text += f" and the reserved file could not be renamed either ({type(rename_error).__name__}). "
+            if outcome == "gave_up":
+                text += "Free disk space, or this notice may come again at the next hourly start."
+                return Notice(window.key, job.name, "stamp_failed", result.exit_code, text, will_retry)
             # Name the exact value: an empty RAINCHECK_LOCAL_JOBS means all three jobs, so "remove watch"
             # could turn the old deal email back on.
             keep = "watch" if job.name == "deals" else "ebay"
             text += (
-                f" and the reserved file could not be renamed either ({type(rename_error).__name__}). "
                 "The email was sent and may be sent again at the next hourly start. "
                 f"To prevent that, free disk space, or set RAINCHECK_LOCAL_JOBS={keep} in .env"
             )
@@ -766,23 +777,28 @@ def _report(notify, settings, stop, notice):
 
 
 def _prepare_first_watch_run(settings, window, job, started_at):
-    """Drop an older file of the same day, and ask for a new one only if a retry could still run."""
+    """Drop the day's older retry files, and ask for a new list only if a retry could still run."""
     path = _failed_path(settings, window.key)
-    try:
-        path.unlink(missing_ok=True)
-    except OSError as error:
-        _log(settings, f"could not remove the old watch-failed file ({type(error).__name__})")
+    cleared = True
+    # They are left over when the watch stamp was deleted by hand; an old stamp or count would block a new retry.
+    for old in (path, _retry_count_path(settings, window.key), _stamp_path(settings, window.key, RETRY_JOB)):
+        try:
+            old.unlink(missing_ok=True)
+        except OSError as error:
+            cleared = False
+            _log(settings, f"could not remove the old {old.name} ({type(error).__name__})")
     # Without the file the email makes no promise of a retry.
-    if not _will_retry(started_at, window, settings):
+    if not cleared or not _will_retry(started_at, window, settings):
         return job
     return dataclasses.replace(job, argv=job.argv + ["--failed-file", str(path)])
 
 
-def _run_retry(settings, window, job, execute, current, notify, stop):
+def _run_retry(settings, window, job, brands, execute, current, notify, stop):
     """One retry of the failed brands (RC-31), including the decision to give up for the day."""
     listed_before = _listed_brand_ids(settings, window.key)
     used = _retries_used(settings, window.key)
     started_at = current()
+    names = ", ".join(brand.name for brand in brands)
 
     def problem(outcome, will_retry, result):
         return Notice(
@@ -795,22 +811,22 @@ def _run_retry(settings, window, job, execute, current, notify, stop):
         if notice is not None:
             _report(notify, settings, stop, notice)
 
-    def give_up(brands, result, finished_at):
-        names = ", ".join(brand.name for brand in brands)
-        _log(settings, f"{job.name}: giving up for {window.key}; not checked: {names}")
+    def give_up(missed, result, finished_at):
+        missed_names = ", ".join(brand.name for brand in missed)
+        _log(settings, f"{job.name}: giving up for {window.key}; not checked: {missed_names}")
         stamp("gave_up", result, finished_at)
-        tail = f"Not checked today: {names}.\n\n{result.output_tail}".strip()
+        tail = f"Not checked today: {missed_names}.\n\n{result.output_tail}".strip()
         _report(notify, settings, stop, problem("gave_up", False, dataclasses.replace(result, output_tail=tail)))
 
     if used >= MAX_RETRIES:
-        give_up(_waiting_brands(settings, window.key), JobResult(None, False, ""), started_at)
+        give_up(brands, JobResult(None, False, ""), started_at)
         return
     try:
         # Counted before the job starts, so a crash still uses up a retry.
         state_files.write_json_atomically(_retry_count_path(settings, window.key), {"count": used + 1})
     except OSError as error:
         _log(settings, f"could not save the {job.name} count ({type(error).__name__})")
-        text = f"The retry did not run because its count could not be saved ({type(error).__name__})."
+        text = f"The retry of {names} did not run because its count could not be saved ({type(error).__name__})."
         will_retry = _will_retry(started_at, window, settings)
         _report(notify, settings, stop, problem("failed", will_retry, JobResult(None, False, text)))
         return
@@ -818,10 +834,12 @@ def _run_retry(settings, window, job, execute, current, notify, stop):
     result = _execute(settings, execute, job)
     finished_at = current()
     outcome = classify(job.name, result)
-    left = _waiting_brands(settings, window.key)
+    listed_after = _listed_brand_ids(settings, window.key)
+    # Compared with the brands loaded before the job: a config broken meanwhile must not look like "none left".
+    left = [brand for brand in brands if brand.yahoo_brand_id in listed_after]
     last_try = used + 1 >= MAX_RETRIES or not _will_retry(finished_at, window, settings)
 
-    if outcome != "failed" and left and _listed_brand_ids(settings, window.key) == listed_before:
+    if outcome != "failed" and left and listed_after == listed_before:
         # A sent retry always shortens the list, so an unchanged one was not saved: stop here.
         stamp(outcome, result, finished_at)
         told = outcome if outcome == "sent_then_failed" else "file_not_updated"
@@ -845,7 +863,7 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
     # The jobs read the same .env; loading it here also lets it set RAINCHECK_LOCAL_JOBS and the DB path.
     load_dotenv(dotenv_path=Path(settings.repo_root) / ".env", override=False)
     problem = None
-    jobs, watch_problem, pending, watch_job = [], None, [], None
+    jobs, watch_problem, pending, watch_job, waiting = [], None, [], None, []
     try:
         kinds = select_kinds(os.environ.get("RAINCHECK_LOCAL_JOBS"))
     except JobSelectionError as error:
@@ -863,11 +881,11 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
             _log(settings, f"every selected job is done for {window.key}; nothing to do")
             return 0
 
-    started = monotonic_time.monotonic()
+    started = _elapsed_seconds()
 
     def current():
         # `now` is when the attempt began; a long job moves "now" forward.
-        return now + dt.timedelta(seconds=monotonic_time.monotonic() - started)
+        return now + dt.timedelta(seconds=_elapsed_seconds() - started)
 
     if sendemail.is_dry_run():
         _log(settings, "DRY RUN is on: no email is sent")
@@ -930,7 +948,7 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
                 )
                 continue
         if job.name == RETRY_JOB:
-            _run_retry(settings, window, job, execute, current, notify, stop)
+            _run_retry(settings, window, job, waiting, execute, current, notify, stop)
             _remove_reserve(settings, window.key, job.name)
             continue
         started_at = current()
@@ -952,8 +970,15 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
                 continue
             # Exit 3 and exit 4 from the watch job, and exit 4 from deals, are done for the day, so they are not retried.
             # A watch run that left a failed brand behind is retried too, for that brand only.
-            comes_again = outcome == "failed" or (job.name == "watch" and bool(_waiting_brands(settings, window.key)))
-            retry = comes_again and _will_retry(finished_at, window, settings)
+            brands_wait = job.name == "watch" and bool(_retry_is_waiting(settings, window.key))
+            start_fits = _will_retry(finished_at, window, settings)
+            retry = (outcome == "failed" or brands_wait) and start_fits
+            if brands_wait and not start_fits:
+                # The run outlasted the last hourly start. This notice names the brands, so only the stamp is missing.
+                try:
+                    _write_stamp(settings, window.key, RETRY_JOB, "gave_up", None, finished_at, finished_at)
+                except OSError as error:
+                    _log(settings, f"could not write the stamp for {RETRY_JOB} ({type(error).__name__})")
             notice = Notice(
                 window.key,
                 job.name,

@@ -378,6 +378,6 @@ The project is locked to Region `us-east-2`.
 
 - **Size:** S
 - **Depends on:** RC-26 merged; built after RC-30, which changes the same files
-- **Touches:** see docs/specs/RC-31-retry-failed-brand.md; `src/watch_run.py`, `src/watch/bids_email.py`, `src/local_runner.py`, `README.md`, tests (no schema change)
+- **Touches:** see docs/specs/RC-31-retry-failed-brand.md; `src/watch_run.py`, `src/watch/bids_email.py`, `src/local_runner.py`, new `src/state_files.py`, `README.md`, tests (no schema change)
 - **Why:** On 2026-12-22 one lost connection meant no Rick Owens for the day.
 - **Scope:** The next hourly start checks only the failed brands, and the subject of its email says RETRY (D100).
