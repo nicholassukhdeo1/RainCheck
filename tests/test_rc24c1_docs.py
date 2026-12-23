@@ -152,7 +152,10 @@ def test_rc24c1_backlog_entry_is_split_into_c1_and_c2():
     assert "L (split into RC-24a, RC-24b, RC-24c1, RC-24c2, RC-24d, and RC-24e;" in entry
     assert "**Touches (RC-24c1):**" in entry
     assert "docs/specs/RC-24c1-bids-email.md" in entry
-    later = [line for line in entry.splitlines() if "Touches (later pieces)" in line]
-    assert later and "(RC-24c2)" in later[0] and "(RC-24c)" not in later[0]
+    # RC-24c2 has its own line since its spec was approved
+    (own,) = [line for line in entry.splitlines() if "**Touches (RC-24c2):**" in line]
+    assert "docs/specs/RC-24c2-types-and-skip-lists.md" in own
+    (later,) = [line for line in entry.splitlines() if "Touches (later pieces)" in line]
+    assert "(RC-24d)" in later and "RC-24c" not in later
     assert "RC-24c1 emails each new survivor once, with report-once storage and a preview" in entry
     assert "RC-24c2 adds the type classifier, routing, and per-watch gates" in entry

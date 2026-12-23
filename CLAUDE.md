@@ -4,7 +4,7 @@ RainCheck scrapes Yahoo Auctions Japan for new listings of tracked items and ema
 It benchmarks each listing against a market price computed from active eBay listings.
 It is written in Python with a SQLite database.
 
-RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, RC-30, and RC-31 are merged.
+RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, RC-30, RC-31, and RC-24c2a are merged.
 The AWS Lambda run is paused while the AWS account is suspended, so the daily run moves to the user's Mac through `src/local_runner.py`.
 
 ## Current handoff (2026-12-23)
@@ -24,7 +24,10 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - To add a brand or change its name searches, follow `.claude/skills/add-brand/SKILL.md`; its check, `src/brand_check.py`, decides which spellings need quotation marks.
 - RC-31 (`docs/specs/RC-31-retry-failed-brand.md`), merged in [PR #64](https://github.com/nicholassukhdeo1/RainCheck/pull/64), tries a brand that could not be checked again at the next hourly starts, at most 3 times (D100, D101).
   What a retry finds comes in a second email whose subject starts with `RainCheck RETRY:`.
-- The next feature is RC-24c2 (the type classifier, routing, and per-watch gates), whose draft spec is on branch `rc-24c2-types-skip-lists` and waits for the user's approval.
+- RC-24c2 (`docs/specs/RC-24c2-types-and-skip-lists.md`, approved on 2026-12-23) is built in pieces.
+  RC-24c2a, merged in [PR #65](https://github.com/nicholassukhdeo1/RainCheck/pull/65), blocks Hexa, adidas, Veja, and Converse for Rick Owens (D80).
+  Next is RC-24c2b (item types in the email), which needs the local branch `remove-seller-ids` merged first; pushing that branch needs the user's yes.
+  Then comes RC-24c2c (one daily page for listings without a type, D81, D103), after the user has checked the types for a few days.
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
   Never upload a local database over the production one.
 - Settled decisions are on the Notion page "Design Decisions"; do not reopen them unless new facts come up.
