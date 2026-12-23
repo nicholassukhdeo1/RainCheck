@@ -22,6 +22,7 @@ It is Python 3 with a SQLite database.
 - `src/matching.py` holds the one shared keyword matcher used by both jobs.
 - `src/sendemail.py` sends email over SMTP, or prints it when `RAINCHECK_DRY_RUN` is set.
 - `src/local_runner.py` is the local daily runner for macOS: launchd starts it, it runs the eBay, deal, and watch jobs with per-job daily stamps, and it emails every problem (RC-25).
+  It also holds `yahoo.lock`, which keeps its Yahoo jobs and a price update of the website from reading at the same time (RC-34c).
 - `src/website_server.py` serves the local website of everything still open, on `127.0.0.1:8734` (RC-34b); its box rules and page are in `src/watch/website.py`.
 - `scripts/capture_fixtures.py` records live Yahoo and eBay fixtures; only a human runs it (it needs real credentials).
 - `docs/BACKLOG.md` is the prioritized feature list; `docs/specs/` holds one approved spec per feature.
@@ -161,8 +162,8 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-33 in `docs/BACKLOG.md`, price checks in an auction's last minutes, needs the user's decisions and a price sample first.
      RC-34 (`docs/specs/RC-34-website.md`, a website of everything still open) is approved and built in pieces.
      RC-34a, merged in [PR #70](https://github.com/nicholassukhdeo1/RainCheck/pull/70), stores what the website shows; the Mac's database has been at schema version 8 since 2026-12-23.
-     RC-34b, the server and the page (`src/website_server.py`), is built in [PR #71](https://github.com/nicholassukhdeo1/RainCheck/pull/71).
-     Next is RC-34c, the price update when the page is opened.
+     RC-34b, the server and the page (`src/website_server.py`), is merged in [PR #71](https://github.com/nicholassukhdeo1/RainCheck/pull/71) and was installed on the Mac on 2026-12-23.
+     RC-34c, the price update when the page is opened, is built in [PR #72](https://github.com/nicholassukhdeo1/RainCheck/pull/72).
      Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 8" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.

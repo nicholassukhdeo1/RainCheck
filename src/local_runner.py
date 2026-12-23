@@ -4,6 +4,7 @@ One attempt runs the jobs that have no completion stamp for today, in a fixed or
 as child processes of the existing commands.  launchd starts an attempt at login and at
 the top of every hour; the stamps make every start after the first one cheap and safe.
 A brand that the watch job could not check is tried again by a later start (RC-31).
+A job that reads Yahoo holds yahoo.lock, and waits up to 10 minutes while a price update of the website has it (RC-34c).
 
 Commands:
     python src/local_runner.py run [--now]   one attempt
@@ -13,6 +14,7 @@ Commands:
 """
 
 import argparse
+import contextlib
 import dataclasses
 import datetime as dt
 import fcntl
@@ -67,6 +69,12 @@ RETRY_JOB = "watch-retry"
 MAX_RETRIES = 3
 # Jobs that send email: their stamps get reserved space (D68).
 EMAIL_JOBS = ("deals", "watch", RETRY_JOB)
+# The jobs that read Yahoo, so they never run beside a price update of the website (RC-34c).
+YAHOO_JOBS = ("deals", "watch", RETRY_JOB)
+# Then the job goes ahead: an update may delay the daily check, but never cancel it.
+YAHOO_LOCK_WAIT_SECONDS = 600
+# Price updates stop this long before the window opens, until the daily check is done.
+UPDATE_STOPS_BEFORE_WINDOW = dt.timedelta(minutes=30)
 
 # These macOS folders are privacy protected: a launchd job cannot read them (D64).
 PROTECTED_FOLDERS = (
@@ -317,20 +325,59 @@ def _ensure_state_dir(settings):
         os.chmod(state_dir, 0o700)
 
 
-# ---- The lock (D56) --------------------------------------------------------------------------------
+# ---- The locks (D56, RC-34c) --------------------------------------------------------------------------------
 
 
-def _take_lock(settings):
-    """Return an open lock file descriptor, or None when another runner holds the lock."""
-    _ensure_state_dir(settings)
-    fd = os.open(Path(settings.state_dir) / "runner.lock", os.O_CREAT | os.O_RDWR, 0o600)
+def _try_lock(path):
+    """An open descriptor that holds the lock on this file, or None while something else holds it."""
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         # The operating system drops a flock when the process dies, so the lock cannot go stale.
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         os.close(fd)
         return None
+    except BaseException:
+        os.close(fd)
+        raise
     return fd
+
+
+def _take_lock(settings):
+    """Return an open lock file descriptor, or None when another runner holds the lock."""
+    _ensure_state_dir(settings)
+    return _try_lock(Path(settings.state_dir) / "runner.lock")
+
+
+def try_yahoo_lock(settings):
+    """Like _take_lock, for yahoo.lock: one reader of Yahoo at a time, the runner or a price update."""
+    _ensure_state_dir(settings)
+    return _try_lock(Path(settings.state_dir) / "yahoo.lock")
+
+
+@contextlib.contextmanager
+def _yahoo_turn(settings, job_name, stop):
+    """Hold yahoo.lock around a job that reads Yahoo, after waiting for a running price update."""
+    fd = None
+    if job_name in YAHOO_JOBS:
+        deadline = _elapsed_seconds() + YAHOO_LOCK_WAIT_SECONDS
+        try:
+            fd = try_yahoo_lock(settings)
+            if fd is None:
+                _log(settings, f"yahoo.lock is taken, so {job_name} waits")
+            while fd is None and not stop.requested and _elapsed_seconds() < deadline:
+                monotonic_time.sleep(POLL_SECONDS)
+                fd = try_yahoo_lock(settings)
+            if fd is None and not stop.requested:
+                _log(settings, f"yahoo.lock is still taken, so {job_name} goes ahead")
+        except Exception as error:
+            # The lock only protects Yahoo from two readers; a broken one must never cost the daily email.
+            _log(settings, f"could not use yahoo.lock ({type(error).__name__}), so {job_name} goes ahead")
+    try:
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 # ---- Job selection and the job list (D51, D66, D67) ------------------------------------------------
@@ -450,6 +497,14 @@ def _retries_used(settings, day):
     # A counter that cannot be read counts as used up, so it can never cause endless tries.
     _log(settings, f"the {RETRY_JOB} count file is damaged, so no retry is left")
     return MAX_RETRIES
+
+
+def daily_check_is_due(now, settings):
+    """True from 18:30 until the day's check is stamped and no retry waits: then no price update reads Yahoo (RC-34c)."""
+    window = schedule_window(now, settings)
+    if now < window.opens_at - UPDATE_STOPS_BEFORE_WINDOW:
+        return False
+    return not _stamp_exists(settings, window.key, "watch") or bool(_retry_is_waiting(settings, window.key))
 
 
 # ---- Database preflight (D49) ----------------------------------------------------------------------
@@ -940,70 +995,74 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
     for job in pending:
         if stop.requested:
             break
-        # Only the jobs that send email need a reserve: the eBay job is safe to rerun if its stamp is lost.
-        reserved = job.name in EMAIL_JOBS
-        if reserved:
-            try:
-                _write_reserve(settings, window.key, job.name)
-            except OSError as error:
-                _log(settings, f"could not reserve the stamp for {job.name} ({type(error).__name__})")
-                _send(
-                    notify,
-                    settings,
-                    Notice(
-                        window.key,
-                        job.name,
-                        "failed",
-                        None,
-                        "The email was not sent because its completion stamp could not be saved "
-                        f"({type(error).__name__}).",
-                        _will_retry(current(), window, settings),
-                    ),
-                )
-                continue
-        if job.name == RETRY_JOB:
-            _run_retry(settings, window, job, waiting, execute, current, notify, stop)
-            _remove_reserve(settings, window.key, job.name)
-            continue
-        started_at = current()
-        if job.name == "watch":
-            job = _prepare_first_watch_run(settings, window, job, started_at)
-        result = _execute(settings, execute, job)
-        finished_at = current()
-        outcome = classify(job.name, result)
-        notice = None
-        if outcome != "failed":
-            # Even when a signal arrived while the job ran, a complete outcome is stamped.
-            notice = _stamp_or_notice(
-                settings, window, job, outcome, result, started_at, finished_at, reserved
-            )
-        if reserved:
-            _remove_reserve(settings, window.key, job.name)
-        if notice is None:
-            if outcome == "ok":
-                continue
-            # Exit 3 and exit 4 from the watch job, and exit 4 from deals, are done for the day, so they are not retried.
-            # A watch run that left a failed brand behind is retried too, for that brand only.
-            brands_wait = job.name == "watch" and bool(_retry_is_waiting(settings, window.key))
-            start_fits = _will_retry(finished_at, window, settings)
-            retry = (outcome == "failed" or brands_wait) and start_fits
-            if brands_wait and not start_fits:
-                # The run outlasted the last hourly start. This notice names the brands, so only the stamp is missing.
+        # Before the start time is taken, so the retry and stamp decisions see the time after the wait.
+        with _yahoo_turn(settings, job.name, stop):
+            if stop.requested:
+                break
+            # Only the jobs that send email need a reserve: the eBay job is safe to rerun if its stamp is lost.
+            reserved = job.name in EMAIL_JOBS
+            if reserved:
                 try:
-                    _write_stamp(settings, window.key, RETRY_JOB, "gave_up", None, finished_at, finished_at)
+                    _write_reserve(settings, window.key, job.name)
                 except OSError as error:
-                    _log(settings, f"could not write the stamp for {RETRY_JOB} ({type(error).__name__})")
-            notice = Notice(
-                window.key,
-                job.name,
-                outcome,
-                result.exit_code,
-                result.output_tail,
-                retry,
-                timed_out=result.timed_out,
-                timeout_seconds=job.timeout_seconds,
-            )
-        _report(notify, settings, stop, notice)
+                    _log(settings, f"could not reserve the stamp for {job.name} ({type(error).__name__})")
+                    _send(
+                        notify,
+                        settings,
+                        Notice(
+                            window.key,
+                            job.name,
+                            "failed",
+                            None,
+                            "The email was not sent because its completion stamp could not be saved "
+                            f"({type(error).__name__}).",
+                            _will_retry(current(), window, settings),
+                        ),
+                    )
+                    continue
+            if job.name == RETRY_JOB:
+                _run_retry(settings, window, job, waiting, execute, current, notify, stop)
+                _remove_reserve(settings, window.key, job.name)
+                continue
+            started_at = current()
+            if job.name == "watch":
+                job = _prepare_first_watch_run(settings, window, job, started_at)
+            result = _execute(settings, execute, job)
+            finished_at = current()
+            outcome = classify(job.name, result)
+            notice = None
+            if outcome != "failed":
+                # Even when a signal arrived while the job ran, a complete outcome is stamped.
+                notice = _stamp_or_notice(
+                    settings, window, job, outcome, result, started_at, finished_at, reserved
+                )
+            if reserved:
+                _remove_reserve(settings, window.key, job.name)
+            if notice is None:
+                if outcome == "ok":
+                    continue
+                # Exit 3 and exit 4 from the watch job, and exit 4 from deals, are done for the day, so they are not retried.
+                # A watch run that left a failed brand behind is retried too, for that brand only.
+                brands_wait = job.name == "watch" and bool(_retry_is_waiting(settings, window.key))
+                start_fits = _will_retry(finished_at, window, settings)
+                retry = (outcome == "failed" or brands_wait) and start_fits
+                if brands_wait and not start_fits:
+                    # The run outlasted the last hourly start. This notice names the brands, so only the stamp is missing.
+                    try:
+                        _write_stamp(settings, window.key, RETRY_JOB, "gave_up", None, finished_at, finished_at)
+                    except OSError as error:
+                        _log(settings, f"could not write the stamp for {RETRY_JOB} ({type(error).__name__})")
+                notice = Notice(
+                    window.key,
+                    job.name,
+                    outcome,
+                    result.exit_code,
+                    result.output_tail,
+                    retry,
+                    timed_out=result.timed_out,
+                    timeout_seconds=job.timeout_seconds,
+                )
+            _report(notify, settings, stop, notice)
 
     still_pending = any(not _stamp_exists(settings, window.key, job.name) for job in jobs)
     retry_waiting = watch_job is not None and bool(_retry_is_waiting(settings, window.key))

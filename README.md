@@ -267,6 +267,7 @@ It also passes `--website-day <date>`, so that what passed is saved for the loca
 That is the last step of the run, after the email, and a run by hand without the flag leaves the website tables alone.
 If it fails, it changes nothing and prints `Error: could not update the website (<class name>)`.
 Exit code 4 wins over 1, and 1 wins over 3.
+The website updates its prices with `--all-brands --update-website` (RC-34c); see [Updating the prices](#updating-the-prices-rc-34c).
 The command checks one Yahoo brand ID per run, or every configured brand with `--all-brands`.
 
 ## Upgrading a database to schema version 8
@@ -380,6 +381,7 @@ If every brand fails, nothing was sent, so the whole watch run is repeated with 
 A watch run whose email was sent but not marked (exit code 4) is also done for the day; a later email can repeat those listings once, and the notice says so.
 A watch run whose email Gmail refused exits 1 and is retried at the next start, which fetches the page again and sends the listings still on it.
 Two runs never overlap: a second runner sees the lock and exits quietly.
+A job that reads Yahoo (the deal job, the watch job, or a retry) also waits while the website is updating its prices, at most 10 minutes, and then goes ahead (RC-34c).
 Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
 The one exception: a stop that lands after Gmail accepted the digest (or a bids email) but before the job finished can lead to a second digest, or a repeated bids email, at the next start.
 A job that was already finishing with a complete result is still marked done.
@@ -449,7 +451,7 @@ tail -f ~/Library/Logs/RainCheck/runner.log
 ### Where things are stored
 
 - `STATE_DIR` is `~/Library/Application Support/RainCheck/`, or `RAINCHECK_STATE_DIR` if set.
-  It holds the lock file and one small stamp file per job per day in `stamps/`, such as `2026-12-20.deals.json`.
+  It holds two lock files (`runner.lock`, and `yahoo.lock` for whoever is reading Yahoo) and one small stamp file per job per day in `stamps/`, such as `2026-12-20.deals.json`.
   A stamp's existence means that job is complete for that day.
   On a day with a failed brand it also holds `<date>.watch-failed.json` (the brands still waiting), `<date>.watch-retry-count.json` (the retries used), and, once no brand is waiting or RainCheck gave up, the stamp `<date>.watch-retry.json`.
 - `LOG_DIR` is `~/Library/Logs/RainCheck/`, or `RAINCHECK_LOG_DIR` if set.
@@ -494,16 +496,53 @@ A name that does not exist is reported by email and nothing runs until you fix i
 A bare page of every listing that passed the checks and is still open for bidding: its photo, price, countdown, and seller rating.
 Listings that end soonest come first.
 Only this Mac can open it.
-It shows what the daily runner's latest check stored, and it does not ask Yahoo for anything except the photos.
+It shows the stored listings at once, and opening the page starts a price update.
 Holding the pointer over a price shows when it was read.
 
 A photo may carry one box in its top right corner:
 
-- `new`: the listing was first added by the latest daily check or one of its retries.
+- `new`: the listing was first added by the latest daily check, one of its retries, or a price update after it.
   The very first check gives no `new` boxes, because everything would have one.
-- `uncertain`: the latest good check did not find the listing, and its end time has not come.
+- `uncertain`: the latest good read of its brand did not find the listing, and its end time has not come.
 
 When a countdown reaches zero it says `May have ended`, because a late bid can move the end, and the listing leaves the page 15 minutes later.
+
+### Updating the prices (RC-34c)
+
+Opening or reloading the page starts an update when one is allowed.
+Going back to a tab that is already open starts none, and neither does a visit from a link on another website.
+A bar above the listings moves one step for each brand, and a second tab or a reload joins the running update.
+When it ends, prices, boxes, and listings change in place, and the listing at the top of your window stays where it is.
+
+An update reads the same lists as the daily check, with the same gates, so it can also add listings.
+It sends no email, marks nothing as emailed, stores no run, and writes no review page or daily stamp, so what it finds still comes in the next email.
+
+It asks Yahoo for nothing:
+
+- before the first daily check has filled the tables
+- for 30 minutes after any finished read, also the daily check
+- for one hour after an error from Yahoo (an HTTP error, a timeout, a cut-off connection, or a page that cannot be read), after a daily check with a failed brand, or after an update that crashed
+- for one minute when the Mac could not connect before any brand was done
+- from 18:30 on a winter evening (19:30 in summer), which is 30 minutes before the daily run opens, until that day's watch job is done and no retry waits
+- while the runner or another update is reading Yahoo
+
+An update stops at the first error without trying the other brands.
+It also reads no further brand after 20 minutes, or once 18:30 has come.
+
+The line at the top says:
+
+| Line | Meaning |
+| --- | --- |
+| `updating prices...` | An update is running. |
+| nothing | The last read worked. |
+| `prices not updated` | Yahoo gave an error before any brand was done, or a daily check could read no brand. |
+| `some prices not updated` | Some brands were updated and others were not. |
+| `no connection` | The Mac could not connect. |
+| `waiting for the daily check` | It is after 18:30, and the daily check or its retry is not done. |
+
+A failure line stays, also after a reload, until an update or a daily check in which every brand worked.
+If the daily job is not selected in `RAINCHECK_LOCAL_JOBS`, or the runner is uninstalled, the check is never done, so there are no updates from 18:30 to midnight.
+While `RAINCHECK_DRY_RUN` is on, there are no updates at all.
 
 ### Install and open
 
@@ -526,7 +565,19 @@ To remove it:
 
 ### When it does not work
 
-The log is `website.log` in `~/Library/Logs/RainCheck/` (or `RAINCHECK_LOG_DIR`), with starts, stops, and errors, and never a seller ID, title, or address.
+The log is `website.log` in `~/Library/Logs/RainCheck/` (or `RAINCHECK_LOG_DIR`), with starts, stops, errors, and each update's result, and never a seller ID, title, or address.
+An update leaves two lines, `update started` and, for example, `update ended: result=ok, 8 of 8 brands, exit 0`.
+The result is one of these:
+
+- `ok`: every brand was read.
+- `stopped`: the 20-minute limit or 18:30 came first.
+- `yahoo_error` or `no_connection`: reading a brand failed.
+- `failed`: the database or `yahoo.lock` could not be used.
+- `busy` or `too_soon`: nothing was asked, because the runner or another update was reading, or a waiting rule applied.
+- `none`: the update ended without saying, for example because it was stopped with the server.
+
+`stopping the running update` means the server was stopped while one ran.
+The brands it had already saved stay.
 `website-launchd.log` beside it holds anything printed before the server could log, such as an import error.
 If the page says `The listings could not be read.`, the database is missing, locked, or at another schema version; see [Upgrading a database to schema version 8](#upgrading-a-database-to-schema-version-8).
 If the page does not open at all, port 8734 may be taken by another program: the log says so, and launchd keeps trying.
@@ -557,6 +608,7 @@ src/
   website_server.py                # local website of everything still open, also kept running by launchd
   watch/                           # watch pipeline rules, including the website's rows and page
   state_files.py                   # small JSON files the runner and its jobs keep
+                                   # (the locks, including yahoo.lock, are in local_runner.py)
 tests/                             # offline regression suite and fixtures
 docs/                              # user guides, operations, backlog, and specs
 eval/listing_match/                 # evaluation formats and labeling guide

@@ -1503,59 +1503,64 @@ def recording_watch_emails(marks: Iterable[tuple[str, int, Iterable[str]]], emai
             raise
 
 
-def save_website_check(check_day: str, next_update_at: datetime, everything_worked: bool, plan) -> None:
+def _apply_website_changes(conn, plan, check_day: str) -> None:
+    """Run watch.website.plan_changes on the stored rows and write the result. The caller holds the write lock."""
+    stored = [
+        tuple(row) for row in conn.execute("SELECT yahoo_brand_id, auction_id, end_time FROM website_listings")
+    ]
+    changes = plan(stored)
+    # REPLACE writes a whole new row, so missing goes back to its default of 0
+    conn.executemany(
+        "INSERT OR REPLACE INTO website_listings "
+        "(yahoo_brand_id, auction_id, url, title, price_yen, image_url, end_time, "
+        "seller_id, seller_rating, read_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        [
+            (row.yahoo_brand_id, row.auction_id, row.url, row.title, row.price_yen,
+             row.image_url, row.end_time, row.seller_id, row.seller_rating, row.read_at)
+            for row in changes.save
+        ],
+    )
+    conn.executemany(
+        "UPDATE website_listings SET missing = 1 WHERE yahoo_brand_id = ? AND auction_id = ?",
+        changes.missing,
+    )
+    conn.executemany(
+        "DELETE FROM website_listings WHERE yahoo_brand_id = ? AND auction_id = ?",
+        changes.delete,
+    )
+    # a listing keeps its first day for good, so one that returns later is not new again
+    conn.executemany(
+        "INSERT INTO website_first_added (auction_id, check_day) VALUES (?,?) "
+        "ON CONFLICT (auction_id) DO NOTHING",
+        [(row.auction_id, check_day) for row in changes.save],
+    )
+
+
+def save_website_check(check_day: str, next_update_at: datetime, problem: str | None, plan) -> None:
     """
     Store what one daily check found for the website (RC-34a), in one transaction.
     plan gets (brand ID, auction ID, end time) for every stored row and returns the rows to save,
     mark missing, and delete (watch.website.plan_changes). It runs under the write lock,
     so the rows cannot change between reading them and changing them.
+    problem is None when every brand worked, which takes an earlier failure line away.
     """
     allowed_at = _aware_utc(next_update_at, "next_update_at").isoformat()
 
     with closing(get_connection()) as conn:
         conn.execute("BEGIN IMMEDIATE")
         try:
-            stored = [
-                tuple(row)
-                for row in conn.execute("SELECT yahoo_brand_id, auction_id, end_time FROM website_listings")
-            ]
-            changes = plan(stored)
-            # REPLACE writes a whole new row, so missing goes back to its default of 0
-            conn.executemany(
-                "INSERT OR REPLACE INTO website_listings "
-                "(yahoo_brand_id, auction_id, url, title, price_yen, image_url, end_time, "
-                "seller_id, seller_rating, read_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                [
-                    (row.yahoo_brand_id, row.auction_id, row.url, row.title, row.price_yen,
-                     row.image_url, row.end_time, row.seller_id, row.seller_rating, row.read_at)
-                    for row in changes.save
-                ],
-            )
-            conn.executemany(
-                "UPDATE website_listings SET missing = 1 WHERE yahoo_brand_id = ? AND auction_id = ?",
-                changes.missing,
-            )
-            conn.executemany(
-                "DELETE FROM website_listings WHERE yahoo_brand_id = ? AND auction_id = ?",
-                changes.delete,
-            )
-            # a listing keeps its first day for good, so one that returns later is not new again
-            conn.executemany(
-                "INSERT INTO website_first_added (auction_id, check_day) VALUES (?,?) "
-                "ON CONFLICT (auction_id) DO NOTHING",
-                [(row.auction_id, check_day) for row in changes.save],
-            )
-            # first_check_day is written once; a failure message stays until everything works
+            _apply_website_changes(conn, plan, check_day)
+            # first_check_day is written once
             updated = conn.execute(
-                "UPDATE website_state SET check_day = ?, next_update_at = ?, "
-                "problem = CASE WHEN ? THEN NULL ELSE problem END WHERE id = 1",
-                (check_day, allowed_at, int(everything_worked)),
+                "UPDATE website_state SET check_day = ?, next_update_at = ?, problem = ? WHERE id = 1",
+                (check_day, allowed_at, problem),
             ).rowcount
             if not updated:
                 conn.execute(
-                    "INSERT INTO website_state (id, first_check_day, check_day, next_update_at) VALUES (1,?,?,?)",
-                    (check_day, check_day, allowed_at),
+                    "INSERT INTO website_state (id, first_check_day, check_day, next_update_at, problem) "
+                    "VALUES (1,?,?,?,?)",
+                    (check_day, check_day, allowed_at, problem),
                 )
             conn.commit()
         except BaseException:
@@ -1564,12 +1569,60 @@ def save_website_check(check_day: str, next_update_at: datetime, everything_work
             raise
 
 
-def delay_website_update(next_update_at: datetime) -> None:
-    """No brand could be read: only move the next allowed update. Does nothing before the first check."""
+def delay_website_update(next_update_at: datetime, problem: str | None = None) -> None:
+    """
+    No brand could be read by a daily check: move the next allowed update and set the failure line.
+    Without a problem the line stays. Does nothing before the first check.
+    """
+    allowed_at = _aware_utc(next_update_at, "next_update_at").isoformat()
+    with closing(get_connection()) as conn:
+        conn.execute(
+            "UPDATE website_state SET next_update_at = ?, problem = COALESCE(?, problem) WHERE id = 1",
+            (allowed_at, problem),
+        )
+        conn.commit()
+
+
+def get_website_state() -> dict | None:
+    """The one row that says when an update may start and what failed (RC-34c), or None before the first check."""
+    with closing(get_read_only_connection()) as conn:
+        row = conn.execute("SELECT next_update_at, problem FROM website_state WHERE id = 1").fetchone()
+    return None if row is None else dict(row)
+
+
+def set_website_update(next_update_at: datetime, problem: str | None) -> None:
+    """A price update has ended (RC-34c): store when the next may start and the failure line."""
+    allowed_at = _aware_utc(next_update_at, "next_update_at").isoformat()
+    with closing(get_connection()) as conn:
+        conn.execute(
+            "UPDATE website_state SET next_update_at = ?, problem = ? WHERE id = 1", (allowed_at, problem)
+        )
+        conn.commit()
+
+
+def start_website_update(next_update_at: datetime) -> None:
+    """
+    Store the next allowed time before an update asks Yahoo for anything (RC-34c).
+    The failure line stays as it is until the update ends.
+    """
     allowed_at = _aware_utc(next_update_at, "next_update_at").isoformat()
     with closing(get_connection()) as conn:
         conn.execute("UPDATE website_state SET next_update_at = ? WHERE id = 1", (allowed_at,))
         conn.commit()
+
+
+def save_website_brand(plan) -> None:
+    """One brand of a price update (RC-34c). A new listing belongs to the latest daily check."""
+    with closing(get_connection()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            (check_day,) = conn.execute("SELECT check_day FROM website_state WHERE id = 1").fetchone()
+            _apply_website_changes(conn, plan, check_day)
+            conn.commit()
+        except BaseException:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
 
 
 def get_website_rows() -> list[dict]:
