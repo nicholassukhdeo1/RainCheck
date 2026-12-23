@@ -80,7 +80,7 @@ def _clean_url(value, host, path_prefix):
     return parsed
 
 
-def _image_url(value):
+def safe_image_url(value):
     parsed = _clean_url(value, IMAGE_HOST, "/i/")
     if parsed is None:
         return None
@@ -95,7 +95,7 @@ def _image_url(value):
     return urlunsplit(("https", IMAGE_HOST, parsed.path, query, ""))
 
 
-def _listing_url(value):
+def safe_listing_url(value):
     for host, prefix in (("auctions.yahoo.co.jp", "/jp/auction/"),
                          ("paypayfleamarket.yahoo.co.jp", "/item/")):
         parsed = _clean_url(value, host, prefix)
@@ -212,9 +212,9 @@ def _detail_photo(listing_url, session, budget):
             parser.feed(data.decode("utf-8", errors="replace"))
     except (ValueError, UnicodeError, _DeadlineExceeded, _DeadlineUnavailable, AttributeError):
         return None, "invalid detail page"
-    if _listing_url(parser.identity) != listing_url:
+    if safe_listing_url(parser.identity) != listing_url:
         return None, "detail identity mismatch"
-    return _image_url(parser.photo), "missing detail photo"
+    return safe_image_url(parser.photo), "missing detail photo"
 
 
 def _normalize(data, mime, budget=None):
@@ -270,12 +270,12 @@ def _prepared_from_url(candidate, session, budget):
 
 def prepare_listing_image(listing_url, image_url, *, session=None):
     """Return a normalized photo or None; never use a photo from another listing."""
-    listing = _listing_url(listing_url)
+    listing = safe_listing_url(listing_url)
     if listing is None:
         return None
     session = session or requests
     budget = _current_budget.get() or ImageBudget(deadline=time.monotonic() + 300)
-    candidate = _image_url(image_url)
+    candidate = safe_image_url(image_url)
     if image_url is not None and candidate is None:
         return None
     if candidate:

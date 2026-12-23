@@ -314,10 +314,12 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-On your Mac the database is at version 7, and the hourly runner uses the main checkout, so pulling the new code first would make every start fail its database check and send an email.
+Your Mac has been at version 8 since 2026-12-23, so these steps are for a database that is still at version 7.
+The hourly runner and the website both use the main checkout, so pulling the new code first would make every start of the runner fail its database check and send an email, and the website could not read the listings.
 Run these in order:
 
 1. Stop the runner: `.venv/bin/python src/local_runner.py uninstall`.
+   If the website is installed, stop it too, as for every database upgrade: `.venv/bin/python src/website_server.py uninstall`.
 2. Pull `main`.
 3. Upgrade the database with steps L1 to L4 below, now from version 7 to 8 (L1 requires version 7 on the backup and no website table).
 4. See the email, then start the runner again; both commands are given after L4.
@@ -340,12 +342,13 @@ After L4, on your Mac:
 
 - See the email with `.venv/bin/python src/watch_run.py --yahoo-brand-id 103538 --preview`.
 - Start the runner again with `.venv/bin/python src/local_runner.py install`.
+- If you stopped the website, start it again with `.venv/bin/python src/website_server.py install`.
 
 A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 8 directly.
 After an upgrade from version 6 or older, the first scheduled email carries every current survivor, because `watch_emailed_listings` is new and empty.
 If that day's watch job already has a stamp, that email comes the next day, unless you delete the stamp as described in "Running a job again".
 An upgrade from version 7 does not change the email, and the website tables are filled by the next scheduled check.
-To undo the local upgrade, uninstall the agent, revert the merge, restore the backup from L1 over the database path with the previous release checked out, and install the agent again.
+To undo the local upgrade, stop the website, uninstall the runner's agent, revert the merge, restore the backup from L1 over the database path with the previous release checked out, and install the agent again.
 Keep a copy of the version 8 file first, because watch runs and emailed marks recorded since the backup are lost from the live file, so those listings can be emailed again.
 
 ## Running daily on your Mac (RC-25)
@@ -486,6 +489,48 @@ When RC-24d moves the watch run to AWS, the production `watch_emailed_listings` 
 `RAINCHECK_LOCAL_JOBS` is a comma-separated list of `ebay`, `deals`, and `watch`; unset or empty means all three.
 A name that does not exist is reported by email and nothing runs until you fix it.
 
+## The website on your Mac (RC-34b)
+
+A bare page of every listing that passed the checks and is still open for bidding: its photo, price, countdown, and seller rating.
+Listings that end soonest come first.
+Only this Mac can open it.
+It shows what the daily runner's latest check stored, and it does not ask Yahoo for anything except the photos.
+Holding the pointer over a price shows when it was read.
+
+A photo may carry one box in its top right corner:
+
+- `new`: the listing was first added by the latest daily check or one of its retries.
+  The very first check gives no `new` boxes, because everything would have one.
+- `uncertain`: the latest good check did not find the listing, and its end time has not come.
+
+When a countdown reaches zero it says `May have ended`, because a late bid can move the end, and the listing leaves the page 15 minutes later.
+
+### Install and open
+
+From the main checkout, with the virtual environment of the one-time setup above:
+
+```bash
+.venv/bin/python src/website_server.py install
+```
+
+Then bookmark <http://127.0.0.1:8734/>.
+The server starts at every login, and launchd starts it again whenever it stops.
+After you pull new code, it notices the changed Python files within 10 seconds, stops, and launchd starts the new code.
+A change to `.env` is not noticed, so run `install` again after one.
+
+To remove it:
+
+```bash
+.venv/bin/python src/website_server.py uninstall
+```
+
+### When it does not work
+
+The log is `website.log` in `~/Library/Logs/RainCheck/` (or `RAINCHECK_LOG_DIR`), with starts, stops, and errors, and never a seller ID, title, or address.
+`website-launchd.log` beside it holds anything printed before the server could log, such as an import error.
+If the page says `The listings could not be read.`, the database is missing, locked, or at another schema version; see [Upgrading a database to schema version 8](#upgrading-a-database-to-schema-version-8).
+If the page does not open at all, port 8734 may be taken by another program: the log says so, and launchd keeps trying.
+
 ## Running tests
 
 The suite runs offline, blocks network access, and uses throwaway databases and fake email delivery.
@@ -509,6 +554,8 @@ src/
   eval_matching.py                 # offline keyword and Claude evaluation
   lambda_handler.py                # scheduled AWS entry point
   local_runner.py                  # local daily runner started by macOS launchd
+  website_server.py                # local website of everything still open, also kept running by launchd
+  watch/                           # watch pipeline rules, including the website's rows and page
   state_files.py                   # small JSON files the runner and its jobs keep
 tests/                             # offline regression suite and fixtures
 docs/                              # user guides, operations, backlog, and specs

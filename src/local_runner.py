@@ -257,17 +257,23 @@ def _runner_log_path(settings):
 
 
 def _log(settings, message):
-    """Append one line to runner.log; also print it when run from a terminal (never from launchd).
+    """Append one line to runner.log."""
+    append_log_line(_runner_log_path(settings), message)
 
+
+def append_log_line(path, message):
+    """Append one line to a log; also print it when run from a terminal (never from launchd).
+
+    The website server uses it for its own log (RC-34b).
     Best effort: a log that cannot be written must never stop a run or hide a real exit code,
     so the line goes to stderr instead (launchd keeps that in launchd.log).
     """
     line = f"{dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')} {message}"
     written = False
     try:
-        Path(settings.log_dir).mkdir(parents=True, exist_ok=True)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         # Append only: RainCheck never truncates or deletes a log (D61).
-        with open(_runner_log_path(settings), "a", encoding="utf-8") as log_file:
+        with open(path, "a", encoding="utf-8") as log_file:
             log_file.write(line + "\n")
         written = True
     except OSError:
@@ -1007,29 +1013,51 @@ def _locked_attempt(now, window, settings, execute, notify, preflight, stop):
 # ---- The launchd agent (D50, D61, D64, D65) --------------------------------------------------------
 
 
-def render_plist(*, python, repo_root, log_dir):
+@dataclasses.dataclass(frozen=True)
+class Agent:
+    """What differs between the runner's launchd agent and the website's (RC-34b)."""
+
+    label: str
+    script: str  # the file in src/ that launchd starts with `run`
+    output_log: str  # where launchd puts what the script prints
+    when: dict  # the launchd keys, besides RunAtLoad, that say when it runs
+    installed_note: str
+    uninstalled_note: str
+
+
+RUNNER_AGENT = Agent(
+    label=LABEL,
+    script="local_runner.py",
+    output_log="launchd.log",
+    # Every hour on the hour; launchd also runs it once on wake if a start was missed in sleep.
+    when={"StartCalendarInterval": [{"Minute": 0}]},
+    installed_note="The first run starts now if today's window is open, then every hour on the hour.",
+    uninstalled_note="Uninstalled. Stamps and logs were left in place.",
+)
+
+
+def render_plist(*, python, repo_root, log_dir, agent=RUNNER_AGENT):
     """The LaunchAgent property list, as XML bytes."""
     repo_root, log_dir = Path(repo_root), Path(log_dir)
     plist = {
-        "Label": LABEL,
+        "Label": agent.label,
         # `python` is used exactly as given: resolving a venv's symlink would lose its packages.
-        "ProgramArguments": [str(python), str(repo_root / "src" / "local_runner.py"), "run"],
+        "ProgramArguments": [str(python), str(repo_root / "src" / agent.script), "run"],
         "WorkingDirectory": str(repo_root),
         # A start at login covers a Mac that was shut down at the scheduled time.
         "RunAtLoad": True,
-        # Every hour on the hour; launchd also runs it once on wake if a start was missed in sleep.
-        "StartCalendarInterval": [{"Minute": 0}],
-        "StandardOutPath": str(log_dir / "launchd.log"),
-        "StandardErrorPath": str(log_dir / "launchd.log"),
+        **agent.when,
+        "StandardOutPath": str(log_dir / agent.output_log),
+        "StandardErrorPath": str(log_dir / agent.output_log),
     }
     return plistlib.dumps(plist)
 
 
-def _plist_path(settings):
-    return Path(settings.home) / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+def _plist_path(settings, agent):
+    return Path(settings.home) / "Library" / "LaunchAgents" / f"{agent.label}.plist"
 
 
-def _default_run_command(argv):
+def default_run_command(argv):
     return subprocess.run(argv, capture_output=True, text=True, timeout=30)
 
 
@@ -1052,7 +1080,7 @@ def _launchctl(run_command, verb, argv_tail):
         return None, f"Error: launchctl {verb} could not run ({type(error).__name__})."
 
 
-def command_install(settings, run_command):
+def command_install(settings, run_command, agent=RUNNER_AGENT):
     protected = _protected_folder(settings)
     if protected is not None:
         print(
@@ -1061,11 +1089,11 @@ def command_install(settings, run_command):
             file=sys.stderr,
         )
         return 1
-    path = _plist_path(settings)
+    path = _plist_path(settings, agent)
     domain = f"gui/{os.getuid()}"
     # Boot out any installed copy first (D69), which also stops a run in progress.
     # A non-zero exit is normal here: it means nothing was installed.
-    _, problem = _launchctl(run_command, "bootout", [f"{domain}/{LABEL}"])
+    _, problem = _launchctl(run_command, "bootout", [f"{domain}/{agent.label}"])
     if problem:
         print(problem, file=sys.stderr)
         return 1
@@ -1073,7 +1101,9 @@ def command_install(settings, run_command):
         path.parent.mkdir(parents=True, exist_ok=True)
         Path(settings.log_dir).mkdir(parents=True, exist_ok=True)
         path.write_bytes(
-            render_plist(python=Path(sys.executable), repo_root=settings.repo_root, log_dir=settings.log_dir)
+            render_plist(
+                python=Path(sys.executable), repo_root=settings.repo_root, log_dir=settings.log_dir, agent=agent
+            )
         )
     except OSError as error:
         # bootout already ran, so say plainly that nothing is installed now.
@@ -1096,12 +1126,12 @@ def command_install(settings, run_command):
         )
         return 1
     print(f"Installed {path}")
-    print("The first run starts now if today's window is open, then every hour on the hour.")
+    print(agent.installed_note)
     return 0
 
 
-def command_uninstall(settings, run_command):
-    result, problem = _launchctl(run_command, "bootout", [f"gui/{os.getuid()}/{LABEL}"])
+def command_uninstall(settings, run_command, agent=RUNNER_AGENT):
+    result, problem = _launchctl(run_command, "bootout", [f"gui/{os.getuid()}/{agent.label}"])
     if problem:
         # Keep the plist: removing it while the agent may still be loaded would leave it half uninstalled.
         print(problem, file=sys.stderr)
@@ -1109,8 +1139,8 @@ def command_uninstall(settings, run_command):
     if result.returncode != 0:
         # Most often "not loaded", which is fine: the goal is that it is not loaded.
         print(f"launchctl bootout returned {result.returncode} (the agent was probably not loaded)")
-    _plist_path(settings).unlink(missing_ok=True)
-    print("Uninstalled. Stamps and logs were left in place.")
+    _plist_path(settings, agent).unlink(missing_ok=True)
+    print(agent.uninstalled_note)
     return 0
 
 
@@ -1205,9 +1235,9 @@ def main(
     if args.command == "status":
         return command_status(settings, clock())
     if args.command == "install":
-        return command_install(settings, run_command or _default_run_command)
+        return command_install(settings, run_command or default_run_command)
     if args.command == "uninstall":
-        return command_uninstall(settings, run_command or _default_run_command)
+        return command_uninstall(settings, run_command or default_run_command)
     return _run_command(args, settings, clock, execute, notify, preflight)
 
 

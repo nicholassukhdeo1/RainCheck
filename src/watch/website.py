@@ -1,9 +1,15 @@
-"""Which rows the website keeps (RC-34). Rules only: watch_run reads the clock and db.py runs the SQL."""
+"""
+The website's rules (RC-34): which rows it keeps, which box each listing gets, and the page.
+
+Rules only: the callers read the clock and pass in the address checks, and db.py runs the SQL.
+"""
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from html import escape
+import re
 
-from watch.listing import Listing
+from watch.listing import Listing, is_rating
 
 # A late bid can move an auction's end, so a row stays a little after it. A chosen margin, not a Yahoo rule.
 EXPIRY_GRACE = timedelta(minutes=15)
@@ -48,6 +54,10 @@ def next_update_at(now: datetime, *, everything_worked: bool) -> datetime:
     return now + (timedelta(minutes=30) if everything_worked else timedelta(hours=1))
 
 
+def _expired(end: datetime | None, now: datetime) -> bool:
+    return end is not None and now - end > EXPIRY_GRACE
+
+
 def _row(brand_id: str, listing: Listing, read_at: datetime) -> WebsiteRow:
     return WebsiteRow(
         yahoo_brand_id=brand_id,
@@ -87,7 +97,169 @@ def plan_changes(stored, *, reads, configured_brand_ids, now: datetime) -> RowCh
     # judged on the end time each row will have, and on every brand's rows, read or not
     end_times.update({(row.yahoo_brand_id, row.auction_id): row.end_time for row in save})
     for key, end_time in end_times.items():
-        expired = end_time is not None and now - datetime.fromisoformat(end_time) > EXPIRY_GRACE
+        expired = end_time is not None and _expired(datetime.fromisoformat(end_time), now)
         if expired or key[0] not in configured_brand_ids:
             delete.add(key)
     return RowChanges(tuple(save), tuple(missing), tuple(sorted(delete)))
+
+
+# ---- The page (RC-34b) -----------------------------------------------------------------------------
+
+SELLER_URL = "https://auctions.yahoo.co.jp/seller/"
+FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
+
+# The look Nick approved in the mockup. A missing photo's words get their own size, because .frame has 0.
+# A photo without a safe address is an <a> without href, which must not look like a link.
+STYLE = """
+body{font:16px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;color:#2f2c2b;display:flex;flex-wrap:wrap;gap:32px}
+div{width:240px}
+.photo{margin-bottom:8px;display:flex;width:240px;height:240px;align-items:center;justify-content:center}
+.frame{position:relative;display:block;font-size:0}
+img{max-width:240px;max-height:240px}
+.none{display:flex;width:240px;height:240px;align-items:center;justify-content:center;font-size:16px}
+.new{position:absolute;top:0;right:0;padding:2.5px 4px;background:#fff;color:#ccc;border-left:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;font:13px/1.2 "Courier New",Courier,monospace}
+.uncertain{background:#e9173d;color:#fff;border:0}
+p{margin:4px 0}
+a{color:#0f55e8;text-decoration:none}
+a:hover{text-decoration:underline}
+a:not([href]){color:inherit;text-decoration:none}
+.price{font-size:24px;font-weight:bold;line-height:1.3}
+.time{display:flex;align-items:center;gap:4px}
+.time svg{color:#6c6a69}
+.left{color:#e9173d;font-variant-numeric:tabular-nums}
+"""
+
+# The countdown follows the browser's clock. 900000 ms is EXPIRY_GRACE: a late bid can move the end.
+SCRIPT = """
+const two = n => String(n).padStart(2, "0");
+function noPhoto(img) {
+  const words = document.createElement("span");
+  words.className = "none";
+  words.textContent = "Photo unavailable";
+  img.replaceWith(words);
+}
+// an image's error event does not bubble, so listen on the way down; some may have failed already
+document.addEventListener("error", e => { if (e.target.localName === "img") noPhoto(e.target); }, true);
+for (const img of document.querySelectorAll("img")) if (img.complete && !img.naturalWidth) noPhoto(img);
+function tick() {
+  for (const left of document.querySelectorAll(".left")) {
+    const listing = left.closest("div");
+    const ms = left.dataset.end - Date.now();
+    if (ms < -900000) {
+      listing.remove();
+      if (!document.querySelector("div")) {
+        const none = document.createElement("p");
+        none.textContent = "No open listings.";
+        document.body.prepend(none);
+      }
+    } else if (ms <= 0) {
+      left.textContent = "May have ended";
+      // the words now say it is uncertain; a listing that is also new gets that box back
+      const box = listing.querySelector(".uncertain");
+      if (box && box.dataset.new) {
+        box.className = box.textContent = "new";
+      } else if (box) box.remove();
+    } else {
+      const s = Math.ceil(ms / 1000);
+      const d = Math.floor(s / 86400);
+      left.textContent = (d ? d + "d " : "") + two(Math.floor(s / 3600) % 24) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60);
+    }
+  }
+}
+tick();
+setInterval(tick, 1000);
+"""
+
+CLOCK = (
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+    '<path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2z'
+    "M12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"
+    'm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>'
+)
+
+
+def page_html(content: str) -> str:
+    """The whole page around the listings, or around one line that replaces them."""
+    return (
+        '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width">\n<title>RainCheck</title>\n'
+        f"<style>{STYLE}</style>\n</head>\n<body>\n{content}\n<script>{SCRIPT}</script>\n</body>\n</html>\n"
+    )
+
+
+def listings_html(stored, *, now: datetime, safe_listing_url, safe_image_url) -> str:
+    """
+    Every open listing, the one ending soonest first.
+
+    stored holds the rows of db.get_website_rows. The two checks return a safe address or None.
+    """
+    # one row per listing: a brand that found it beats one that did not, then the later read wins
+    ordered = sorted(stored, key=lambda row: (not row["missing"], datetime.fromisoformat(row["read_at"])))
+    listings = {row["auction_id"]: row for row in ordered}
+
+    shown = []
+    for row in listings.values():
+        end = None if row["end_time"] is None else datetime.fromisoformat(row["end_time"])
+        if not _expired(end, now):
+            # no end time sorts last
+            shown.append(((end is None, 0 if end is None else end.timestamp(), row["auction_id"]), end, row))
+    shown.sort(key=lambda entry: entry[0])
+
+    return "\n".join(
+        _listing_html(row, end, now, safe_listing_url, safe_image_url) for _, end, row in shown
+    ) or "<p>No open listings.</p>"
+
+
+def _link(url: str | None, content: str, css_class: str = "") -> str:
+    attributes = f' class="{css_class}"' if css_class else ""
+    if url is not None:
+        attributes += f' href="{escape(url)}" target="_blank" rel="noopener"'
+    return f"<a{attributes}>{content}</a>"
+
+
+def _box(row, end: datetime | None, now: datetime) -> str:
+    # the first check's listings would all be new, so it gives no labels
+    new = row["added_day"] == row["check_day"] and row["check_day"] != row["first_check_day"]
+    if row["missing"] and (end is None or end > now):
+        then_new = ' data-new="1"' if new else ""
+        return f'<span class="new uncertain"{then_new}>uncertain</span>'
+    return '<span class="new">new</span>' if new else ""
+
+
+def _seller_html(row) -> str:
+    rating = row["seller_rating"] if row["seller_rating"] and is_rating(row["seller_rating"]) else None
+    seller_id = row["seller_id"]
+    # ASCII letters and digits only, so the ID cannot change what the address means
+    linked = (
+        seller_id is not None
+        and re.fullmatch(r"[A-Za-z0-9]+", seller_id) is not None
+        and not row["url"].startswith(FLEA_MARKET_URL)
+    )
+    words = f"Seller {rating}" if rating else "Seller"
+    if linked:
+        return _link(SELLER_URL + seller_id, escape(words))
+    return escape(words) if rating else "Seller unknown"
+
+
+def _listing_html(row, end, now, safe_listing_url, safe_image_url) -> str:
+    image_url = safe_image_url(row["image_url"])
+    if image_url is None:
+        photo = '<span class="none">Photo unavailable</span>'
+    else:
+        photo = f'<img src="{escape(image_url)}" alt="{escape(row["title"])}">'
+    frame = f'<span class="frame">{photo}{_box(row, end, now)}</span>'
+    # this Mac's own time; only shown while the pointer is over the price
+    read = datetime.fromisoformat(row["read_at"]).astimezone().strftime("Read %Y-%m-%d %H:%M")
+    if end is None:
+        time_left = "<span>End time unavailable</span>"
+    else:
+        # the script writes the countdown from this, in milliseconds as JavaScript counts
+        time_left = f'<span class="left" data-end="{int(end.timestamp() * 1000)}"></span>'
+    return (
+        "<div>\n"
+        f'{_link(safe_listing_url(row["url"]), frame, "photo")}\n'
+        f'<p class="price" title="{read}">¥{row["price_yen"]:,}</p>\n'
+        f'<p class="time">{CLOCK}{time_left}</p>\n'
+        f"<p>{_seller_html(row)}</p>\n"
+        "</div>"
+    )

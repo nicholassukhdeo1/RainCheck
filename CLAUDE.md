@@ -4,7 +4,7 @@ RainCheck scrapes Yahoo Auctions Japan for new listings of tracked items and ema
 It benchmarks each listing against a market price computed from active eBay listings.
 It is written in Python with a SQLite database.
 
-RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, RC-30, RC-31, RC-32, RC-24c2a, and RC-24c2b are merged.
+RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, RC-30, RC-31, RC-32, RC-24c2a, RC-24c2b, and RC-34a are merged.
 The AWS Lambda run is paused while the AWS account is suspended, so the daily run moves to the user's Mac through `src/local_runner.py`.
 
 ## Current handoff (2026-12-23)
@@ -30,7 +30,10 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   Next is RC-24c2c (one daily page for listings without a type, D81, D103), which waits until the user has checked the types for a few days.
 - RC-32, merged in [PR #69](https://github.com/nicholassukhdeo1/RainCheck/pull/69), adds Supreme: ¥25,250 or more with a bid, or over ¥20,000 with more than 20 bids, from any seller who is not banned (D105, D106, which replaces D86).
   RC-33 in `docs/BACKLOG.md`, price checks in an auction's last minutes, needs the user's decisions and a price sample first.
-- RC-34 (`docs/specs/RC-34-website.md`, a website of everything still open) is approved, and RC-34a is built in [PR #70](https://github.com/nicholassukhdeo1/RainCheck/pull/70); after its merge the Mac's database needs the upgrade to schema version 8.
+- RC-34 (`docs/specs/RC-34-website.md`, a website of everything still open) is approved and built in pieces.
+  RC-34a, merged in [PR #70](https://github.com/nicholassukhdeo1/RainCheck/pull/70), stores what the website shows; the Mac's database has been at schema version 8 since 2026-12-23.
+  RC-34b, the server and the page (`src/website_server.py`), is built in [PR #71](https://github.com/nicholassukhdeo1/RainCheck/pull/71).
+  Next is RC-34c, the price update when the page is opened.
 - Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 8" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
   Never upload a local database over the production one.
@@ -42,6 +45,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - `src/yahoo_scrape.py` scrapes Yahoo and emails deals.
 - `src/local_runner.py` is the local daily runner for macOS: launchd starts it, it runs the eBay, deal, and watch jobs with per-job daily stamps, and it emails every problem (RC-25).
   `src/state_files.py` holds the small JSON files that it shares with the watch job (RC-31).
+- `src/website_server.py` serves the local website of everything still open, on `127.0.0.1:8734` (RC-34b); its box rules and page are in `src/watch/website.py`.
 - `src/ebay_pricing.py` computes each item's market price from the eBay Browse API and stores it.
 - `src/catalog.json` is seed input; jobs read tracked items from the database.
 - `docs/BACKLOG.md` is the prioritized feature list; `docs/specs/` holds one approved spec per feature.
