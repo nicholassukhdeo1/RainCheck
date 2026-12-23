@@ -1,7 +1,7 @@
 # RC-30: Watch Chrome Hearts under Nick's own rule
 
-**Status:** Draft, waiting for Nick's approval; all questions settled (D99)
-**Backlog item:** RC-30, new; the proposed entry is at the end of this file
+**Status:** Approved by Nick on 2026-12-23 (D97, D98, D99)
+**Backlog item:** RC-30, see `docs/BACKLOG.md`
 
 ## Summary
 
@@ -276,17 +276,6 @@ Nick answered all four on 2026-12-23 (D99).
 | Is `風` a skip word for Chrome Hearts? | Yes, with two exceptions | Watch the first emails | So many Chrome Hearts replicas are listed |
 | When is another brand's result a Chrome Hearts listing? | Yahoo's tag or section | Also the title | No reason given |
 | Which brands do the seller bans cover? | Every brand | Only Chrome Hearts | No reason given |
-
-## Proposed backlog entry
-
-> ### RC-30: Watch Chrome Hearts under Nick's own rule
->
-> - **Size:** M, in three pull requests (RC-30a, RC-30b, RC-30c)
-> - **Depends on:** RC-29 merged
-> - **Touches:** see docs/specs/RC-30-chrome-hearts.md; `src/watch/`, `src/watch_run.py`, new `src/seller_hash.py`, `src/brand_check.py`, `config/watches.toml`, `README.md`, tests (no schema change)
-> - **Why:** Chrome Hearts has many fakes with bids, so bids above 0 is not enough for it (D84).
-> - **Scope:** Only men's clothing, only above two price and bid limits, without five banned sellers, and with one trusted store that skips every rule (D97, D98).
->   Seller lists are stored as hashes, because the repository is public.
 
 ## Rollback
 
