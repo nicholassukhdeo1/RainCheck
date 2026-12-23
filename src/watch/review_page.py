@@ -66,8 +66,12 @@ def _card(listing, reason: str, gate_name: str | None = None) -> str:
 
 
 def _section(title: str, cards: list[str], empty_line: str) -> str:
-    body = "\n".join(cards) if cards else f"<p>{empty_line}</p>"
-    return f"<h2>{title} ({len(cards)})</h2>\n<div class=\"grid\">\n{body}\n</div>"
+    heading = f"<h2>{title} ({len(cards)})</h2>\n"
+    if not cards:
+        # outside the grid, whose narrow columns would wrap the sentence
+        return f"{heading}<p>{empty_line}</p>"
+    body = "\n".join(cards)
+    return f"{heading}<div class=\"grid\">\n{body}\n</div>"
 
 
 def render_review_page(stage: SharedStage, *, yahoo_brand_id: str, started_at: datetime) -> str:

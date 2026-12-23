@@ -253,6 +253,8 @@ All tests use made-up seller IDs.
   For example, one at ¥9,000 during the run that ends that night at ¥50,000 is never emailed.
 - A real piece filed outside the two sections, for example under accessories, is dropped unless the trusted store sells it.
 - A banned seller who opens a new account is unknown again.
+- Flea market sellers have short IDs, which `seller_hash.py` refuses, so they cannot be banned or trusted.
+  Flea market items have no bids, so they are dropped before any gate anyway (D30).
 - The numbers above are one snapshot.
 
 ## Test plan
