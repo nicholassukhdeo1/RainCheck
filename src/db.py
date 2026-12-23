@@ -1572,6 +1572,23 @@ def delay_website_update(next_update_at: datetime) -> None:
         conn.commit()
 
 
+def get_website_rows() -> list[dict]:
+    """
+    Every stored website row, with the day it was first added and the latest check's days (RC-34b).
+    One statement, so the daily job's save cannot land between the rows and their labels.
+    The connection is closed before this returns, because an open read can block that save.
+    """
+    with closing(get_read_only_connection()) as conn:
+        rows = conn.execute(
+            "SELECT l.auction_id, l.url, l.title, l.price_yen, l.image_url, l.end_time, l.seller_id, "
+            "l.seller_rating, l.read_at, l.missing, f.check_day AS added_day, s.first_check_day, s.check_day "
+            "FROM website_listings l "
+            "LEFT JOIN website_first_added f ON f.auction_id = l.auction_id "
+            "LEFT JOIN website_state s ON s.id = 1"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def get_known_listing_urls(urls: Iterable[str]) -> set[str]:
     """Returns the subset of urls already stored in listings. Read-only: never writes or commits."""
     # consume the iterable once and de-duplicate it

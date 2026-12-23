@@ -47,6 +47,11 @@ PositiveInt = Annotated[int, Field(strict=True, ge=1)]
 UtcDatetime = Annotated[datetime, AfterValidator(_utc_datetime)]
 
 
+def is_rating(value: str) -> bool:
+    """A percentage from 0 to 100 in Yahoo's own form, such as 99.8%."""
+    return re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,2})?%", value) is not None and float(value[:-1]) <= 100
+
+
 class _ListingModel(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 

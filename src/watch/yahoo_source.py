@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 import json
 import logging
-import re
 import time
 from typing import Annotated, TypeVar
 from urllib.parse import quote
@@ -15,7 +14,7 @@ from bs4 import BeautifulSoup
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, WrapValidator
 
 import http_retry
-from watch.listing import AuctionId, Category, Listing, NonBlankText, NonNegativeInt, PositiveInt, Title
+from watch.listing import AuctionId, Category, Listing, NonBlankText, NonNegativeInt, PositiveInt, Title, is_rating
 
 
 logger = logging.getLogger(__name__)
@@ -124,7 +123,7 @@ def _valid_offset_datetime(value: object) -> datetime:
 
 
 def _valid_rating(value: str) -> str:
-    if re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,2})?%", value) is None or float(value[:-1]) > 100:
+    if not is_rating(value):
         raise ValueError("rating must be a percentage from 0 to 100")
     return value
 
