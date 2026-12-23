@@ -387,7 +387,7 @@ The project is locked to Region `us-east-2`.
 
 - **Size:** S
 - **Depends on:** RC-30 merged, whose price and bid rules it uses
-- **Touches:** `config/watches.toml`, `README.md`, tests (no code and no schema change)
+- **Touches:** `config/watches.toml`, `README.md`, tests (no code and no schema change); no spec, because it is configuration only and decided in D105 and D106
 - **Why:** Supreme had 124 listings with bids on 2026-12-23, twice as many as the other seven brands send together, and most are cheap.
 - **Scope:** Keep a Supreme listing at ¥25,250 or more with at least 1 bid, or over ¥20,000 with more than 20 bids (D105).
   Any seller who is not banned counts (D106).
