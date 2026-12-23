@@ -1,6 +1,6 @@
 # RC-30: Watch Chrome Hearts under Nick's own rule
 
-**Status:** Draft, waiting for Nick's approval
+**Status:** Draft, waiting for Nick's approval; all questions settled (D99)
 **Backlog item:** RC-30, new; the proposed entry is at the end of this file
 
 ## Summary
@@ -34,10 +34,13 @@ What one snapshot that day showed:
 3. The rules hold for every Chrome Hearts listing, whichever brand's search finds it.
 4. The sources are the men's page plus whole-site name searches.
 5. The men's page's `その他` (other) subsection is kept, so a ring or tracksuit filed there can pass.
-6. Five sellers are banned.
-7. The trusted store bypasses every requirement: price, bids rule, clothing only, women's, skip words, and brand name.
+6. Five sellers are banned, for every brand (D99).
+7. The trusted store bypasses every requirement except one: a listing still needs at least 1 bid (D99).
+   This is the logic for every trusted seller: look at the brand's listings with bids, see that one is from a trusted seller, and let it through.
 8. Seller lists are stored as one-way hashes in `config/watches.toml`.
    Known and accepted cost: someone who already has a seller ID can check whether it is listed.
+9. `風` ("-style") is a skip word for Chrome Hearts, with the exceptions `風合い` (texture) and `防風` (windproof), because so many listed pieces are replicas (D99).
+10. In another brand's results, a listing counts as Chrome Hearts only by Yahoo's tag or its men's section, not by its title (D99).
 
 **How this spec reads "men's clothing":** the brand's men's section (2084237910) and Yahoo's general `メンズファッション` section (23176).
 Men's shoes (`メンズシューズ`, 23200) are a separate section and are left out.
@@ -58,9 +61,15 @@ There, `ジャケット、上着` (23196) sits under 23176.
 
 ### The config
 
-Every new setting is optional and per brand, so any brand can use it later.
+Every new setting is optional.
+The banned sellers are one list for every brand; the rest are per brand, so any brand can use them later.
 
 ```toml
+[[banned_sellers]]                           # top level: applies to every brand; five of these
+id_sha256 = "<64 lowercase hex characters>"
+note = "replica seller 1"
+added = 2026-12-23
+
 [brands.chrome_hearts]
 name = "Chrome Hearts"
 yahoo_brand_id = "100710"
@@ -77,9 +86,10 @@ bids_above = 0
 price_above_yen = 10000
 bids_above = 5
 
-[[brands.chrome_hearts.banned_sellers]]      # five of these
-id_sha256 = "<64 lowercase hex characters>"
-note = "replica seller 1"
+[[brands.chrome_hearts.negative_keywords]]
+keyword = "風"
+unless = ["風合い", "防風"]
+reason = "-style: marks a lookalike"
 added = 2026-12-23
 
 [[brands.chrome_hearts.trusted_sellers]]     # one of these
@@ -107,14 +117,16 @@ A listing still passes only if every gate passes, and every result is still stor
 | --- | --- | --- |
 | `category_match` | a brand with `only_category_ids` | none of the IDs is in its category path, or it has no category data |
 | `price_bids` | a brand with `price_bid_rules` | it fits none of the rules |
-| `banned_seller` | a brand with `banned_sellers` | its seller's hash is listed, or it has no seller ID |
+| `banned_seller` | every brand, when `banned_sellers` has an entry | its seller's hash is listed, or it has no seller ID |
 | `strict_brand` | every brand except the strict one | it is a Chrome Hearts listing and fails any of Chrome Hearts' own gates |
 
 - `category_match` is needed because the existing clothing sections include jewelry and accessories.
 - **A missing seller ID fails.**
   If Yahoo ever renames that field, all bans would otherwise stop working without a sign.
-  The footer counts these listings separately, so an empty Chrome Hearts section explains itself.
-- `strict_brand` recognizes a Chrome Hearts listing by its Yahoo tag or its men's section; question 3 asks whether the title counts too.
+  The footer counts these listings separately, so an email with every brand empty explains itself.
+  This holds for every brand, because the ban does.
+- `strict_brand` recognizes a Chrome Hearts listing by its Yahoo tag or its men's section.
+  An untagged piece filed elsewhere that names both brands is judged as the other brand; Nick accepted this (D99).
 - `strict_brand` uses Chrome Hearts' gates with the trusted store's bypass included, so it never removes that store's Chrome Hearts listing.
 
 ### The trusted store's bypass
@@ -128,6 +140,7 @@ A gate that raises an error still fails, because a bug must not be hidden.
 
 The bypass belongs to the brand that lists the seller.
 The same store's Rick Owens listing goes through the normal Rick Owens gates.
+Listings with 0 bids are dropped before any gate, as today, so the bypass never reaches them.
 
 ### Adding a seller
 
@@ -147,7 +160,7 @@ added = 2026-12-23
 ### The email and the review page
 
 - The brand's footer line also counts: outside its categories, failed the price and bid rule, banned sellers, seller unknown, and passed as a trusted seller.
-  Each count appears only for a brand with that setting.
+  Each count appears only when that setting applies to the brand, and seller counts only when above zero.
 - Another brand's footer line says how many listings `strict_brand` removed, only when that is above zero.
 - The review page gets a section, "Removed by seller", with the photo, title, and reason of each banned or unknown-seller listing.
   A ban's reason is its note, for example `banned seller: replica seller 1`.
@@ -185,12 +198,12 @@ All tests use made-up seller IDs.
 
 1. A listing whose seller ID hashes to a `banned_sellers` entry fails `banned_seller` with the reason `banned seller: <note>`.
 2. The same ID with one letter's case changed is not banned.
-3. For a brand with banned sellers, a listing without a seller ID fails with the reason `seller unknown`; a brand without them has no such gate.
-4. A trusted seller's listing with 1 bid passes even when it fails the women's, skip word, name, and minimum price gates, and each skipped gate is stored as passed with a reason starting `trusted seller, skipped: `.
+3. With one entry in `banned_sellers`, a banned seller's listing fails for every brand, and a listing without a seller ID fails with the reason `seller unknown`; with no entries, no brand has this gate.
+4. A trusted seller's listing with 0 bids is dropped before any gate; one with 1 bid passes even when it fails the women's, skip word, name, and minimum price gates, and each skipped gate is stored as passed with a reason starting `trusted seller, skipped: `.
 5. The bypass has no effect on a brand that does not list the seller.
 6. If a gate raises on a trusted seller's listing, the result is stored as an error and the listing does not pass.
 7. A run with a trusted survivor is stored by `record_watch_run` without an error, and every stored reason is at most 80 characters.
-8. The config is rejected when a hash is not 64 lowercase hex characters, a hash repeats in one brand (including once as banned and once as trusted), or a note is blank, longer than 40 characters, or contains 20 or more ASCII letters and digits in a row.
+8. The config is rejected when a hash is not 64 lowercase hex characters, a hash repeats in one list, or is both banned and trusted by any brand, or a note is blank, longer than 40 characters, or contains 20 or more ASCII letters and digits in a row.
 9. `seller_hash.py` prints a valid entry for a seller page address, with or without a trailing slash or a query string.
 10. For any other text, or an ID under 20 characters, it exits with 1 and its output does not contain the text.
 11. After a run with a banned, a trusted, and an unknown seller, no made-up ID appears in stdout, stderr, the log, the email, the review page, or any database table.
@@ -214,15 +227,16 @@ All tests use made-up seller IDs.
 
 18. The buy-now price never affects `price_bids`.
 19. A Rick Owens search result with Chrome Hearts' tag, at ¥20,000 with 1 bid, fails `strict_brand` for Rick Owens; at ¥36,000 with 1 bid in `メンズファッション`, it passes that gate.
-20. A listing without the tag or the men's section passes `strict_brand`; this depends on question 3.
+20. A listing without the tag or the men's section passes `strict_brand`, even when its title says Chrome Hearts.
     A trusted seller's listing with the tag always passes it.
 21. The config is rejected when a brand has both `min_price_yen` and `price_bid_rules`, when a rule repeats, or when `category_page_id` is not in `only_category_ids`.
 22. The footer shows each new count as described, and a gate error is never counted as a removal.
-23. With no brand using the new settings, the email, funnel line, and stored gates are the same as before.
+23. With no banned sellers and no brand using the new settings, the email, funnel line, and stored gates are the same as before.
 
 **Chrome Hearts on (RC-30c)**
 
-24. The committed config has the two rules above, five banned sellers, one trusted seller, and three name searches for Chrome Hearts.
+24. The committed config has five banned sellers for every brand, and for Chrome Hearts the two rules above, one trusted seller, three name searches, and the skip word `風`.
+    The title `クロムハーツ 風 トラッカージャケット` fails, and one with only `風合い` or `防風` passes.
 25. No other brand has `price_bid_rules`, and Undercover is still the only brand with a minimum price.
 26. One `--all-brands` run gives one email that includes Chrome Hearts, with a listing found by two brands on one row.
 
@@ -244,80 +258,24 @@ All tests use made-up seller IDs.
 
 Built pages from `tests/rc24_pages.py` and listings from `tests/rc24b_html.py` are enough, so no new saved Yahoo page is needed.
 The saved pages have had their sellers removed, so seller tests add a made-up `seller.userId`.
+Because the ban covers every brand, existing tests that run saved pages through the **committed** config would drop every listing from RC-30c on.
+Their page builder gives each listing a made-up seller ID instead; no gate is weakened for the tests.
 
 ## Shared-file conflicts
 
 `src/schema.sql`, `src/db.py`, and `src/catalog.json` are not touched.
 RC-24c2 changes the same config, gate, email, and review page files, so it must not run at the same time.
 
-## Open questions
+## Settled questions
 
-### 1. Does the trusted store's bypass include listings with 0 bids?
+Nick answered all four on 2026-12-23 (D99).
 
-Everything else is already bypassed.
-Today, listings with 0 bids are dropped before any gate, and reading stops at the first page that has one.
-
-**Option A: at least 1 bid is still needed.**
-
-- Strength: it works with this spec as written; all 3 of the store's listings with bids, such as the ¥11,273 pendant, get through.
-- Strength: a bid shows that someone else wants the piece, and the email stays a list of listings with bids.
-- Cost: a piece nobody has bid on stays invisible.
-  If the ¥63,800 glasses frame had 0 bids, you would hear about it only on the first daily run after a bid, or never if the only bid came in the last hours.
-
-**Option B: 0 bids is fine too.**
-
-- Strength: you see everything the store lists, early, including quiet pieces such as a frame with no competition.
-- Cost: it needs a separate item after this one.
-  The store's own page must be read, and its address needs the real seller ID, which cannot be recovered from a hash, so the ID would also live in a private file on the Mac.
-- Cost: the database only accepts listings with at least 1 bid, so it needs version 8 and a migration.
-- Cost: the first email could hold the store's whole stock; how many that is has not been measured.
-
-### 2. Should `風` ("-style") be a skip word for Chrome Hearts?
-
-Rick Owens already has it, with the exceptions `風合い` (texture) and `防風` (windproof).
-
-**Option A: add it, with the same two exceptions.**
-
-- Strength: it removes the one lookalike that would otherwise pass, the `クロムハーツ 風` jacket.
-- Strength: each removal is on the review page with its photo, so a mistake is visible.
-- Cost: `風` is also in ordinary words such as `和風` (Japanese-style), so a real piece described that way is removed from the email.
-
-**Option B: leave it out and watch the first emails.**
-
-- Strength: no real piece is lost to a word that was seen on only 1 of the 64 extra listings.
-- Cost: that jacket, and others like it, would be emailed until you add the word.
-
-### 3. When another brand's search finds a listing, what makes it a Chrome Hearts listing?
-
-Your rule must hold whatever finds the listing, so the other brands need a way to recognize one.
-How often this happens has not been measured.
-
-**Option A: Yahoo's tag or the men's section.**
-
-- Strength: a real Rick Owens jacket whose seller only adds "chrome hearts" as a search keyword is still judged as Rick Owens.
-- Cost: an untagged Chrome Hearts tee at ¥9,000 with 2 bids that also says "Rick Owens" could be emailed under Rick Owens.
-  Untagged listings are real: none of the trusted store's 3 had the tag.
-
-**Option B: the tag, the section, or the name in the title.**
-
-- Strength: that untagged tee is caught, so the rule holds as widely as possible.
-- Cost: the real Rick Owens jacket with the extra keyword is now held to Chrome Hearts' limits, so at ¥20,000 with 3 bids it is dropped.
-  The footer counts it, but it is not on the review page.
-
-### 4. Do the five bans cover only Chrome Hearts, or every brand?
-
-**Option A: only Chrome Hearts.**
-
-- Strength: a ban affects only the brand you judged the seller on, and a real Undercover piece from the same account still arrives.
-- Cost: if one of them sells a fake Vetements hoodie, it can be emailed.
-
-**Option B: every brand.**
-
-- Strength: one list protects all seven brands, and later ones; these sellers accounted for all four type B listings on the men's page.
-- Cost: a real piece of another brand from them is lost, though it is shown on the review page.
-- Cost: a listing with no seller ID would then be dropped for every brand, not only Chrome Hearts.
-
-With B, `banned_sellers` moves to the top level of the config, and criteria 3 and 23 change to match.
+| Question | Choice | Not chosen | Reason |
+| --- | --- | --- | --- |
+| Does the trusted store's bypass include listings with 0 bids? | No, 1 bid is needed | Include them | Trusted sellers are always checked among a brand's listings with bids |
+| Is `風` a skip word for Chrome Hearts? | Yes, with two exceptions | Watch the first emails | So many Chrome Hearts replicas are listed |
+| When is another brand's result a Chrome Hearts listing? | Yahoo's tag or section | Also the title | No reason given |
+| Which brands do the seller bans cover? | Every brand | Only Chrome Hearts | No reason given |
 
 ## Proposed backlog entry
 
