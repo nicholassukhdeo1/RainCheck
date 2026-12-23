@@ -77,7 +77,7 @@ They require an initialized, current-version database.
   `website_sellers` is for each seller's username and number of reviews, keyed by seller ID, and it stays empty until RC-34d2 adds the lookup.
   `website_listings` and `website_sellers` are the only places for seller IDs.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 8 database until it is upgraded.
-  Git ignores the database and no job uploads it, but a backup of it does contain them.
+  Git ignores the database and no job uploads it, but a backup of it does contain seller IDs.
 - To back it up safely, run `sqlite3 src/raincheck.db ".backup '<destination>'"`.
   This makes a consistent copy even if another process is writing, so store it outside the repository.
 - Warning: checking out a commit from before this change (before the RC-02 merge) replaces your local database with the old committed copy without asking.

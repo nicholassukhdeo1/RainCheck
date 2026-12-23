@@ -162,6 +162,12 @@ def test_rc34d_c6_equal_listings_are_ordered_by_ending_soonest(served, choice):
     assert order(moments(text, choose(choice))[-1]) == "dbac"
 
 
+def test_rc34d_c6_a_count_of_zero_is_a_known_count(served):
+    text = page(served, listing("a", 500, None, 1), listing("b", 500, 2, 2), listing("c", 500, 0, 3))
+    fewest, most = moments(text, choose(FEWEST), choose(MOST))[1:]
+    assert (order(fewest), order(most)) == ("cba", "bca")
+
+
 @pytest.mark.parametrize("choice", CHOICES)
 def test_rc34d_c6_choosing_goes_to_the_top_of_the_window(served, choice):
     text = page(served, *mixed_rows())
