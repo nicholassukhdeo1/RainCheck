@@ -343,12 +343,86 @@ def test_rc34_c19_a_changed_python_file_ends_the_server_only_after_the_running_u
 
 def test_rc34_c19_a_stop_during_an_update_leaves_no_update_running(updating):
     updating.process.send_signal(signal.SIGTERM)
-    try:
-        updating.process.wait(timeout=1.5)
-    except subprocess.TimeoutExpired:
-        updating.child.release()  # it waits for the update, which is allowed
-        updating.wait_until_ended()
-    updating.kill_group()
-    # an update that survived the stop would hold the lock and write during a database upgrade
-    wait_for(lambda: lock_is_free(updating.state_dir), "the lock is free after the stop", timeout=3)
+    updating.wait_until_ended()
+    # before kill_group, which would hide it: an update that survived the stop
+    # would hold the lock and write during a database upgrade
+    assert not alive(updating.child.lines("starts")[0])
+    assert lock_is_free(updating.state_dir)
     assert "stop" in updating.log.read_text(encoding="utf-8").lower()
+
+
+def test_rc34_c19_a_stop_while_waiting_to_load_new_code_ends_the_update_too(updating):
+    path = updating.src / "watch" / "website.py"
+    path.write_text(path.read_text(encoding="utf-8") + "\n# pulled\n", encoding="utf-8")
+    time.sleep(0.8)  # it has seen the change and waits for the update
+    assert updating.process.poll() is None
+    updating.process.send_signal(signal.SIGTERM)
+    updating.wait_until_ended()
+    assert not alive(updating.child.lines("starts")[0])
+
+
+# ---------------------------------------------------------------- after the review: an update that does not end
+
+
+STUBBORN = """
+import os, signal, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+with open(sys.argv[1] + ".new", "w") as file:
+    file.write(str(os.getpid()))
+os.rename(sys.argv[1] + ".new", sys.argv[1])
+time.sleep(120)
+"""
+
+
+def stubborn(web, monkeypatch):
+    """An update that hangs and ignores SIGTERM. Returns a function that waits for its process ID."""
+    ready(web)
+    marker = web.env.tmp_path / "stubborn-pid"
+    monkeypatch.setattr(web.module, "UPDATE_COMMAND", [sys.executable, "-c", STUBBORN, str(marker)])
+    return lambda: wait_for(lambda: marker.exists() and marker.read_text(), "the update hangs")
+
+
+def test_rc34_a_stop_ends_an_update_that_ignores_sigterm(web, monkeypatch):
+    pid = stubborn(web, monkeypatch)
+    monkeypatch.setattr(web.module, "UPDATE_STOP_SECONDS", 0.3)
+    assert started(web.port)["running"]
+    child = pid()
+    try:
+        web.server.updater.stop()
+        wait_for(lambda: not alive(child), "the update is gone", timeout=5)
+    finally:
+        if alive(child):
+            os.kill(int(child), signal.SIGKILL)
+
+
+def test_rc34_an_update_that_hangs_is_ended_after_a_limit(web, monkeypatch):
+    # after the update's own 20 minutes, which it checks between brands
+    assert 20 * 60 < web.module.UPDATE_KILL_SECONDS <= 40 * 60
+    pid = stubborn(web, monkeypatch)
+    monkeypatch.setattr(web.module, "UPDATE_KILL_SECONDS", 1)
+    assert started(web.port)["running"]
+    child = None
+    try:
+        child = pid()
+        wait_for(lambda: not status(web.port)["running"], "the update is over", timeout=10)
+        assert not alive(child)
+    finally:
+        if child and alive(child):
+            os.kill(int(child), signal.SIGKILL)
+
+
+def test_rc34_a_server_that_is_leaving_starts_no_update(web):
+    ready(web)
+    child = web.child()
+    web.server.updater.close()
+    assert not started(web.port)["running"]
+    assert quiet(child)
+
+
+def test_rc34_with_a_dry_run_the_server_starts_no_update(web, monkeypatch):
+    ready(web)
+    child = web.child()
+    monkeypatch.setenv("RAINCHECK_DRY_RUN", "true")
+    answer = started(web.port)
+    assert (answer["running"], answer["message"]) == (False, "")
+    assert quiet(child)

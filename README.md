@@ -381,7 +381,7 @@ If every brand fails, nothing was sent, so the whole watch run is repeated with 
 A watch run whose email was sent but not marked (exit code 4) is also done for the day; a later email can repeat those listings once, and the notice says so.
 A watch run whose email Gmail refused exits 1 and is retried at the next start, which fetches the page again and sends the listings still on it.
 Two runs never overlap: a second runner sees the lock and exits quietly.
-A job that reads Yahoo (the deal job, the watch job, or a retry) also waits while the website is updating its prices, at most 10 minutes, and then goes ahead (RC-34c).
+A job that reads Yahoo (the deal job, the watch job, or a retry) also waits while the website is updating its prices, at most 10 minutes for each job, and then goes ahead (RC-34c).
 Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
 The one exception: a stop that lands after Gmail accepted the digest (or a bids email) but before the job finished can lead to a second digest, or a repeated bids email, at the next start.
 A job that was already finishing with a complete result is still marked done.
@@ -542,7 +542,7 @@ The line at the top says:
 
 A failure line stays, also after a reload, until an update or a daily check in which every brand worked.
 If the daily job is not selected in `RAINCHECK_LOCAL_JOBS`, or the runner is uninstalled, the check is never done, so there are no updates from 18:30 to midnight.
-While `RAINCHECK_DRY_RUN` is on, there are no updates at all.
+While `RAINCHECK_DRY_RUN` is on, there are no updates at all; after changing it in `.env`, run `install` again.
 
 ### Install and open
 
@@ -574,7 +574,7 @@ The result is one of these:
 - `yahoo_error` or `no_connection`: reading a brand failed.
 - `failed`: the database or `yahoo.lock` could not be used.
 - `busy` or `too_soon`: nothing was asked, because the runner or another update was reading, or a waiting rule applied.
-- `none`: the update ended without saying, for example because it was stopped with the server.
+- `none`: the update ended without saying, for example because it was stopped with the server, or ended after 30 minutes because it hung.
 
 `stopping the running update` means the server was stopped while one ran.
 The brands it had already saved stay.

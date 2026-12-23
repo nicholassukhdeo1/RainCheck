@@ -10,9 +10,9 @@ from datetime import timedelta
 
 import pytest
 import requests
-from urllib3.exceptions import ProtocolError
+from urllib3.exceptions import MaxRetryError, ProtocolError
 
-from rc34_helpers import DAY1, DAY2
+from rc34_helpers import DAY1, DAY2, break_table, repair
 from rc34c_helpers import *  # noqa: F401,F403
 
 SECOND = timedelta(seconds=1)
@@ -295,8 +295,9 @@ def test_rc34_a_connection_lost_after_some_brands_waits_30_minutes(four):
     [
         requests.ConnectTimeout("made-up"),
         requests.ConnectionError(ProtocolError("Connection aborted.", ConnectionResetError(54, "reset by peer"))),
+        requests.exceptions.SSLError(MaxRetryError(None, "/", "made-up")),
     ],
-    ids=["connect-timeout", "cut-off"],
+    ids=["connect-timeout", "cut-off", "tls"],
 )
 def test_rc34_a_connection_that_yahoo_may_have_refused_waits_one_hour(four, failure):
     first_check(four)
@@ -340,3 +341,46 @@ def test_rc34_a_retry_that_read_nothing_leaves_the_line(four):
     four.clock.forward(hours=1)
     four.retry(DAY1)
     assert state(four.db)["problem"] == "some"
+
+
+# ---------------------------------------------------------------- after the review: failed saves and a dry run
+
+
+def test_rc34_a_failed_save_stops_the_update_and_waits_one_hour(four, monkeypatch):
+    import db
+
+    first_check(four)
+    real, saves = db.save_website_brand, []
+
+    def second_fails(plan):
+        saves.append(plan)
+        if len(saves) == 2:
+            raise OSError("made-up full disk")
+        return real(plan)
+
+    monkeypatch.setattr(db, "save_website_brand", second_fails)
+    assert update(four) != 0
+    assert requested(four) == [RICK, KAPITAL]
+    assert state(four.db)["problem"] == "some"
+    monkeypatch.setattr(db, "save_website_brand", real)
+    refused_until(four, four.clock.now + timedelta(hours=1))
+
+
+def test_rc34_a_brand_whose_save_fails_halfway_changes_nothing(four):
+    first_check(four)
+    before = listing_rows(four.db)
+    four.yahoo.pages[RICK] = page_of(item("r1", price=31000), item("r9"))
+    break_table(four.db, "website_first_added")  # written after the listings, in the same transaction
+    update(four)
+    repair(four.db)
+    assert requested(four) == [RICK]
+    assert listing_rows(four.db) == before
+
+
+def test_rc34_an_update_refuses_a_dry_run_and_asks_yahoo_for_nothing(four, monkeypatch):
+    first_check(four)
+    monkeypatch.setenv("RAINCHECK_DRY_RUN", "true")
+    with pytest.raises(SystemExit) as refused:
+        update(four)
+    assert refused.value.code == 2
+    assert requested(four) == []

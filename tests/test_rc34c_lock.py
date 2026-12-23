@@ -4,7 +4,9 @@ Real file locks.  The 10-minute limit is shortened, and nothing waits longer tha
 """
 import contextlib
 import io
+import os
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -13,7 +15,7 @@ import pytest
 
 import db
 from rc24c1_helpers import NOW
-from rc25_helpers import FakeExecutor, attempt, lr, settings, stamps_dir  # noqa: F401
+from rc25_helpers import FakeExecutor, FakeNotifier, attempt, lr, no_preflight_problem, settings, stamps_dir  # noqa: F401
 from rc34_helpers import default_pages, item, listing_rows, page_of, state
 from rc34c_helpers import *  # noqa: F401,F403
 from test_rc26_one_email import KAPITAL, RICK
@@ -219,3 +221,53 @@ def test_rc34_c29_the_daily_email_waits_for_a_real_update_and_is_the_same(world,
 
     assert two_days(against_an_update) == without
     assert (stamps_dir(world.settings) / f"{DAY22}.watch.json").is_file()
+
+
+# ---------------------------------------------------------------- after the review: the lock must never cost the email
+
+
+@pytest.mark.parametrize("kind", ["directory", "no-permission", "dangling-link"])
+def test_rc34_a_yahoo_lock_that_cannot_be_used_never_stops_the_daily_check(lr, settings, cfg, monkeypatch, kind):
+    monkeypatch.setenv("RAINCHECK_LOCAL_JOBS", "watch")
+    settings.state_dir.mkdir(parents=True, exist_ok=True)
+    lock = settings.state_dir / "yahoo.lock"
+    if kind == "directory":
+        lock.mkdir()
+    elif kind == "no-permission":
+        lock.touch(mode=0o000)
+    else:
+        lock.symlink_to(settings.state_dir / "no-such-folder" / "file")
+    execute = FakeExecutor(lr)
+    assert in_thread(lambda: attempt(lr, settings, dec22(19), execute)) == 0
+    assert execute.names == ["watch"]
+    assert (stamps_dir(settings) / f"{DAY22}.watch.json").is_file()
+    assert "yahoo.lock" in (settings.log_dir / "runner.log").read_text(encoding="utf-8")
+
+
+def test_rc34_a_runner_that_is_stopped_while_it_waits_leaves_at_once_and_starts_nothing(lr, settings, cfg, monkeypatch):
+    monkeypatch.setenv("RAINCHECK_LOCAL_JOBS", "watch")
+    shorten_the_wait(lr, monkeypatch, 20)
+    execute = FakeExecutor(lr)
+    real = lr.try_yahoo_lock
+    tries = []
+
+    def stopped_at_the_second_try(settings):
+        tries.append(1)
+        if len(tries) == 2:
+            os.kill(os.getpid(), signal.SIGTERM)
+        return real(settings)
+
+    monkeypatch.setattr(lr, "try_yahoo_lock", stopped_at_the_second_try)
+    before = signal.getsignal(signal.SIGTERM)
+    with held_lock(settings.state_dir):
+        started_at = time.monotonic()
+        # the `run` command, because it is what catches the signal
+        code = lr.main(
+            ["run"], settings=settings, clock=lambda: dec22(19), execute=execute,
+            notify=FakeNotifier(), preflight=no_preflight_problem,
+        )
+        assert time.monotonic() - started_at < 10
+    assert signal.getsignal(signal.SIGTERM) == before
+    assert code == 128 + signal.SIGTERM
+    assert execute.names == []
+    assert not stamps_dir(settings).exists() or not list(stamps_dir(settings).glob("*.watch*"))

@@ -139,6 +139,7 @@ A retry of the daily check that read nothing leaves the line as it was, because 
 An update reads the same 32 lists as the daily check: 8 brand pages and 24 name searches.
 That refreshes every listing it finds, while one page per listing would be about 86 requests.
 The estimate is 40 to 50 requests and 1.5 to 2.5 minutes, from about 2.5 seconds per page in the stored runs.
+A real update on 2026-12-23 took 1 minute 43 seconds.
 The code's limit of 5 pages per list allows at most 160.
 
 The same gates run, so an update also **adds** listings that pass and are not on the page yet.
@@ -165,6 +166,7 @@ The cost is that the prices between two daily checks are not kept as a history.
   This also holds when the Mac wakes at 21:00 with the check still to do.
 - An update has a 20-minute limit and looks at this rule again before each brand, so one that slept until 19:05 stops.
   An update stopped by either rule counts as one that updated some brands, and the next may start 30 minutes later.
+  The server ends an update that hangs inside one brand after 30 minutes.
 - When the server is stopped, for example before a database upgrade, it stops a running update too.
 - If the lock is still taken when the runner needs it, the runner waits, at most 10 minutes, and then goes ahead.
   So an update can delay the daily check a little, but never cancel it.

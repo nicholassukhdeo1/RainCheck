@@ -243,13 +243,19 @@ function replaceListings(html, state) {
 async function follow(path, method) {
   let state = await ask(path, method);
   if (!state) return;
+  const second = () => new Promise(done => setTimeout(done, 1000));
   const ran = state.running;
   while (state.running) {
     show(state);
-    await new Promise(done => setTimeout(done, 1000));
+    await second();
     state = await ask("/status") || state;
   }
-  const listings = ran && await ask("/listings");
+  let listings = ran && await ask("/listings");
+  // the server may be restarting for new code just now; without this, old prices would stay unnoticed
+  for (let tries = 0; ran && !listings && tries < 30; tries++) {
+    await second();
+    listings = await ask("/listings");
+  }
   if (listings) replaceListings(listings, state);
   else show(state);
 }

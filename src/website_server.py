@@ -48,6 +48,7 @@ from dotenv import load_dotenv  # noqa: E402
 import db  # noqa: E402
 import listing_images  # noqa: E402
 import local_runner  # noqa: E402
+import sendemail  # noqa: E402
 from watch import config as watch_config  # noqa: E402
 from watch import website  # noqa: E402
 
@@ -64,6 +65,9 @@ UPDATE_COMMAND = [
 ]
 # launchd kills what is left about 20 seconds after it asks the server to stop.
 UPDATE_STOP_SECONDS = 3
+# The update stops itself between brands after 20 minutes. This ends one that hangs inside a brand,
+# which would otherwise block every later update and make the daily check wait for yahoo.lock.
+UPDATE_KILL_SECONDS = 30 * 60
 # The only lines of the child that are read. Nothing else it prints reaches the page or the log.
 PROGRESS_LINE = re.compile(rb"progress done=(\d{1,3}) total=(\d{1,3})\n")
 RESULT_LINE = re.compile(rb"update result=([a-z_]{1,20})\n")
@@ -136,7 +140,8 @@ class _Updater:
     def start(self):
         """Start an update if the rules allow one, or join the running one. Returns the status."""
         with self._mutex:
-            if not self.running and not self._closed:
+            # the command refuses a dry run too; asking here spares the page a bar that leads nowhere
+            if not self.running and not self._closed and not sendemail.is_dry_run():
                 now, state, due = self._rules()
                 if website.update_may_start(state, now, daily_check_due=due):
                     self._spawn()
@@ -164,6 +169,9 @@ class _Updater:
 
     def _follow(self, process):
         result = "none"
+        limit = threading.Timer(UPDATE_KILL_SECONDS, process.kill)
+        limit.daemon = True
+        limit.start()
         try:
             with process.stdout:
                 # a limit, so that output without line ends cannot fill the memory
@@ -177,6 +185,7 @@ class _Updater:
             code = process.wait()
             self._log(f"update ended: result={result}, {self._done} of {self._total} brands, exit {code}")
         finally:
+            limit.cancel()
             self.running = False
 
     def close(self):

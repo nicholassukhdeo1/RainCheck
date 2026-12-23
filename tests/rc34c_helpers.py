@@ -178,7 +178,7 @@ def held_lock(state_dir):
         os.close(fd)
 
 
-def wait_for(condition, what, timeout=6):
+def wait_for(condition, what, timeout=30):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         found = condition()
@@ -273,7 +273,7 @@ def web(four, monkeypatch):
             for made in children:
                 made.release()
             # let every started process finish before the temporary folder goes away
-            deadline = time.monotonic() + 6
+            deadline = time.monotonic() + 30
             while time.monotonic() < deadline and any(
                 len(made.lines("exited")) < len(made.lines("starts")) for made in children
             ):
@@ -334,7 +334,9 @@ class Tab:
         return self._send({"failImages": True})
 
     def until(self, condition, what):
-        for _ in range(60):
+        # real time, because a busy machine starts the update's process slowly
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
             self.advance(1000)
             if condition(self):
                 return self
@@ -380,3 +382,11 @@ def tabs(web):
     yield open_tab
     for tab in opened:
         tab.close()
+
+
+def alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False

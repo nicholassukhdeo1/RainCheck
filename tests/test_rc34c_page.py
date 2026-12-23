@@ -189,3 +189,50 @@ def test_rc34_c30_a_window_that_is_not_scrolled_shows_new_listings_that_end_soon
     tab.until(lambda t: "r9" in auction_ids(t.document) and t.bar is None, "the new listing")
     assert auction_ids(tab.document)[0] == "r9"
     assert tab.scroll == 0
+
+
+# ---------------------------------------------------------------- after the review: the server does not answer for a moment
+
+
+def failing_at_first(monkeypatch, owner, name, times):
+    real, calls = getattr(owner, name), []
+
+    def call(*args, **kwargs):
+        calls.append(name)
+        if len(calls) <= times:
+            raise OSError("made-up")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(owner, name, call)
+    return calls
+
+
+def test_rc34_the_page_keeps_following_the_update_after_failed_answers(web, tabs, monkeypatch):
+    ready(web)
+    pages = pages_of_four()
+    pages[RICK] = page_of(item("r1", price=31000), item("r2"))
+    child = web.child(pages, gated=True)
+    tab = tabs()
+    child.wait_at(1)
+    calls = failing_at_first(monkeypatch, web.server.updater, "status", 3)
+    tab.until(lambda t: len(calls) > 3, "it asked again")
+    assert tab.top == RUNNING
+    child.release()
+    tab.until(lambda t: price_of(by_id(t.document, "r1")) == "¥31,000" and t.bar is None, "the new price")
+
+
+def test_rc34_the_page_asks_again_for_listings_that_could_not_be_read(web, tabs, monkeypatch):
+    import db
+
+    ready(web)
+    pages = pages_of_four()
+    pages[RICK] = page_of(item("r1", price=31000), item("r2"))
+    child = web.child(pages, gated=True)
+    tab = tabs()
+    child.wait_at(1)
+    calls = failing_at_first(monkeypatch, db, "get_website_rows", 3)
+    child.release()
+    tab.until(lambda t: len(calls) >= 1, "it asked for the listings")
+    assert "could not be read" not in tab.top and auction_ids(tab.document)
+    tab.until(lambda t: price_of(by_id(t.document, "r1")) == "¥31,000" and t.bar is None, "the new price")
+    assert len(calls) == 4
