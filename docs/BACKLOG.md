@@ -356,3 +356,11 @@ The project is locked to Region `us-east-2`.
 - **Touches:** see docs/specs/RC-28-several-searches.md; `src/watch/yahoo_source.py`, `src/watch/config.py`, `src/watch/bids_email.py`, `src/watch_run.py`, `src/db.py` (no schema change), `src/local_runner.py`, `config/watches.toml`, `README.md`, tests
 - **Why:** Sellers write Rick Owens in English, in Japanese, or only as DRKSHDW, and one listing can match several brands.
 - **Scope:** `name_searches` is a list per brand, and a listing that several brands find has one row in the email and is emailed once.
+
+### RC-29: A loose filter for name searches
+
+- **Size:** S
+- **Depends on:** RC-28 merged
+- **Touches:** see docs/specs/RC-29-name-filter.md; `src/watch/`, `src/watch_run.py`, `config/watches.toml`, `README.md`, tests (no schema change)
+- **Why:** The searches find many real listings without the brand's tag, but also car parts and vouchers that share a word with the brand.
+- **Scope:** A listing without the brand's Yahoo tag must be in a clothing section and name the brand in its title; name searches are on for every brand.

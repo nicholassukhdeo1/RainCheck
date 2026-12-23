@@ -78,7 +78,7 @@ Each row has a photo, the bid count, the price, the end time in JST, the time le
 Each listing is emailed once, whichever brand finds it, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
 A listing that several brands find has one row, which names them all (RC-28).
 The subject has the Mac's local date, for example `RainCheck: 27 listings with bids - 2026-12-22`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
-The footer has one line per brand that counts what it read (listings read, listings with bids, and those removed as women's, by a keyword, or by the minimum price), so you can compare the email with the Yahoo page yourself.
+The footer has one line per brand that counts what it read (listings read, listings with bids, and those removed as women's, by a keyword, by the minimum price, or as unrelated), so you can compare the email with the Yahoo page yourself.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
 When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
 When one brand cannot be checked, the email still goes out with the others, its first line names that brand, and the brand's listings come in the next day's email.
@@ -116,9 +116,9 @@ Undercover's is 8000.
 They find listings the seller did not tag with the brand, and listings outside the Fashion section.
 Their results are added to the brand page's, each listing is kept once, and every gate checks them all.
 Each brand gets its three most common spellings, even when one finds nothing extra today (D95).
-Rick Owens, Number Nine, Visvim, and Vetements have theirs.
-Kapital and Undercover have none yet, because searching their names mostly finds unrelated items such as car parts.
-A search also returns other brands' listings that mention the name, so remove unwanted ones with negative keywords.
+Yahoo also matches similar words, so put a text in quotation marks when that finds too much: `'"KOUNTRY"'` finds 178 listings, and `KOUNTRY` finds every "country".
+A listing without the brand's Yahoo tag is kept only if it is in one of the `[clothing] section_ids` and its title names the brand, in any spelling (RC-29, D96).
+This filter is loose on purpose, so a listing that only mentions the brand can still get through; remove unwanted ones with negative keywords.
 An invalid file stops the run before anything is fetched, and the error lists every problem at once.
 List changes are proposed in a pull request, and nothing edits the file automatically.
 
@@ -134,6 +134,8 @@ Every listing with bids then goes through the brand's gates, and each gate check
 - `min_price` fails a listing whose current price is below the brand's `min_price_yen`, and it runs only for a brand that has one.
   A listing it fails is not marked as emailed, so it is sent on a later day if its price has reached the minimum by then.
   Prices often rise in the last hours, so an auction that passes the minimum after its last daily run is missed.
+- `name_match` runs only for a brand that has name searches, and always passes a listing with the brand's Yahoo tag.
+  It fails any other listing that is outside the clothing sections or does not name the brand in its title.
 
 A gate that raises an error does not stop the run.
 It is recorded as a failed result such as `error: KeyError`, the run finishes, and the run exits with code 3.

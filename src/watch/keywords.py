@@ -52,3 +52,8 @@ def keyword_spans(normalized_text: str, keyword: str) -> tuple[tuple[int, int], 
 
         # Moving on by one character keeps overlapping occurrences.
         position = start + 1
+
+
+def compact_text(value: str) -> str:
+    """Only the letters and digits, so "NUMBER (N)INE", "Number Nine", and "numbernine" are the same text."""
+    return "".join(char for char in normalize_text(value) if char.isalnum())

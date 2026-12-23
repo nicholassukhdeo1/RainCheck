@@ -49,7 +49,7 @@ def test_kapital_drops_its_womens_category_and_keeps_the_others():
 @pytest.mark.parametrize("brand_key", ["kapital", "number_nine", "visvim", "vetements"])
 def test_the_rick_owens_lookalike_word_does_not_apply_to_the_added_brands(brand_key):
     # 和風 ("Japanese-style") is an ordinary description, not a lookalike marker, for these brands
-    assert _passes(brand_key, make_listing(title="和風 ジャケット", bidCount=1))
+    assert _passes(brand_key, make_listing(title="和風 ジャケット", bidCount=1, brandId=int(_config().brands[brand_key].yahoo_brand_id)))
 
 
 def test_visvim_keeps_the_categories_yahoo_has_under_it():

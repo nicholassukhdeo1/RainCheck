@@ -181,6 +181,31 @@ class MinPriceGate:
         return GateResult(self.name, passed, f"¥{listing.price_yen:,}, {side} the ¥{self._minimum:,} minimum")
 
 
+class NameMatchGate:
+    """Fails a listing a name search found that is not clothing or does not name the brand (RC-29, D96).
+
+    Loose on purpose: the name may be anywhere in the title, and a listing with the brand's Yahoo tag always passes.
+    """
+
+    name = "name_match"
+
+    def __init__(self, yahoo_brand_id, brand_names, section_ids):
+        self._names = tuple(keywords.compact_text(name) for name in brand_names)
+        if not self._names or not all(self._names):
+            raise ValueError("brand_names must be non-empty, and each needs a letter or digit")
+        self._yahoo_brand_id = yahoo_brand_id
+        self._section_ids = frozenset(section_ids)
+
+    def check(self, listing: Listing) -> GateResult:
+        if listing.yahoo_brand_id == self._yahoo_brand_id:
+            return GateResult(self.name, True, "has the brand's Yahoo tag")
+        if listing.category_path and not any(entry.id in self._section_ids for entry in listing.category_path):
+            return GateResult(self.name, False, "outside the clothing sections")
+        title = keywords.compact_text(listing.title)
+        passed = any(name in title for name in self._names)
+        return GateResult(self.name, passed, "brand name in the title" if passed else "brand name not in the title")
+
+
 def run_gates(listings: Sequence[Listing], gates: Sequence[Gate]) -> tuple[ListingVerdict, ...]:
     names = [gate.name for gate in gates]
     if len(names) != len(set(names)):
