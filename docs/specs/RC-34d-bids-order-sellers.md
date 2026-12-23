@@ -1,6 +1,6 @@
 # RC-34d: Bid counts, an order menu, and seller details on the website
 
-**Status:** Draft
+**Status:** Approved by Nick on 2026-12-23
 **Backlog item:** RC-34 in `docs/BACKLOG.md`, which gets a line for this piece
 
 ## Summary
