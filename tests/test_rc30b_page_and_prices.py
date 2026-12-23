@@ -434,7 +434,7 @@ def test_rc30b_c20_a_seller_only_the_other_brand_trusts_does_not_skip_the_strict
     data["brands"]["rick_owens"]["trusted_sellers"] = ch_data(trusted=True)["brands"]["chrome_hearts"]["trusted_sellers"]
     item = listing(tag=CH, path=MEN_PATH, seller_id=TRUSTED, title="風 ring", price=20000, bidCount=1)
     found = judge(rick_gates(tmp_path, data), item)
-    assert found["name_match"].passed and found["name_match"].reason.startswith("trusted seller, skipped: ")
+    assert found["negative_keywords"].passed and found["negative_keywords"].reason.startswith("trusted seller, skipped: ")
     assert (found["strict_brand"].passed, found["strict_brand"].error) == (False, False)
     assert found["strict_brand"].reason.startswith(STRICT_PREFIX)
 
