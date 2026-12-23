@@ -127,7 +127,9 @@ A listing extended by more disappears, and comes back when a read finds its new 
 | The Mac could not connect | `no connection` |
 | From 18:30 until the daily check and its retries are done | `waiting for the daily check` |
 
-A failure line stays, also after a reload, until an update works.
+A failure line stays, also after a reload, until an update or a daily check in which every brand worked.
+A daily check with a failed brand sets the same lines: `some prices not updated`, or `prices not updated` when no brand could be read.
+A later read that updates some brands turns `prices not updated` or `no connection` into `some prices not updated`.
 
 ### What it reads
 
