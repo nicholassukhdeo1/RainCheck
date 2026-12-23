@@ -18,7 +18,7 @@ import time
 
 import requests
 
-from watch.config import BrandConfig, load_watch_config
+from watch.config import BrandConfig, WatchConfigError, load_watch_config
 from watch.gates import looks_womens
 from watch.keywords import compact_text, normalize_text
 from watch.pipeline import build_shared_gates, run_shared_stage
@@ -26,6 +26,7 @@ from watch.yahoo_source import (
     PAGE_SIZE,
     YAHOO_TIMEOUT_SECONDS,
     YahooSourceError,
+    build_category_page_url,
     build_most_bid_url,
     build_name_search_url,
     parse_page,
@@ -70,10 +71,16 @@ class _Yahoo:
             raise CheckStopped(str(error)) from error
 
 
-def _read_brand_page(yahoo, brand_id):
+def _read_brand_page(yahoo, brand_id, category_page_id):
     listings = {}
     for number in range(BRAND_PAGES):
-        page = yahoo.read(build_most_bid_url(brand_id, number * PAGE_SIZE + 1))
+        start = number * PAGE_SIZE + 1
+        # the same page the daily run reads (RC-30)
+        if category_page_id is None:
+            url = build_most_bid_url(brand_id, start)
+        else:
+            url = build_category_page_url(category_page_id, brand_id, start)
+        page = yahoo.read(url)
         listings.update((listing.auction_id, listing) for listing in page.listings)
         if page.record_count < PAGE_SIZE:
             break
@@ -167,7 +174,10 @@ def _toml_text(text):
 def check_brand(brand_id, name, spellings):
     config = load_watch_config().config
     yahoo = _Yahoo()
-    brand_page = _read_brand_page(yahoo, brand_id)
+    category_page_id = next(
+        (brand.category_page_id for brand in config.brands.values() if brand.yahoo_brand_id == brand_id), None
+    )
+    brand_page = _read_brand_page(yahoo, brand_id, category_page_id)
     if not spellings:
         _print_words(brand_page)
         _print_womens_categories(brand_page, config)
@@ -218,6 +228,9 @@ def main(argv=None) -> int:
         return 1
     try:
         check_brand(args.brand_id, args.name, args.spelling)
+    except WatchConfigError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
     except CheckStopped as error:
         print(f"Stopped: {error}. Yahoo may be limiting this Mac, so do not retry now; wait an hour.", file=sys.stderr)
         return 1

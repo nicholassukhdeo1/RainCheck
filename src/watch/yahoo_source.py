@@ -23,6 +23,10 @@ MOST_BID_URL = (
     "https://auctions.yahoo.co.jp/category/list/23000?fixed=0&auccat=23000&b={start}"
     "&is_postage_mode=1&n=100&select=3&mode=3&nockie=1&brand_id={brand_id}"
 )
+# A brand's page inside one section, such as the men's page of Chrome Hearts (RC-30).
+CATEGORY_PAGE_URL = (
+    "https://auctions.yahoo.co.jp/category/list/{category_id}/{brand_id}?select=3&mode=3&b={start}&n=100&nockie=1"
+)
 # The home page's search bar with no section chosen (an empty auccat), sorted by most bids like the page above (D91).
 NAME_SEARCH_URL = (
     "https://auctions.yahoo.co.jp/search/search?auccat=&p={text}&b={start}&n=100&select=3&mode=3"
@@ -82,6 +86,13 @@ def build_most_bid_url(yahoo_brand_id: str, start: int = 1) -> str:
     ):
         raise ValueError("Yahoo brand ID must contain only ASCII digits")
     return MOST_BID_URL.format(start=_checked_start(start), brand_id=yahoo_brand_id)
+
+
+def build_category_page_url(category_id: int, yahoo_brand_id: str, start: int = 1) -> str:
+    if type(category_id) is not int or category_id < 1:
+        raise ValueError("category ID must be a positive integer")
+    build_most_bid_url(yahoo_brand_id)  # the same rule for the brand ID
+    return CATEGORY_PAGE_URL.format(category_id=category_id, brand_id=yahoo_brand_id, start=_checked_start(start))
 
 
 def build_name_search_url(text: str, start: int = 1) -> str:
@@ -395,20 +406,30 @@ def _merge(sources: list[SourceResult], empty_name_searches: tuple[str, ...]) ->
 
 
 def fetch_most_bid_listings(
-    yahoo_brand_id: str, *, name_searches: tuple[str, ...] = (), max_pages: int = MAX_PAGES, sleep=time.sleep
+    yahoo_brand_id: str,
+    *,
+    name_searches: tuple[str, ...] = (),
+    category_page_id: int | None = None,
+    max_pages: int = MAX_PAGES,
+    sleep=time.sleep,
 ) -> SourceResult:
     """The brand page's listings, plus a whole-site search for each text in name_searches (RC-27, RC-28).
 
+    With category_page_id, the brand's page inside that section is read instead of its Fashion page (RC-30).
     max_pages applies to each source. If any source fails, so does the call: a partial result would look complete.
     """
     if not isinstance(max_pages, int) or isinstance(max_pages, bool) or max_pages < 1:
         raise ValueError("max_pages must be an integer of at least 1")
     # Validate the ID and every search text before any fetch.
     build_most_bid_url(yahoo_brand_id)
+    build_page_url = partial(build_most_bid_url, yahoo_brand_id)
+    if category_page_id is not None:
+        build_category_page_url(category_page_id, yahoo_brand_id)
+        build_page_url = partial(build_category_page_url, category_page_id, yahoo_brand_id)
     for text in name_searches:
         build_name_search_url(text)
 
-    brand_page = _read_pages(partial(build_most_bid_url, yahoo_brand_id), max_pages, sleep)
+    brand_page = _read_pages(build_page_url, max_pages, sleep)
     # Yahoo tags some of the page's listings with the ID of one of the brand's lines; they are the brand's too (RC-29).
     tagged = tuple(_with_brand(listing, int(yahoo_brand_id)) for listing in brand_page.listings)
     sources = [replace(brand_page, listings=tagged)]

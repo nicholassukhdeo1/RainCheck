@@ -365,6 +365,15 @@ The project is locked to Region `us-east-2`.
 - **Why:** The searches find many real listings without the brand's tag, but also car parts and vouchers that share a word with the brand.
 - **Scope:** A listing without the brand's Yahoo tag must be in a clothing section and name the brand in its title; name searches are on for every brand.
 
+### RC-30: Watch Chrome Hearts under Nick's own rule
+
+- **Size:** M, in three pull requests (RC-30a, RC-30b, RC-30c)
+- **Depends on:** RC-29 merged
+- **Touches:** see docs/specs/RC-30-chrome-hearts.md; `src/watch/`, `src/watch_run.py`, new `src/seller_hash.py`, `src/brand_check.py`, `config/watches.toml`, `README.md`, tests (no schema change)
+- **Why:** Chrome Hearts has many fakes with bids, so bids above 0 is not enough for it (D84).
+- **Scope:** Only men's clothing, only above two price and bid limits, without five banned sellers, and with one trusted store that only needs a bid (D97, D98, D99).
+  Seller lists are stored as hashes, because the repository is public.
+
 ### RC-31: Try a failed brand again an hour later
 
 - **Size:** S

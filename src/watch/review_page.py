@@ -1,4 +1,6 @@
-"""The photo review page: every listing a negative keyword removed, and every gate error (D34, D35, D37).
+"""The photo review page: every listing a negative keyword or its seller removed, and every gate error.
+
+(D34, D35, D37, RC-30)
 
 Nick cannot read Japanese, so he judges a removal from the photo, and Chrome translates the title.
 """
@@ -15,6 +17,7 @@ REVIEW_DIR = Path(__file__).resolve().parents[2] / "watch_review"
 
 _EMPTY_SENTENCE = "Nothing was removed by a negative keyword, and no gate raised an error."
 _KEYWORD_GATE = "negative_keywords"
+_SELLER_GATE = "banned_seller"
 
 _STYLE = """
 body { font-family: sans-serif; margin: 1rem; }
@@ -63,18 +66,25 @@ def _card(listing, reason: str, gate_name: str | None = None) -> str:
 
 
 def _section(title: str, cards: list[str], empty_line: str) -> str:
-    body = "\n".join(cards) if cards else f"<p>{empty_line}</p>"
-    return f"<h2>{title} ({len(cards)})</h2>\n<div class=\"grid\">\n{body}\n</div>"
+    heading = f"<h2>{title} ({len(cards)})</h2>\n"
+    if not cards:
+        # outside the grid, whose narrow columns would wrap the sentence
+        return f"{heading}<p>{empty_line}</p>"
+    body = "\n".join(cards)
+    return f"{heading}<div class=\"grid\">\n{body}\n</div>"
 
 
 def render_review_page(stage: SharedStage, *, yahoo_brand_id: str, started_at: datetime) -> str:
     """A pure function of the stage it is given: it makes no request."""
     keyword_cards = []
+    seller_cards = []
     error_cards = []
     for verdict in stage.verdicts:
         for result in verdict.results:
             if result.gate == _KEYWORD_GATE and not result.passed and not result.error:
                 keyword_cards.append(_card(verdict.listing, result.reason))
+            if result.gate == _SELLER_GATE and not result.passed and not result.error:
+                seller_cards.append(_card(verdict.listing, result.reason))
             if result.error:
                 error_cards.append(_card(verdict.listing, result.reason, gate_name=result.gate))
 
@@ -82,6 +92,7 @@ def render_review_page(stage: SharedStage, *, yahoo_brand_id: str, started_at: d
     started = started_at.astimezone(timezone.utc).isoformat()
     sections = [
         _section("Removed by a negative keyword", keyword_cards, "No listing was removed by a negative keyword."),
+        _section("Removed by seller", seller_cards, "No listing was removed by its seller."),
         _section("Gate errors", error_cards, "No gate raised an error."),
     ]
     lines = [
@@ -99,7 +110,7 @@ def render_review_page(stage: SharedStage, *, yahoo_brand_id: str, started_at: d
         f"<h1>{heading}</h1>",
         f"<p>started_at: {_escape(started)}</p>",
     ]
-    if not keyword_cards and not error_cards:
+    if not keyword_cards and not seller_cards and not error_cards:
         lines.append(f"<p>{_EMPTY_SENTENCE}</p>")
     lines.extend(sections)
     lines.extend(["</body>", "</html>", ""])

@@ -177,7 +177,9 @@ def test_the_committed_settings_keep_real_pieces_and_drop_junk():
     config = load_watch_config().config
 
     def passes(brand, title, path=FASHION):
-        listing = make_listing(title=title, categoryPath=path, price=20000)
+        # a seller, because the committed config bans sellers and so also removes an unknown one (RC-30c)
+        seller = {"userId": "MadeUpSellerForTheseTests123"}
+        listing = make_listing(title=title, categoryPath=path, price=20000, seller=seller)
         return all(each.check(listing).passed for each in build_shared_gates(config, config.brands[brand]))
 
     assert config.clothing.section_ids == (23000, 23140, 24802)

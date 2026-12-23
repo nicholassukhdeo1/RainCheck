@@ -47,9 +47,17 @@ class PageSummary:
     page_cap_reached: bool
     min_price_yen: int | None = None  # None: the brand has no minimum, and the footer does not mention one
     price_removed: int = 0
+    page_name: str = "brand page"  # or "category page", when the brand has one (RC-30)
+    category_removed: int | None = None  # None: the brand is not limited to categories (RC-30)
+    price_rule_removed: int | None = None  # None: the brand has no price and bid rules
+    strict_brand_name: str | None = None
+    strict_removed: int = 0  # found by this brand, but failed the strict brand's rules
     name_search_count: int = 0  # searches for the brand's name that the other counts include (RC-27, RC-28)
     empty_name_searches: tuple[str, ...] = ()
     unrelated_removed: int = 0  # found by a name search, but not clothing or not naming the brand (RC-29)
+    banned_removed: int = 0  # from a banned seller (RC-30)
+    unknown_seller_removed: int = 0  # no seller ID, so the ban could not be checked
+    trusted_passed: int = 0  # passed only because the seller is trusted
 
 
 @dataclass(frozen=True)
@@ -106,6 +114,36 @@ def _empty_search_lines(summary: PageSummary) -> list[str]:
     ]
 
 
+def _rule_removals(summary: PageSummary) -> list[str]:
+    parts = []
+    # the brand's own limits are shown even at zero, so the line says they were applied
+    if summary.category_removed is not None:
+        parts.append(f"{summary.category_removed} outside its categories")
+    if summary.price_rule_removed is not None:
+        parts.append(f"{summary.price_rule_removed} failed the price and bid rule")
+    if summary.strict_removed > 0:
+        parts.append(f"{summary.strict_removed} removed as {_one_line(summary.strict_brand_name)}")
+    return parts
+
+
+def _seller_removals(summary: PageSummary) -> list[str]:
+    # Said only when above zero, so an email without seller lists reads as before.
+    counts = ((summary.banned_removed, "from banned sellers"), (summary.unknown_seller_removed, "with seller unknown"))
+    return [f"{count} {words}" for count, words in counts if count > 0]
+
+
+def _trusted_line(summary: PageSummary) -> list[str]:
+    # not a removal: this is what the bypass let through
+    if summary.trusted_passed == 0:
+        return []
+    return [f"{summary.trusted_passed} passed as a trusted seller."]
+
+
+def _listings_read(summary: PageSummary) -> str:
+    noun = "listing" if summary.listings_read == 1 else "listings"
+    return f"{summary.listings_read} {noun} read"
+
+
 def _footer_lines(summary: PageSummary) -> list[str]:
     below_minimum = ""
     if summary.min_price_yen is not None:
@@ -113,15 +151,17 @@ def _footer_lines(summary: PageSummary) -> list[str]:
     source, unrelated = "Yahoo page", ""
     if summary.name_search_count > 0:
         unrelated = f"{summary.unrelated_removed} unrelated, "
-        source = f"Yahoo brand page and {_name_searches(summary.name_search_count)}"
+        source = f"Yahoo {summary.page_name} and {_name_searches(summary.name_search_count)}"
+    extra = "".join(f"{part}, " for part in _rule_removals(summary) + _seller_removals(summary))
     lines = [
-        f"{source}: {summary.listings_read} listings read, {summary.zero_bid_count} with no bids, "
+        f"{source}: {_listings_read(summary)}, {summary.zero_bid_count} with no bids, "
         f"{summary.with_bids_count} with bids.",
         # A listing can fail several gates, so these can add up to more than the number of removed listings.
         f"Removed: {summary.womens_removed} women's, {summary.keyword_removed} negative keyword, "
-        f"{below_minimum}{unrelated}{summary.gate_error_count} gate errors.",
+        f"{below_minimum}{unrelated}{extra}{summary.gate_error_count} gate errors.",
         f"Passed: {summary.passed_count}, of which {summary.already_emailed_count} were emailed before.",
     ]
+    lines += _trusted_line(summary)
     # Each of these can hide a listing, so they are said out loud.
     if summary.invalid_count > 0:
         lines.append(f"{summary.invalid_count} records on the page could not be read and were skipped.")
@@ -139,14 +179,16 @@ def _brand_footer_line(name: str, summary: PageSummary) -> str:
     if summary.name_search_count > 0:
         removed += f", {summary.unrelated_removed} unrelated"
         article = "a " if summary.name_search_count == 1 else ""
-        source = f" from the brand page and {article}{_name_searches(summary.name_search_count)}"
+        source = f" from the {summary.page_name} and {article}{_name_searches(summary.name_search_count)}"
+    removed += "".join(f", {part}" for part in _rule_removals(summary) + _seller_removals(summary))
     parts = [
-        f"{_one_line(name)}: {summary.listings_read} listings read{source}, {summary.with_bids_count} with bids.",
+        f"{_one_line(name)}: {_listings_read(summary)}{source}, {summary.with_bids_count} with bids.",
         f"Removed: {removed}.",
     ]
     if summary.gate_error_count > 0:
         parts.append(f"{summary.gate_error_count} gate errors.")
     parts.append(f"Passed: {summary.passed_count}, {summary.already_emailed_count} emailed before.")
+    parts += _trusted_line(summary)
     if summary.invalid_count > 0:
         parts.append(f"{summary.invalid_count} records could not be read and were skipped.")
     if summary.page_cap_reached:

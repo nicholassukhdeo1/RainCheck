@@ -24,6 +24,7 @@ import sendemail
 from watch import bids_email
 from watch import config as watch_config
 from watch import review_latch, review_page
+from watch.gates import TRUSTED_SKIP_PREFIX, UNKNOWN_SELLER_REASON
 from watch.pipeline import build_shared_gates, run_shared_stage
 from watch.yahoo_source import YahooSourceError, fetch_most_bid_listings
 
@@ -165,14 +166,22 @@ def _prepare_photos(listings, used_bytes=0) -> dict:
 def _page_summary(check, already_emailed_count) -> bids_email.PageSummary:
     source, stage = check.source, check.stage
 
-    def removed_by(gate_name):
+    def removed_by(gate_name, reason=None):
         # a gate that raised is counted as an error, not as a removal
         return sum(
             1
             for verdict in stage.verdicts
             for result in verdict.results
             if result.gate == gate_name and not result.passed and not result.error
+            and (reason is None or result.reason == reason)
         )
+
+    unknown_sellers = removed_by("banned_seller", UNKNOWN_SELLER_REASON)
+    # only survivors: a listing that a gate error still removed did not get through on trust
+    trusted_passed = sum(
+        verdict.passed and any(result.reason.startswith(TRUSTED_SKIP_PREFIX) for result in verdict.results)
+        for verdict in stage.verdicts
+    )
 
     return bids_email.PageSummary(
         listings_read=len(source.listings),
@@ -187,9 +196,18 @@ def _page_summary(check, already_emailed_count) -> bids_email.PageSummary:
         page_cap_reached=source.page_cap_reached,
         min_price_yen=check.brand.min_price_yen,
         price_removed=removed_by("min_price"),
+        page_name="brand page" if check.brand.category_page_id is None else "category page",
+        # None means the brand has no such setting, so the footer does not mention it
+        category_removed=removed_by("category_match") if check.brand.only_category_ids else None,
+        price_rule_removed=removed_by("price_bids") if check.brand.price_bid_rules else None,
+        strict_brand_name=check.strict_brand_name,
+        strict_removed=removed_by("strict_brand"),
         name_search_count=len(check.brand.name_searches),
         empty_name_searches=source.empty_name_searches,
         unrelated_removed=removed_by("name_match"),
+        banned_removed=removed_by("banned_seller") - unknown_sellers,
+        unknown_seller_removed=unknown_sellers,
+        trusted_passed=trusted_passed,
     )
 
 
@@ -218,6 +236,7 @@ class _BrandCheck:
     stage: object
     survivors: tuple
     run_id: int | None = None
+    strict_brand_name: str | None = None  # whose rules the strict_brand gate applied, for the footer
 
 
 class _BrandFailed(Exception):
@@ -399,7 +418,9 @@ def _read_brand(loaded, brand):
     gate_list = build_shared_gates(loaded.config, brand)
     started_at = _utc_now()
     try:
-        source = fetch_most_bid_listings(brand.yahoo_brand_id, name_searches=brand.name_searches)
+        # passed only when set, so a brand without one is fetched exactly as before
+        page = {} if brand.category_page_id is None else {"category_page_id": brand.category_page_id}
+        source = fetch_most_bid_listings(brand.yahoo_brand_id, name_searches=brand.name_searches, **page)
         stage = run_shared_stage(source.listings, gate_list)
         finished_at = _utc_now()
     except requests.HTTPError as error:
@@ -411,7 +432,9 @@ def _read_brand(loaded, brand):
     except YahooSourceError as error:
         raise _brand_failed(str(error)) from error
     survivors = tuple(verdict.listing for verdict in stage.verdicts if verdict.passed)
-    return _BrandCheck(brand, source, stage, survivors), started_at, finished_at
+    strict_name = next((other.name for other in loaded.config.brands.values() if other.strict_everywhere), None)
+    check = _BrandCheck(brand, source, stage, survivors, strict_brand_name=strict_name)
+    return check, started_at, finished_at
 
 
 def _store_brand(loaded, check: _BrandCheck, started_at, finished_at, marker_state):
