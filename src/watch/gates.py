@@ -8,11 +8,15 @@ from typing import Iterable, Protocol, Sequence
 
 from watch import keywords
 from watch.listing import Listing
+from watch.sellers import seller_hash
 
 logger = logging.getLogger(__name__)
 
 # A gate that raises is recorded with this reason prefix, so an error can never be mistaken for a normal fail.
 ERROR_REASON_PREFIX = "error: "
+# The email footer tells these apart from other results by their reasons, so both files share the text.
+UNKNOWN_SELLER_REASON = "seller unknown"
+TRUSTED_SKIP_PREFIX = "trusted seller, skipped: "
 
 
 @dataclass(frozen=True)
@@ -204,6 +208,45 @@ class NameMatchGate:
         title = keywords.compact_text(listing.title)
         passed = any(name in title for name in self._names)
         return GateResult(self.name, passed, "brand name in the title" if passed else "brand name not in the title")
+
+
+class BannedSellerGate:
+    """Fails a listing from a banned seller, and one whose seller is not known (RC-30, D99)."""
+
+    name = "banned_seller"
+
+    def __init__(self, banned):
+        self._banned = dict(banned)  # seller ID hash -> the config's note
+
+    def check(self, listing: Listing) -> GateResult:
+        # if Yahoo renames the seller field, every ban would otherwise stop working without a sign
+        if listing.seller_id is None:
+            return GateResult(self.name, False, UNKNOWN_SELLER_REASON)
+        note = self._banned.get(seller_hash(listing.seller_id))
+        if note is None:
+            return GateResult(self.name, True, "seller not banned")
+        return GateResult(self.name, False, f"banned seller: {note}")
+
+
+class TrustedSellerGate:
+    """Wraps a gate so that a trusted seller's listing passes it, and the reason says what was skipped (D99).
+
+    A wrapper rather than leaving the gate out: the database requires a survivor to have passed every gate.
+    It does not catch exceptions, because a bug must not be hidden.
+    """
+
+    def __init__(self, gate: Gate, trusted_hashes):
+        self.name = gate.name  # the funnel, footer, and stored results must see the same gate
+        self._gate = gate
+        self._trusted = frozenset(trusted_hashes)
+
+    def check(self, listing: Listing) -> GateResult:
+        result = self._gate.check(listing)
+        if result.passed or result.error or listing.seller_id is None:
+            return result
+        if seller_hash(listing.seller_id) not in self._trusted:
+            return result
+        return GateResult(self.name, True, (TRUSTED_SKIP_PREFIX + result.reason)[:80])
 
 
 def run_gates(listings: Sequence[Listing], gates: Sequence[Gate]) -> tuple[ListingVerdict, ...]:
