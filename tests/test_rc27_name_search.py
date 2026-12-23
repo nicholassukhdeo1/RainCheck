@@ -233,7 +233,10 @@ def test_the_committed_name_searches():
 
     brands = load_watch_config().config.brands
     assert {key: brand.name_searches for key, brand in brands.items() if brand.name_searches} == {
-        "rick_owens": ("rick owens", "リックオウエンス", "DRKSHDW"), "visvim": ("visvim",),
+        "rick_owens": ("rick owens", "リックオウエンス", "DRKSHDW"),
+        "number_nine": ("ナンバーナイン", "NUMBER (N)INE", "NUMBER NINE"),
+        "visvim": ("visvim", "ビズビム", "ヴィズヴィム"),
+        "vetements": ("ヴェトモン", "vetements", "ヴェットモン"),
     }
 
 

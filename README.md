@@ -115,7 +115,9 @@ Undercover's is 8000.
 `name_searches` is a list of texts to search for across all of Yahoo Auctions, like the search bar on its home page (RC-27, RC-28).
 They find listings the seller did not tag with the brand, and listings outside the Fashion section.
 Their results are added to the brand page's, each listing is kept once, and every gate checks them all.
-Rick Owens has three (`rick owens`, `リックオウエンス`, and `DRKSHDW`), and Visvim has one (`visvim`).
+Each brand gets its three most common spellings, even when one finds nothing extra today (D95).
+Rick Owens, Number Nine, Visvim, and Vetements have theirs.
+Kapital and Undercover have none yet, because searching their names mostly finds unrelated items such as car parts.
 A search also returns other brands' listings that mention the name, so remove unwanted ones with negative keywords.
 An invalid file stops the run before anything is fetched, and the error lists every problem at once.
 List changes are proposed in a pull request, and nothing edits the file automatically.
