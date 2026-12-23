@@ -1,6 +1,6 @@
 # RC-24c2: Item types, watches, and skip lists
 
-**Status:** Approved by Nick on 2026-12-23; RC-24c2a is being built, and RC-24c2d needs its own spec (D83)
+**Status:** Approved by Nick on 2026-12-23; RC-24c2a is merged in [PR #65](https://github.com/nicholassukhdeo1/RainCheck/pull/65), RC-24c2b is being built, and RC-24c2d needs its own spec (D83)
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, piece RC-24c2 (from the outline in `docs/specs/RC-24-watch-pipeline.md`)
 
 ## Summary
@@ -466,8 +466,7 @@ Nick checks one `--send-preview` on a phone before merging RC-24c2b.
 None of the pieces touches `src/schema.sql` or `src/catalog.json`.
 RC-24c2c adds one read-only query to `src/db.py`, so no other feature may change that file at the same time.
 The pieces touch the same watch files, so they are built one at a time, in order.
-The branch `remove-seller-ids` edits `auto_type.py` and the labeled data, so merge it before RC-24c2b, whose tests read both.
-It is local only, and pushing it waits for Nick's yes.
+The branch `remove-seller-ids` edits `auto_type.py` and the labeled data, so it was merged before RC-24c2b ([PR #66](https://github.com/nicholassukhdeo1/RainCheck/pull/66)), whose tests read both.
 
 ## Putting it on the Mac
 
