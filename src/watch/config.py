@@ -190,6 +190,16 @@ class NegativeKeyword(_ConfigModel):
         return self
 
 
+def _repeated_keywords(rules: tuple[NegativeKeyword, ...]) -> list[tuple[tuple, str]]:
+    # No strip: the same comparison the gate makes (an NFKC edge space is a real difference).
+    texts = [normalize_text(rule.keyword) for rule in rules]
+    return [
+        (("negative_keywords", index, "keyword"), "keywords must not repeat")
+        for index, text in enumerate(texts)
+        if text in texts[:index]
+    ]
+
+
 class SellerEntry(_ConfigModel):
     id_sha256: Annotated[StrictText, AfterValidator(_checked_seller_hash)]
     # KeywordText's limit of 40 characters keeps "banned seller: <note>" within GateResult's 80
@@ -253,13 +263,7 @@ class BrandConfig(_ConfigModel):
                 problems.append((("name_searches", index), "a name search needs a letter or digit"))
         if searches and not compact_text(self.name):
             problems.append((("name",), "the name of a brand with name searches needs a letter or digit"))
-        seen = set()
-        for index, rule in enumerate(self.negative_keywords):
-            # No strip: the same comparison the gate makes (an NFKC edge space is a real difference).
-            text = normalize_text(rule.keyword)
-            if text in seen:
-                problems.append((("negative_keywords", index, "keyword"), "keywords must not repeat"))
-            seen.add(text)
+        problems += _repeated_keywords(self.negative_keywords)
         problems += _repeated_sellers(("trusted_sellers",), self.trusted_sellers)
         rules = [(rule.price_above_yen, rule.bids_above) for rule in self.price_bid_rules]
         for index, pair in enumerate(rules):
@@ -283,6 +287,8 @@ class WatchConfig(_ConfigModel):
     clothing: ClothingConfig | None = None  # required when a brand has name searches (RC-29)
     brands: dict[BrandKey, BrandConfig]
     banned_sellers: Sellers = ()  # one list for every brand (D99)
+    # things nobody wants from any brand, such as socks (D104)
+    negative_keywords: Annotated[tuple[NegativeKeyword, ...], BeforeValidator(_list_to_tuple)] = ()
 
     @model_validator(mode="after")
     def _check_brands(self):
@@ -293,6 +299,8 @@ class WatchConfig(_ConfigModel):
             problems.append((("clothing",), "section_ids is required when a brand has name_searches"))
         problems += _repeated_sellers(("banned_sellers",), self.banned_sellers)
         banned = {seller.id_sha256 for seller in self.banned_sellers}
+        problems += _repeated_keywords(self.negative_keywords)
+        shared_keywords = {normalize_text(rule.keyword) for rule in self.negative_keywords}
         general_ids = set(self.not_womens.category_ids)
         names = set()
         brand_ids = set()
@@ -310,6 +318,12 @@ class WatchConfig(_ConfigModel):
                 if seller.id_sha256 in banned:
                     problems.append(
                         (("brands", key, "trusted_sellers", index, "id_sha256"), "seller is also in banned_sellers")
+                    )
+            for index, rule in enumerate(brand.negative_keywords):
+                if normalize_text(rule.keyword) in shared_keywords:
+                    problems.append(
+                        (("brands", key, "negative_keywords", index, "keyword"),
+                         "keyword is already in the shared negative_keywords")
                     )
             for index, category_id in enumerate(brand.womens_category_ids):
                 if category_id in general_ids:

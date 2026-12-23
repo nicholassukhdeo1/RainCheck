@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Sequence
 
-from watch.config import BrandConfig, WatchConfig
+from watch.config import BrandConfig, NegativeKeyword, WatchConfig
 from watch.gates import (
     BannedSellerGate,
     CategoryMatchGate,
@@ -35,10 +35,15 @@ class SharedStage:
     error_count: int
 
 
+def _keyword_rules(entries: Sequence[NegativeKeyword]) -> tuple[KeywordRule, ...]:
+    return tuple(KeywordRule(entry.keyword, entry.unless) for entry in entries)
+
+
 def _brand_gates(config: WatchConfig, brand: BrandConfig) -> tuple[Gate, ...]:
-    """The gates that come from the brand's own settings: not women's, negative keywords, then the optional ones."""
+    """The gates that judge a listing for this brand: not women's, negative keywords, then the optional ones."""
     womens_ids = config.not_womens.category_ids + brand.womens_category_ids
-    rules = tuple(KeywordRule(rule.keyword, rule.unless) for rule in brand.negative_keywords)
+    # The shared words come first, so theirs is the reason shown when a title has both kinds.
+    rules = _keyword_rules(config.negative_keywords + brand.negative_keywords)
     # A new gate object per run, so the unconfigured-category warning appears once per run.
     gates = (NotWomensGate(womens_ids), NegativeKeywordsGate(rules))
     if brand.min_price_yen is not None:
@@ -59,12 +64,15 @@ def type_rule(brand: BrandConfig) -> TypeRule:
     return TypeRule(brand.type_words)
 
 
-def _with_bypass(brand: BrandConfig, gates: tuple[Gate, ...]) -> tuple[Gate, ...]:
-    """The brand's trusted sellers skip every one of these gates."""
+def _with_bypass(config: WatchConfig, brand: BrandConfig, gates: tuple[Gate, ...]) -> tuple[Gate, ...]:
+    """The brand's trusted sellers skip every one of these gates, but not the skip words shared by every brand."""
     if not brand.trusted_sellers:
         return gates
     trusted = frozenset(seller.id_sha256 for seller in brand.trusted_sellers)
-    return tuple(TrustedSellerGate(gate, trusted) for gate in gates)
+    shared_words = NegativeKeywordsGate(_keyword_rules(config.negative_keywords))
+    return tuple(
+        TrustedSellerGate(gate, trusted, shared_words if gate.name == shared_words.name else None) for gate in gates
+    )
 
 
 def build_shared_gates(config: WatchConfig, brand: BrandConfig) -> tuple[Gate, ...]:
@@ -74,12 +82,12 @@ def build_shared_gates(config: WatchConfig, brand: BrandConfig) -> tuple[Gate, .
     gates = _brand_gates(config, brand) + (ItemTypeGate(type_rule(brand)),)
     if config.banned_sellers:
         gates += (BannedSellerGate({seller.id_sha256: seller.note for seller in config.banned_sellers}),)
-    gates = _with_bypass(brand, gates)
+    gates = _with_bypass(config, brand, gates)
     # Added after the wrapping: trusting a seller for this brand must not excuse the strict brand's rules.
     for strict in config.brands.values():
         if strict.strict_everywhere and strict.yahoo_brand_id != brand.yahoo_brand_id:
             # the ban is not repeated inside, because every brand already has that gate
-            inner = _with_bypass(strict, _brand_gates(config, strict))
+            inner = _with_bypass(config, strict, _brand_gates(config, strict))
             gates += (StrictBrandGate(strict.name, int(strict.yahoo_brand_id), strict.category_page_id, inner),)
     return gates
 

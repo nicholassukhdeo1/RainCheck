@@ -292,19 +292,23 @@ class TrustedSellerGate:
     """Wraps a gate so that a trusted seller's listing passes it, and the reason says what was skipped (D99).
 
     A wrapper rather than leaving the gate out: the database requires a survivor to have passed every gate.
+    never_skipped is a stricter gate that even a trusted seller must pass, such as the shared skip words (D104).
     It does not catch exceptions, because a bug must not be hidden.
     """
 
-    def __init__(self, gate: Gate, trusted_hashes):
+    def __init__(self, gate: Gate, trusted_hashes, never_skipped: Gate | None = None):
         self.name = gate.name  # the funnel, footer, and stored results must see the same gate
         self._gate = gate
         self._trusted = frozenset(trusted_hashes)
+        self._never_skipped = never_skipped
 
     def check(self, listing: Listing) -> GateResult:
         result = self._gate.check(listing)
         if result.passed or result.error or listing.seller_id is None:
             return result
         if seller_hash(listing.seller_id) not in self._trusted:
+            return result
+        if self._never_skipped is not None and not self._never_skipped.check(listing).passed:
             return result
         return GateResult(self.name, True, (TRUSTED_SKIP_PREFIX + result.reason)[:80])
 
