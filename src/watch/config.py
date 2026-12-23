@@ -124,6 +124,9 @@ StrictText = Annotated[str, StringConstraints(strict=True)]
 KeywordText = Annotated[StrictText, AfterValidator(_checked_text)]
 CategoryId = Annotated[int, Field(strict=True, ge=1), AfterValidator(_checked_category_id)]
 CategoryIds = Annotated[tuple[CategoryId, ...], BeforeValidator(_list_to_tuple), AfterValidator(_unique_ids)]
+# Any section may be listed here, even the broad ones that would be a mistake as a women's category.
+SectionId = Annotated[int, Field(strict=True, ge=1)]
+SectionIds = Annotated[tuple[SectionId, ...], BeforeValidator(_list_to_tuple), AfterValidator(_unique_ids)]
 BrandKey = Annotated[str, StringConstraints(strict=True, pattern=r"^[a-z][a-z0-9_]{0,39}$")]
 
 
@@ -178,18 +181,19 @@ def _repeated_sellers(loc: tuple, sellers: tuple[SellerEntry, ...]) -> list[tupl
     ]
 
 
+class PriceBidRule(_ConfigModel):
+    """One way to pass: a current price over price_above_yen with more than bids_above bids (RC-30, D97)."""
+
+    price_above_yen: Annotated[int, Field(strict=True, ge=0)]
+    bids_above: Annotated[int, Field(strict=True, ge=0)]
+
+
 class NotWomensConfig(_ConfigModel):
     category_ids: Annotated[CategoryIds, Field(min_length=1)]
 
 
 class ClothingConfig(_ConfigModel):
-    # Any section may be listed here, even the broad ones that would be a mistake as a women's category.
-    section_ids: Annotated[
-        tuple[Annotated[int, Field(strict=True, ge=1)], ...],
-        BeforeValidator(_list_to_tuple),
-        AfterValidator(_unique_ids),
-        Field(min_length=1),
-    ]
+    section_ids: Annotated[SectionIds, Field(min_length=1)]
 
 
 class BrandConfig(_ConfigModel):
@@ -201,6 +205,11 @@ class BrandConfig(_ConfigModel):
     negative_keywords: Annotated[tuple[NegativeKeyword, ...], BeforeValidator(_list_to_tuple)] = ()
     min_price_yen: Annotated[int, Field(strict=True, ge=1)] | None = None  # None means no minimum (D87)
     trusted_sellers: Sellers = ()  # their listings skip this brand's gates (RC-30, D99)
+    category_page_id: SectionId | None = None  # read this section's page instead of the Fashion brand page
+    only_category_ids: SectionIds = ()  # when given, a listing must be in one of these
+    # a listing must fit at least one of these, if there are any
+    price_bid_rules: Annotated[tuple[PriceBidRule, ...], BeforeValidator(_list_to_tuple)] = ()
+    strict_everywhere: Annotated[bool, Field(strict=True)] = False  # other brands must respect these rules too
 
     @model_validator(mode="after")
     def _check_texts_are_unique(self):
@@ -221,6 +230,18 @@ class BrandConfig(_ConfigModel):
                 problems.append((("negative_keywords", index, "keyword"), "keywords must not repeat"))
             seen.add(text)
         problems += _repeated_sellers(("trusted_sellers",), self.trusted_sellers)
+        rules = [(rule.price_above_yen, rule.bids_above) for rule in self.price_bid_rules]
+        for index, pair in enumerate(rules):
+            if pair in rules[:index]:
+                problems.append((("price_bid_rules", index), "price and bid rules must not repeat"))
+        # one limit or the other, so there is never a question of which applies
+        if rules and self.min_price_yen is not None:
+            problems.append((("price_bid_rules",), "a brand may have min_price_yen or price_bid_rules, not both"))
+        # otherwise the brand's own page would find listings that its own category limit then removes
+        if self.category_page_id is not None and self.category_page_id not in self.only_category_ids:
+            problems.append((("category_page_id",), "must also be listed in only_category_ids"))
+        if self.strict_everywhere and not (self.only_category_ids or rules):
+            problems.append((("strict_everywhere",), "needs only_category_ids or price_bid_rules to be strict about"))
         if problems:
             raise _located_error(*problems)
         return self
@@ -244,6 +265,9 @@ class WatchConfig(_ConfigModel):
         general_ids = set(self.not_womens.category_ids)
         names = set()
         brand_ids = set()
+        strict_keys = [key for key, brand in self.brands.items() if brand.strict_everywhere]
+        for key in strict_keys[1:]:
+            problems.append((("brands", key, "strict_everywhere"), "only one brand may set strict_everywhere"))
         for key, brand in self.brands.items():
             if brand.name in names:
                 problems.append((("brands", key, "name"), "brand names must be unique"))

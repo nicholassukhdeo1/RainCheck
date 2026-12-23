@@ -196,6 +196,12 @@ def _page_summary(check, already_emailed_count) -> bids_email.PageSummary:
         page_cap_reached=source.page_cap_reached,
         min_price_yen=check.brand.min_price_yen,
         price_removed=removed_by("min_price"),
+        page_name="brand page" if check.brand.category_page_id is None else "category page",
+        # None means the brand has no such setting, so the footer does not mention it
+        category_removed=removed_by("category_match") if check.brand.only_category_ids else None,
+        price_rule_removed=removed_by("price_bids") if check.brand.price_bid_rules else None,
+        strict_brand_name=check.strict_brand_name,
+        strict_removed=removed_by("strict_brand"),
         name_search_count=len(check.brand.name_searches),
         empty_name_searches=source.empty_name_searches,
         unrelated_removed=removed_by("name_match"),
@@ -230,6 +236,7 @@ class _BrandCheck:
     stage: object
     survivors: tuple
     run_id: int | None = None
+    strict_brand_name: str | None = None  # whose rules the strict_brand gate applied, for the footer
 
 
 class _BrandFailed(Exception):
@@ -411,7 +418,9 @@ def _read_brand(loaded, brand):
     gate_list = build_shared_gates(loaded.config, brand)
     started_at = _utc_now()
     try:
-        source = fetch_most_bid_listings(brand.yahoo_brand_id, name_searches=brand.name_searches)
+        # passed only when set, so a brand without one is fetched exactly as before
+        page = {} if brand.category_page_id is None else {"category_page_id": brand.category_page_id}
+        source = fetch_most_bid_listings(brand.yahoo_brand_id, name_searches=brand.name_searches, **page)
         stage = run_shared_stage(source.listings, gate_list)
         finished_at = _utc_now()
     except requests.HTTPError as error:
@@ -423,7 +432,9 @@ def _read_brand(loaded, brand):
     except YahooSourceError as error:
         raise _brand_failed(str(error)) from error
     survivors = tuple(verdict.listing for verdict in stage.verdicts if verdict.passed)
-    return _BrandCheck(brand, source, stage, survivors), started_at, finished_at
+    strict_name = next((other.name for other in loaded.config.brands.values() if other.strict_everywhere), None)
+    check = _BrandCheck(brand, source, stage, survivors, strict_brand_name=strict_name)
+    return check, started_at, finished_at
 
 
 def _store_brand(loaded, check: _BrandCheck, started_at, finished_at, marker_state):

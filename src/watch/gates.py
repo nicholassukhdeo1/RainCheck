@@ -210,6 +210,49 @@ class NameMatchGate:
         return GateResult(self.name, passed, "brand name in the title" if passed else "brand name not in the title")
 
 
+class CategoryMatchGate:
+    """Fails a listing outside the brand's watched categories, even one with the brand's Yahoo tag (RC-30).
+
+    Separate from name_match because the clothing sections there include jewelry and accessories.
+    """
+
+    name = "category_match"
+
+    def __init__(self, category_ids):
+        self._ids = frozenset(category_ids)
+
+    def check(self, listing: Listing) -> GateResult:
+        entries = list(listing.category_path)
+        if listing.category is not None:
+            entries.append(listing.category)
+        if not entries:
+            return GateResult(self.name, False, "no category data")
+        passed = any(entry.id in self._ids for entry in entries)
+        reason = "in a watched category" if passed else "outside the watched categories"
+        return GateResult(self.name, passed, reason)
+
+
+class PriceBidsGate:
+    """Fails a listing whose current price and bid count fit none of the rules (RC-30, D97).
+
+    Both limits of a rule are strict, and the buy-now price is never looked at.
+    """
+
+    name = "price_bids"
+
+    def __init__(self, rules):
+        self._rules = tuple(rules)  # (price above, bids above) pairs
+
+    def check(self, listing: Listing) -> GateResult:
+        price, bids = listing.price_yen, listing.bid_count
+        for price_above, bids_above in self._rules:
+            if price > price_above and bids > bids_above:
+                reason = f"fits the rule: over ¥{price_above:,} with more than {bids_above} bids"
+                return GateResult(self.name, True, reason[:80])
+        noun = "bid" if bids == 1 else "bids"
+        return GateResult(self.name, False, f"¥{price:,} with {bids} {noun} fits no rule"[:80])
+
+
 class BannedSellerGate:
     """Fails a listing from a banned seller, and one whose seller is not known (RC-30, D99)."""
 
@@ -247,6 +290,49 @@ class TrustedSellerGate:
         if seller_hash(listing.seller_id) not in self._trusted:
             return result
         return GateResult(self.name, True, (TRUSTED_SKIP_PREFIX + result.reason)[:80])
+
+
+class StrictBrandGate:
+    """Holds one brand's listings to that brand's rules when another brand's search finds them (RC-30, D99).
+
+    A listing is that brand's by Yahoo's tag or its own section page, never by its title.
+    gates are that brand's own, already carrying its trusted sellers' bypass.
+    """
+
+    name = "strict_brand"
+
+    def __init__(self, brand_name, yahoo_brand_id, category_page_id, gates: Sequence[Gate]):
+        self._brand_name = brand_name
+        self._yahoo_brand_id = yahoo_brand_id
+        self._category_page_id = category_page_id
+        self._gates = tuple(gates)
+
+    def _is_the_brands(self, listing: Listing) -> bool:
+        if listing.yahoo_brand_id == self._yahoo_brand_id:
+            return True
+        entries = (*listing.category_path, listing.category)
+        return self._category_page_id is not None and any(
+            entry is not None and entry.id == self._category_page_id for entry in entries
+        )
+
+    def check(self, listing: Listing) -> GateResult:
+        if not self._is_the_brands(listing):
+            return GateResult(self.name, True, f"not a {self._brand_name} listing"[:80])
+        # Judged as the brand's own page would show it, with its tag, so the title need not name the brand.
+        # A copy, because the listing is frozen and this brand's other gates must see it unchanged.
+        tagged = listing.model_copy(update={"yahoo_brand_id": self._yahoo_brand_id})
+        # Every gate runs before any result is read, and none is caught here: one that raises makes this
+        # gate an error in run_gates, so a bug can never look like a pass or an ordinary removal.
+        results = [gate.check(tagged) for gate in self._gates]
+        for result in results:
+            if not result.passed:
+                return GateResult(self.name, False, f"{self._brand_name} rule: {result.reason}"[:80])
+        for result in results:
+            # Store what the bypass skipped, with the brand's name first: the brand that found the listing may
+            # not trust this seller itself, so its footer must not count this as its own trust.
+            if result.reason.startswith(TRUSTED_SKIP_PREFIX):
+                return GateResult(self.name, True, f"{self._brand_name} {result.reason}"[:80])
+        return GateResult(self.name, True, f"fits the {self._brand_name} rules"[:80])
 
 
 def run_gates(listings: Sequence[Listing], gates: Sequence[Gate]) -> tuple[ListingVerdict, ...]:

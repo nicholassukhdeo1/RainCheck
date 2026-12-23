@@ -128,10 +128,13 @@ A listing still passes only if every gate passes, and every result is still stor
 - `strict_brand` recognizes a Chrome Hearts listing by its Yahoo tag or its men's section.
   An untagged piece filed elsewhere that names both brands is judged as the other brand; Nick accepted this (D99).
 - `strict_brand` uses Chrome Hearts' gates with the trusted store's bypass included, so it never removes that store's Chrome Hearts listing.
+- A listing recognized by its men's section alone is judged as if it had the tag, as it is when Chrome Hearts' own page finds it.
+  So its title does not have to name the brand.
 
 ### The trusted store's bypass
 
-For a brand with trusted sellers, each of its gates is wrapped.
+For a brand with trusted sellers, each of its gates is wrapped, except `strict_brand`.
+A seller trusted by Rick Owens alone therefore still has to meet the Chrome Hearts rules for a Chrome Hearts listing (settled rule 3).
 When a trusted seller's listing would fail, the wrapper returns a pass with a reason such as `trusted seller, skipped: ¥11,273 with 1 bid fits no rule`.
 
 The database checks that a stored survivor passed every gate (`_validate_watch_run` in `src/db.py`).
@@ -229,7 +232,8 @@ All tests use made-up seller IDs.
 18. The buy-now price never affects `price_bids`.
 19. A Rick Owens search result with Chrome Hearts' tag, at ¥20,000 with 1 bid, fails `strict_brand` for Rick Owens; at ¥36,000 with 1 bid in `メンズファッション`, it passes that gate.
 20. A listing without the tag or the men's section passes `strict_brand`, even when its title says Chrome Hearts.
-    A trusted seller's listing with the tag always passes it.
+    A listing with the tag from a seller Chrome Hearts trusts always passes it; one from a seller only the other brand trusts does not skip it.
+    A fitting listing in the men's section without the tag passes even when its title does not name Chrome Hearts.
 21. The config is rejected when a brand has both `min_price_yen` and `price_bid_rules`, when a rule repeats, or when `category_page_id` is not in `only_category_ids`.
 22. The footer shows each new count as described, and a gate error is never counted as a removal.
 23. With no banned sellers and no brand using the new settings, the email, funnel line, and stored gates are the same as before.
