@@ -23,7 +23,7 @@ Nick chose a retry over keeping the Mac awake (D100), and wants the subject to s
 2. The next hourly start checks **only** the brands that failed.
 3. If a brand works this time, its new listings are sent in one email with this subject:
 
-   `RainCheck RETRY: 4 new with bids - Rick Owens - 2026-12-22`
+   `RainCheck RETRY: 4 listings with bids - Rick Owens - 2026-12-22`
 
    The brand names come after the count, and the count uses the same words as the normal email.
 4. The first line of that email says: "These brands could not be checked in today's first run: Rick Owens."
