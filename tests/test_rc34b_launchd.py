@@ -149,18 +149,18 @@ class Running:
             )
 
     def wait_until_serving(self):
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             assert self.process.poll() is None, self.output.read_text()
             try:
                 return ask(self.port, "/", timeout=2)
-            except ConnectionError:
+            except OSError:  # refused; a busy Mac also answers "Invalid argument" before anything listens
                 time.sleep(0.05)
         pytest.fail("the server did not start")
 
     def wait_until_ended(self):
         try:
-            return self.process.wait(timeout=8)
+            return self.process.wait(timeout=20)
         except subprocess.TimeoutExpired:
             pytest.fail("the server is still running")
 

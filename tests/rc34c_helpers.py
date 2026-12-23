@@ -216,7 +216,11 @@ class Child:
         def reached():
             if self.lines(f"at-{number}"):
                 return True
-            assert len(self.lines("exited")) < max(1, len(self.lines("starts"))), (
+            ended = len(self.lines("exited")) >= max(1, len(self.lines("starts")))
+            # looked at again, because a quick update can reach the brand and end between the two looks
+            if self.lines(f"at-{number}"):
+                return True
+            assert not ended, (
                 f"the update ended before brand {number}; requests: {self.lines('requests')}"
             )
             return False
