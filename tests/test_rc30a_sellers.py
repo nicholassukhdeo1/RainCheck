@@ -718,7 +718,7 @@ def test_rc30a_c23_without_seller_lists_the_email_funnel_and_stored_gates_are_un
     (sent,) = run_env.sender.calls
     assert footer(sent).splitlines() == [
         "Rick Owens: 2 listings read, 2 with bids. Removed: 0 women's, 1 negative keyword. Passed: 1, 0 emailed before.",
-        "Kapital: 1 listings read, 1 with bids. Removed: 0 women's, 0 negative keyword. Passed: 1, 0 emailed before.",
+        "Kapital: 1 listing read, 1 with bids. Removed: 0 women's, 0 negative keyword. Passed: 1, 0 emailed before.",
     ]
     funnel = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("funnel brand=103538 "))
     assert funnel == (

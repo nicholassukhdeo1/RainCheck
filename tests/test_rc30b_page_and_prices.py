@@ -783,6 +783,21 @@ def test_rc30b_c22_a_gate_error_is_never_counted_as_a_removal(run_env, monkeypat
     assert AS_STRICT not in rick
 
 
+@pytest.mark.parametrize("has_page, page", [(True, "category page"), (False, "brand page")])
+def test_rc30b_c22_the_footer_names_the_page_it_read(run_env, has_page, page):
+    data = run_config()
+    if not has_page:
+        del data["brands"]["chrome_hearts"]["category_page_id"]
+    run_env.install(data)
+    fitting = [record("typea", bids=37, price=681000, path=MEN_PATH, tag=CH)]
+    run_env.pages.update({"category": fitting, CH: fitting})
+    assert run_env.run(ALL_BRANDS) == 0
+    assert run_env.run(ONLY_CH) == 0
+    daily, one = run_env.sender.calls
+    assert f"Chrome Hearts: 1 listing read from the {page} and 2 name searches, 1 with bids." in footer(daily)
+    assert f"Yahoo {page} and 2 name searches: 1 listing read, 0 with no bids, 1 with bids." in footer(one)
+
+
 def test_rc30b_c22_a_store_only_the_strict_brand_trusts_is_not_counted_as_the_other_brands(run_env):
     run_env.install(run_config())
     ring = record("ring", bids=1, price=900, path=JEWELRY_PATH, tag=CH, seller_id=TRUSTED, title="Rick Owens x CH")

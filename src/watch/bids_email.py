@@ -47,6 +47,7 @@ class PageSummary:
     page_cap_reached: bool
     min_price_yen: int | None = None  # None: the brand has no minimum, and the footer does not mention one
     price_removed: int = 0
+    page_name: str = "brand page"  # or "category page", when the brand has one (RC-30)
     category_removed: int | None = None  # None: the brand is not limited to categories (RC-30)
     price_rule_removed: int | None = None  # None: the brand has no price and bid rules
     strict_brand_name: str | None = None
@@ -138,6 +139,11 @@ def _trusted_line(summary: PageSummary) -> list[str]:
     return [f"{summary.trusted_passed} passed as a trusted seller."]
 
 
+def _listings_read(summary: PageSummary) -> str:
+    noun = "listing" if summary.listings_read == 1 else "listings"
+    return f"{summary.listings_read} {noun} read"
+
+
 def _footer_lines(summary: PageSummary) -> list[str]:
     below_minimum = ""
     if summary.min_price_yen is not None:
@@ -145,10 +151,10 @@ def _footer_lines(summary: PageSummary) -> list[str]:
     source, unrelated = "Yahoo page", ""
     if summary.name_search_count > 0:
         unrelated = f"{summary.unrelated_removed} unrelated, "
-        source = f"Yahoo brand page and {_name_searches(summary.name_search_count)}"
+        source = f"Yahoo {summary.page_name} and {_name_searches(summary.name_search_count)}"
     extra = "".join(f"{part}, " for part in _rule_removals(summary) + _seller_removals(summary))
     lines = [
-        f"{source}: {summary.listings_read} listings read, {summary.zero_bid_count} with no bids, "
+        f"{source}: {_listings_read(summary)}, {summary.zero_bid_count} with no bids, "
         f"{summary.with_bids_count} with bids.",
         # A listing can fail several gates, so these can add up to more than the number of removed listings.
         f"Removed: {summary.womens_removed} women's, {summary.keyword_removed} negative keyword, "
@@ -173,10 +179,10 @@ def _brand_footer_line(name: str, summary: PageSummary) -> str:
     if summary.name_search_count > 0:
         removed += f", {summary.unrelated_removed} unrelated"
         article = "a " if summary.name_search_count == 1 else ""
-        source = f" from the brand page and {article}{_name_searches(summary.name_search_count)}"
+        source = f" from the {summary.page_name} and {article}{_name_searches(summary.name_search_count)}"
     removed += "".join(f", {part}" for part in _rule_removals(summary) + _seller_removals(summary))
     parts = [
-        f"{_one_line(name)}: {summary.listings_read} listings read{source}, {summary.with_bids_count} with bids.",
+        f"{_one_line(name)}: {_listings_read(summary)}{source}, {summary.with_bids_count} with bids.",
         f"Removed: {removed}.",
     ]
     if summary.gate_error_count > 0:

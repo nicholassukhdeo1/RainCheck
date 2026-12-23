@@ -196,6 +196,7 @@ def _page_summary(check, already_emailed_count) -> bids_email.PageSummary:
         page_cap_reached=source.page_cap_reached,
         min_price_yen=check.brand.min_price_yen,
         price_removed=removed_by("min_price"),
+        page_name="brand page" if check.brand.category_page_id is None else "category page",
         # None means the brand has no such setting, so the footer does not mention it
         category_removed=removed_by("category_match") if check.brand.only_category_ids else None,
         price_rule_removed=removed_by("price_bids") if check.brand.price_bid_rules else None,
