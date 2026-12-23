@@ -3,16 +3,20 @@ import ast
 import base64
 import contextlib
 import hashlib
+import http.client
 import logging
 import socket
 import sqlite3
 import sys
+import threading
+import time
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
 from rc34b_helpers import *  # noqa: F401,F403
+from rc34b_helpers import _REAL_CONNECT
 
 SECRET = SELLER_ID  # made up; it must never reach a log, an output, or an error answer
 
@@ -24,11 +28,6 @@ def directives(answer):
         if words:
             found[words[0].lower()] = words[1:]
     return found
-
-
-def server_logs(tmp_path):
-    folder = tmp_path / "runner_logs"
-    return "".join(path.read_text(encoding="utf-8", errors="replace") for path in folder.rglob("*") if path.is_file())
 
 
 # ---------------------------------------------------------------- criterion 17: who may ask
@@ -170,18 +169,19 @@ def test_rc34_c17_an_unreadable_database_gives_an_error_line_and_the_server_goes
     with fault(served.db, monkeypatch):
         answers = [served.get("/"), served.get("/listings"), served.get("/")]
     for answer in answers:
-        assert answer.status in (200, 500, 503)
+        assert answer.status == 503
         assert answer.header("content-type").startswith("text/html")
         body = (answer.document.all("body") or [answer.document])[0]
-        assert body.text, "no error line"
-        assert "No open listings" not in body.text  # that would say something that is not known
+        assert body.text == "The listings could not be read."
         assert listings(answer.document) == []
         for private in ("Traceback", str(tmp_path), SECRET, "4,321", "sqlite3."):
             assert private not in answer.everything
     again = served.page()
     assert price_of(by_id(again.document, "a1")) == "¥4,321"
     captured = capfd.readouterr()
-    assert SECRET not in captured.out + captured.err + server_logs(tmp_path)
+    assert len(served.logged) == 3 and all("could not read the listings (" in line for line in served.logged)
+    for private in (SECRET, str(tmp_path)):
+        assert private not in captured.out + captured.err + "".join(served.logged)
 
 
 # ---------------------------------------------------------------- criterion 18
@@ -260,7 +260,8 @@ def test_rc34_c31_requests_and_failures_never_put_the_seller_id_in_a_log_or_an_e
     for answer in errors:
         assert SECRET not in answer.everything, answer.status
     captured = capfd.readouterr()
-    logged = server_logs(tmp_path) + caplog.text
+    assert served.logged == ["could not read the listings (OperationalError)"] * 2
+    logged = "".join(served.logged) + caplog.text
     for text in (captured.out, captured.err, logged):
         for private in (SECRET, "title a1", AUCTION, PHOTO):
             assert private not in text
@@ -311,3 +312,96 @@ def test_rc34_c17_the_server_and_the_page_builder_add_no_package(name):
         elif isinstance(node, ast.ImportFrom) and not node.level:
             imported.add(node.module.split(".")[0])
     assert imported - set(sys.stdlib_module_names) - local - {"dotenv"} == set()
+
+
+# ---------------------------------------------------------------- after the review
+
+
+@contextlib.contextmanager
+def connection(port, data=b""):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(5)
+        _REAL_CONNECT(sock, ("127.0.0.1", port))
+        sock.sendall(data)
+        yield sock
+    finally:
+        sock.close()
+
+
+def test_rc34_idle_and_half_sent_connections_do_not_block_the_page_or_a_stop(served):
+    served.store(row("a1"))
+    with connection(served.port), connection(served.port, b"GET / HTTP/1.1\r\nHost: 127"):
+        assert served.get("/", timeout=2).status == 200
+        started = time.monotonic()
+        served.server.shutdown()
+        served.server.server_close()
+        assert time.monotonic() - started < 3
+    assert not [thread for thread in threading.enumerate() if "process_request_thread" in thread.name]
+
+
+def test_rc34_an_idle_connection_is_closed_after_a_while(served, monkeypatch):
+    assert 0 < served.server.RequestHandlerClass.timeout <= 10
+    monkeypatch.setattr(served.server.RequestHandlerClass, "timeout", 0.1)
+    with connection(served.port) as idle:
+        assert idle.recv(1) == b""
+
+
+def test_rc34_a_stop_waits_for_an_answer_that_is_being_made(served, monkeypatch):
+    import db
+
+    served.store(row("a1"))
+    reading, go_on = threading.Event(), threading.Event()
+    real = db.get_website_rows
+
+    def slow():
+        reading.set()
+        assert go_on.wait(5)
+        return real()
+
+    monkeypatch.setattr(db, "get_website_rows", slow)
+    answers = []
+    asking = threading.Thread(target=lambda: answers.append(served.get("/")))
+    asking.start()
+    assert reading.wait(5)
+    threading.Timer(0.2, go_on.set).start()
+    served.server.shutdown()
+    served.server.server_close()
+    assert not [thread for thread in threading.enumerate() if "process_request_thread" in thread.name]
+    asking.join(5)
+    assert answers[0].status == 200 and "a1" in answers[0].text
+
+
+def test_rc34_a_failure_while_answering_logs_only_its_class_name(served, monkeypatch, capfd):
+    def failing(self, status, text):
+        raise RuntimeError(f"made-up failure about {SECRET}")
+
+    monkeypatch.setattr(served.server.RequestHandlerClass, "_send", failing)
+    with pytest.raises((http.client.HTTPException, ConnectionError)):
+        served.get("/")
+    served.server.shutdown()
+    served.server.server_close()
+    assert served.logged == ["a request failed (RuntimeError)"]
+    captured = capfd.readouterr()
+    assert captured.out + captured.err == ""
+
+
+def test_rc34_two_host_headers_are_refused(served):
+    assert served.get("/", headers=[("Host", "evil.example")]).status == 403
+
+
+@pytest.mark.parametrize("path", ["/", "/listings"])
+def test_rc34_answers_are_never_stored_or_read_as_another_type(served, path):
+    answer = served.get(path)
+    assert answer.header("cache-control") == "no-store"
+    assert answer.header("x-content-type-options") == "nosniff"
+
+
+def test_rc34_the_page_reads_through_a_connection_that_cannot_write(served, monkeypatch):
+    import db
+
+    def refuse():
+        raise AssertionError("the page opened a writable connection")
+
+    monkeypatch.setattr(db, "get_connection", refuse)
+    assert served.get("/").status == 200

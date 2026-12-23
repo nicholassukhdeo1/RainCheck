@@ -1,5 +1,5 @@
 // A small fake DOM and fake clock for the RC-34b page's own script. No packages, no network.
-// stdin: {html, now, steps}; stdout: [{html: the visible page, requests: [...]}] for the start and each step.
+// stdin: {html, now, steps, brokenImages}; stdout: [{html: the visible page, requests: [...]}] for the start and each step.
 "use strict";
 const vm = require("vm");
 const fs = require("fs");
@@ -283,7 +283,7 @@ Object.assign(document, {
 Object.defineProperty(document, "body", { get: () => documentElement.querySelector("body") });
 Object.defineProperty(document, "head", { get: () => documentElement.querySelector("head") });
 Object.defineProperty(document, "images", { get: () => documentElement.querySelectorAll("img") });
-for (const img of documentElement.querySelectorAll("img")) Object.assign(img, { complete: false, naturalWidth: 0 });
+for (const img of documentElement.querySelectorAll("img")) Object.assign(img, { complete: !!input.brokenImages, naturalWidth: 0 });
 
 const requests = [];
 const windowTarget = new Target();

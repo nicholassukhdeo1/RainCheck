@@ -11,10 +11,12 @@ Commands:
 
 import argparse
 import base64
+import contextlib
 import datetime as dt
 import hashlib
 import os
 import signal
+import socket
 import socketserver
 import sys
 import threading
@@ -22,12 +24,27 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from dotenv import load_dotenv
+def _code_snapshot():
+    """Each Python file under src/ with its time and size, to see that a pull changed the code."""
+    files = {}
+    for path in Path(__file__).resolve().parent.rglob("*.py"):
+        try:
+            info = path.stat()
+        except OSError:
+            continue  # removed while we looked, so it is missing from the result and counts as a change
+        files[path] = (info.st_mtime_ns, info.st_size)
+    return files
 
-import db
-import listing_images
-import local_runner
-from watch import website
+
+# Taken before the imports below, so that a pull while they load still counts as a change.
+CODE_AT_START = _code_snapshot()
+
+from dotenv import load_dotenv  # noqa: E402
+
+import db  # noqa: E402
+import listing_images  # noqa: E402
+import local_runner  # noqa: E402
+from watch import website  # noqa: E402
 
 # Only this Mac can reach it: nothing here asks who you are.
 ADDRESS = "127.0.0.1"
@@ -128,16 +145,33 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class _Server(ThreadingHTTPServer):
-    # a stop waits for the answers being sent; each connection's timeout bounds the wait
+    # a stop waits for the answers being sent
     daemon_threads = False
 
     def __init__(self, port, log):
         self.log = log
+        self.connections = set()
         super().__init__((ADDRESS, port), _Handler)
 
     def server_bind(self):
         # HTTPServer's own version also looks up the machine's name, which nothing here needs
         socketserver.TCPServer.server_bind(self)
+
+    def process_request(self, request, client_address):
+        self.connections.add(request)
+        super().process_request(request, client_address)
+
+    def shutdown_request(self, request):
+        self.connections.discard(request)
+        super().shutdown_request(request)
+
+    def server_close(self):
+        # Stop listening to browsers, so that an idle connection ends now instead of at its timeout.
+        # Answers being sent still go out.
+        for connection in tuple(self.connections):
+            with contextlib.suppress(OSError):
+                connection.shutdown(socket.SHUT_RD)
+        super().server_close()
 
     def handle_error(self, request, client_address):
         # A browser that hangs up is normal. The default would print a traceback with the values in it.
@@ -151,26 +185,14 @@ def make_server(port, log=lambda message: None):
     return _Server(port, log)
 
 
-def _code_snapshot():
-    """Each Python file under src/ with its time and size, to see that a pull changed the code."""
-    files = {}
-    for path in Path(__file__).resolve().parent.rglob("*.py"):
-        try:
-            info = path.stat()
-        except OSError:
-            continue  # removed while we looked, so it is missing from the result and counts as a change
-        files[path] = (info.st_mtime_ns, info.st_size)
-    return files
-
-
-def _wait_for_a_reason_to_stop(stop, code_at_start):
+def _wait_for_a_reason_to_stop(stop):
     """Return why the server should stop: a signal, or new code."""
     next_check = time.monotonic() + CODE_CHECK_SECONDS
     while not stop.requested:
         # short sleeps, so a stop signal is noticed at once
         time.sleep(min(local_runner.POLL_SECONDS, CODE_CHECK_SECONDS))
         if time.monotonic() >= next_check:
-            if _code_snapshot() != code_at_start:
+            if _code_snapshot() != CODE_AT_START:
                 return "the code changed"
             next_check = time.monotonic() + CODE_CHECK_SECONDS
     return f"by {signal.Signals(stop.signum).name}"
@@ -182,7 +204,6 @@ def _run(settings, port):
     def log(message):
         local_runner.append_log_line(log_path, message)
 
-    code_at_start = _code_snapshot()
     try:
         server = make_server(port, log)
     except OSError as error:
@@ -196,7 +217,7 @@ def _run(settings, port):
         thread.start()
         try:
             log(f"started on {ADDRESS}:{port}")
-            reason = _wait_for_a_reason_to_stop(stop, code_at_start)
+            reason = _wait_for_a_reason_to_stop(stop)
         finally:
             # also after an unexpected error: the serving thread would keep the process alive, deaf to new code
             server.shutdown()

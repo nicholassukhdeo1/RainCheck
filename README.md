@@ -500,6 +500,7 @@ Holding the pointer over a price shows when it was read.
 A photo may carry one box in its top right corner:
 
 - `new`: the listing was first added by the latest daily check or one of its retries.
+  The very first check gives no `new` boxes, because everything would have one.
 - `uncertain`: the latest good check did not find the listing, and its end time has not come.
 
 When a countdown reaches zero it says `May have ended`, because a late bid can move the end, and the listing leaves the page 15 minutes later.

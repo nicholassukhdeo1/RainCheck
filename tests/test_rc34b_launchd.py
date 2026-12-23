@@ -136,13 +136,16 @@ class Running:
         self.port = free_port()
         assert self.port != 8734
         self.output = tmp_path / "process.out"
-        home = tmp_path / "home"
-        home.mkdir()
+        self.home = tmp_path / "home"
+        self.home.mkdir()
+        self.start()
+
+    def start(self):
         with self.output.open("wb") as out:
             self.process = subprocess.Popen(
                 [sys.executable, "-c", START, str(self.src), str(self.port)],
                 stdout=out, stderr=subprocess.STDOUT, cwd=self.src.parent,
-                env={**os.environ, "HOME": str(home), "PYTHONPATH": ""},
+                env={**os.environ, "HOME": str(self.home), "PYTHONPATH": ""},
             )
 
     def wait_until_serving(self):
@@ -222,3 +225,19 @@ def test_rc34_c19_the_docs_say_how_to_open_the_page_and_where_the_server_is():
         assert text in readme, text
     for name in ("CLAUDE.md", "AGENTS.md"):
         assert "website_server.py" in (ROOT / name).read_text(encoding="utf-8"), name
+
+
+def test_rc34_a_file_changed_while_the_server_was_still_loading_counts_as_a_change(running):
+    # website.py is imported after the snapshot, so changing db.py from inside it falls in that gap
+    running.stop()
+    page = running.src / "watch" / "website.py"
+    db_file = running.src / "db.py"
+    page.write_text(
+        page.read_text(encoding="utf-8")
+        + f"\nfrom pathlib import Path as _P\n_f = _P({str(db_file)!r})\n"
+        + "if not _f.read_text(encoding='utf-8').endswith('# pulled\\n'):\n"
+        + "    _f.write_text(_f.read_text(encoding='utf-8') + '# pulled\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    running.start()
+    assert running.wait_until_ended() == 0

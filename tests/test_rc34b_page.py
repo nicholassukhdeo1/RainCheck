@@ -549,3 +549,31 @@ def test_rc34_an_uncertain_box_goes_away_when_the_countdown_reaches_zero(served)
     assert boxes(by_id(before, "a1")) == ["uncertain"]
     assert boxes(by_id(after, "a1")) == []
     assert countdown(after, "a1") == "May have ended"
+
+
+# ---------------------------------------------------------------- after the review
+
+
+def test_rc34_the_server_itself_leaves_out_listings_that_ended_over_15_minutes_ago(served):
+    served.store(row("gone", end=-timedelta(minutes=16)), row("just", end=-timedelta(minutes=14)), row("a1"))
+    assert auction_ids(served.get("/listings").document) == ["just", "a1"]
+
+
+def test_rc34_a_new_and_uncertain_listing_is_new_again_at_zero_as_after_a_reload(served):
+    served.store(row("a1", end=timedelta(seconds=2), missing=1), first_added={"a1": DAY2})
+    (before, _), (after, _) = run_script(served.page().text, steps=[{"advance": 2000}])
+    assert boxes(by_id(before, "a1")) == ["uncertain"]
+    served.clock.now = NOW + timedelta(seconds=2)
+    for document in (after, served.page().document):
+        assert boxes(by_id(document, "a1")) == ["new"]
+
+
+def test_rc34_a_missing_listing_without_an_end_time_is_uncertain(served):
+    served.store(row("a1", end=None, missing=1))
+    assert boxes(by_id(served.page().document, "a1")) == ["uncertain"]
+
+
+def test_rc34_a_photo_that_failed_before_the_script_ran_says_photo_unavailable(served):
+    served.store(row("a1"))
+    ((document, _),) = run_script(served.page().text, broken_images=True)
+    assert by_id(document, "a1").one("a", "photo").text == "Photo unavailable"

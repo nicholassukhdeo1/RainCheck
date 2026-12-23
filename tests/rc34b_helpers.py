@@ -261,8 +261,9 @@ def ask(port, path="/", *, host=HOST, method="GET", headers=(), timeout=10):
 
 
 class Served:
-    def __init__(self, module, server, database, clock):
+    def __init__(self, module, server, database, clock, logged):
         self.module, self.server, self.db, self.clock = module, server, database, clock
+        self.logged = logged  # what the real command writes to website.log
         self.port = server.server_address[1]
 
     def get(self, path="/", **options):
@@ -291,12 +292,13 @@ def serving(monkeypatch, database, clock):
     import website_server
 
     monkeypatch.setattr(website_server, "utc_now", clock)
-    server = website_server.make_server(0)
+    logged = []
+    server = website_server.make_server(0, logged.append)
     assert server.server_address[1] != 8734
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
     thread.start()
     try:
-        yield Served(website_server, server, database, clock)
+        yield Served(website_server, server, database, clock, logged)
     finally:
         server.shutdown()
         server.server_close()
@@ -313,10 +315,11 @@ def served(monkeypatch):
 # ---------------------------------------------------------------- the page's script, in Node
 
 
-def run_script(html, *, now=NOW, steps=()):
+def run_script(html, *, now=NOW, steps=(), broken_images=False):
     """Run the page's own script against a fake DOM and a fake clock.
 
     steps: {"advance": milliseconds} or {"failImages": True}.
+    broken_images: every photo has already failed when the script starts.
     Returns one (visible document, requests the script made) per moment: after loading, then after each step.
     """
     node = shutil.which("node")
@@ -324,7 +327,7 @@ def run_script(html, *, now=NOW, steps=()):
         pytest.skip("Node is not installed, so the page's script cannot be run")
     result = subprocess.run(
         [node, str(ROOT / "tests" / "rc34b_dom.js")],
-        input=json.dumps({"html": html, "now": int(now.timestamp() * 1000), "steps": list(steps)}),
+        input=json.dumps({"html": html, "now": int(now.timestamp() * 1000), "steps": list(steps), "brokenImages": broken_images}),
         capture_output=True, text=True, timeout=20,
     )
     assert result.returncode == 0, f"the page's script failed:\n{result.stderr}"
