@@ -116,6 +116,7 @@ A listing extended by more disappears, and comes back when a read finds its new 
   It moves one step when a brand is done.
 - When the update ends, the bar goes away, and prices, boxes, and listings change in place.
   The listing at the top of the window stays where it is, so the page does not jump.
+  A window that is not scrolled stays at the top, so new listings that end soonest are in sight.
 - A second tab or a reload joins the running update, with the same progress.
 
 | Situation | At the top of the page |
@@ -130,6 +131,8 @@ A listing extended by more disappears, and comes back when a read finds its new 
 A failure line stays, also after a reload, until an update or a daily check in which every brand worked.
 A daily check with a failed brand sets the same lines: `some prices not updated`, or `prices not updated` when no brand could be read.
 A later read that updates some brands turns `prices not updated` or `no connection` into `some prices not updated`.
+After an update that read nothing, the line describes that update.
+A retry of the daily check that read nothing leaves the line as it was, because it only asked for the brands that had failed.
 
 ### What it reads
 
@@ -153,12 +156,16 @@ The cost is that the prices between two daily checks are not kept as a history.
 - **30 minutes** after any finished read, also the daily check, before an update can start.
 - **One hour** after an error from Yahoo: an HTTP error, a timeout, or a page that cannot be read.
   The update stops at the first one and does not try the other brands.
-- **One minute** when the Mac could not connect, for example just after it wakes.
+- **One minute** when the Mac could not connect before any brand was done, for example just after it wakes.
+  A connection lost after some brands counts as a finished read, so the wait is 30 minutes and the line is `some prices not updated`.
+  A connection that times out or that Yahoo cuts off counts as an error from Yahoo.
 - The next allowed time is stored before an update starts, set to one hour ahead, so a crash cannot cause quick repeats.
 - **No update from 18:30** until the daily check is stamped and no retry waits.
   18:30 means 30 minutes before the window opens, so it follows daylight saving time.
   This also holds when the Mac wakes at 21:00 with the check still to do.
 - An update has a 20-minute limit and looks at this rule again before each brand, so one that slept until 19:05 stops.
+  An update stopped by either rule counts as one that updated some brands, and the next may start 30 minutes later.
+- When the server is stopped, for example before a database upgrade, it stops a running update too.
 - If the lock is still taken when the runner needs it, the runner waits, at most 10 minutes, and then goes ahead.
   So an update can delay the daily check a little, but never cancel it.
 
@@ -219,7 +226,7 @@ The server starts it as a child process, so it always uses the current code and 
 - Every request needs `Host` to be `127.0.0.1:8734`, and `POST /update` also needs `Origin` to be `http://127.0.0.1:8734`.
   Otherwise the answer is 403.
 - Another website could still open the page itself, whose script would then ask for an update.
-  So when the browser says that the visit came from another site (`Sec-Fetch-Site`), the page is shown without starting one.
+  So when the browser says that the visit came from another site (`Sec-Fetch-Site` is `cross-site` or `same-site`), the page is shown without starting one.
 - When the listings cannot be read, for example from a locked database, the answer is 503 with `The listings could not be read.`
 - The page cannot be put in a frame, and its security policy allows only its own style, script, and requests, and images from Yahoo's photo host.
 - The referrer policy is `same-origin`, so Yahoo is told nothing and the `Origin` check still works.

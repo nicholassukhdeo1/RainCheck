@@ -217,8 +217,7 @@ def test_rc34_c26_a_lost_connection_stops_the_update_and_keeps_what_was_read(fou
     assert after[(RICK, "r1")]["price_yen"] == 31000
     assert after[(UNDERCOVER, "u1")] == before[(UNDERCOVER, "u1")]
     assert after[(FOURTH, "f1")] == before[(FOURTH, "f1")]
-    # the spec's table has two rows that fit; the report asks which one is meant
-    assert state(four.db)["problem"] in ("some", "connection")
+    assert state(four.db)["problem"] == "some"
 
 
 @pytest.mark.parametrize(

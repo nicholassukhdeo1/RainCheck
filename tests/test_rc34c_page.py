@@ -90,11 +90,12 @@ def test_rc34_c24_coming_back_to_an_open_tab_asks_for_no_update(web, tabs):
     "headers, asks",
     [
         ([("Sec-Fetch-Site", "cross-site")], False),
+        ([("Sec-Fetch-Site", "same-site")], False),  # another port of 127.0.0.1
         ([("Sec-Fetch-Site", "none")], True),  # typed or bookmarked
         ([("Sec-Fetch-Site", "same-origin")], True),  # a reload
         ([], True),  # a browser that does not say
     ],
-    ids=["cross-site", "bookmark", "reload", "no-header"],
+    ids=["cross-site", "same-site", "bookmark", "reload", "no-header"],
 )
 def test_rc34_c20_a_visit_from_another_site_shows_the_page_and_asks_for_no_update(web, tabs, headers, asks):
     ready(web)
@@ -174,4 +175,17 @@ def test_rc34_c30_an_update_that_changes_nothing_leaves_the_page_at_the_top(web,
     assert tab.scroll == 0
     child.release()
     tab.until(lambda t: t.bar is None and len(t.methods("GET")) > 0, "the update is over")
+    assert tab.scroll == 0
+
+
+def test_rc34_c30_a_window_that_is_not_scrolled_shows_new_listings_that_end_soonest(web, tabs):
+    ready(web)
+    pages = pages_of_four()
+    pages[RICK] = page_of(item("r1"), item("r2"), item("r9", end=SOON))
+    child = web.child(pages, gated=True)
+    tab = tabs()
+    child.wait_at(1)
+    child.release()
+    tab.until(lambda t: "r9" in auction_ids(t.document) and t.bar is None, "the new listing")
+    assert auction_ids(tab.document)[0] == "r9"
     assert tab.scroll == 0

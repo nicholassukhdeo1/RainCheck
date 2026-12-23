@@ -10,6 +10,7 @@ from datetime import timedelta
 
 import pytest
 import requests
+from urllib3.exceptions import ProtocolError
 
 from rc34_helpers import DAY1, DAY2
 from rc34c_helpers import *  # noqa: F401,F403
@@ -276,3 +277,66 @@ def test_rc34_c28_an_update_reads_no_further_brand_after_20_minutes(four, monkey
     update(four)
     assert requested(four) == list(FOUR[:brands_read])
     assert lock_is_free(four.state_dir)
+
+
+# ---------------------------------------------------------------- settled after the first tests were written
+
+
+def test_rc34_a_connection_lost_after_some_brands_waits_30_minutes(four):
+    first_check(four)
+    four.yahoo.pages[UNDERCOVER] = requests.ConnectionError("offline")
+    update(four)
+    four.yahoo.pages = pages_of_four()
+    refused_until(four, four.clock.now + timedelta(minutes=30))
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        requests.ConnectTimeout("made-up"),
+        requests.ConnectionError(ProtocolError("Connection aborted.", ConnectionResetError(54, "reset by peer"))),
+    ],
+    ids=["connect-timeout", "cut-off"],
+)
+def test_rc34_a_connection_that_yahoo_may_have_refused_waits_one_hour(four, failure):
+    first_check(four)
+    four.yahoo.pages[RICK] = failure
+    update(four)
+    assert state(four.db)["problem"] == "all"
+    four.yahoo.pages = pages_of_four()
+    refused_until(four, four.clock.now + timedelta(hours=1))
+
+
+def test_rc34_an_update_stopped_by_the_20_minute_limit_updated_some_and_waits_30_minutes(four, monkeypatch):
+    import watch.yahoo_source as source
+
+    first_check(four)
+
+    def slow(url):
+        four.clock.forward(minutes=21)
+        return four.yahoo(url)
+
+    monkeypatch.setattr(source, "fetch_page", slow)
+    update(four)
+    assert requested(four) == [RICK]
+    assert state(four.db)["problem"] == "some"
+    monkeypatch.setattr(source, "fetch_page", four.yahoo)
+    refused_until(four, four.clock.now + timedelta(minutes=30))
+
+
+@pytest.mark.parametrize("before", ["some", "all", "connection"])
+def test_rc34_an_update_that_read_nothing_sets_its_own_line(four, before):
+    first_check(four)
+    set_state(four, problem=before)
+    four.yahoo.pages[RICK] = requests.HTTPError("made-up")
+    update(four)
+    assert state(four.db)["problem"] == "all"
+
+
+def test_rc34_a_retry_that_read_nothing_leaves_the_line(four):
+    four.yahoo.pages[KAPITAL] = requests.HTTPError("made-up")
+    four.check(DAY1)
+    assert state(four.db)["problem"] == "some"
+    four.clock.forward(hours=1)
+    four.retry(DAY1)
+    assert state(four.db)["problem"] == "some"
