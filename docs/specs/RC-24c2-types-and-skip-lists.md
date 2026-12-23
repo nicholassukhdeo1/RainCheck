@@ -1,6 +1,6 @@
 # RC-24c2: Item types, watches, and skip lists
 
-**Status:** Draft, updated on 2026-12-23 for RC-26 to RC-31; all questions settled, waiting for Nick's approval
+**Status:** Approved by Nick on 2026-12-23; RC-24c2a is being built, and RC-24c2d needs its own spec (D83)
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, piece RC-24c2 (from the outline in `docs/specs/RC-24-watch-pipeline.md`)
 
 ## Summary
