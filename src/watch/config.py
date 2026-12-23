@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 import hashlib
 from pathlib import Path
+import re
 import tomllib
 from typing import Annotated
 import unicodedata
@@ -20,7 +21,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from watch.keywords import normalize_text
+from watch.keywords import compact_text, normalize_text
 
 # Looked up at call time, so tests can point it at a temporary file (the db.CATALOG_PATH pattern).
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "watches.toml"
@@ -106,10 +107,26 @@ def _unique_ids(value: tuple[int, ...]) -> tuple[int, ...]:
     return value
 
 
+def _checked_seller_hash(value: str) -> str:
+    if re.fullmatch(r"[0-9a-f]{64}", value) is None:
+        raise ValueError("must be 64 lowercase hex characters, as printed by src/seller_hash.py")
+    return value
+
+
+def _checked_seller_note(value: str) -> str:
+    # The repository is public, and a long unbroken run of letters and digits is probably a pasted seller ID.
+    if re.search(r"[A-Za-z0-9]{20}", value):
+        raise ValueError("note must not contain 20 or more letters and digits in a row")
+    return value
+
+
 StrictText = Annotated[str, StringConstraints(strict=True)]
 KeywordText = Annotated[StrictText, AfterValidator(_checked_text)]
 CategoryId = Annotated[int, Field(strict=True, ge=1), AfterValidator(_checked_category_id)]
 CategoryIds = Annotated[tuple[CategoryId, ...], BeforeValidator(_list_to_tuple), AfterValidator(_unique_ids)]
+# Any section may be listed here, even the broad ones that would be a mistake as a women's category.
+SectionId = Annotated[int, Field(strict=True, ge=1)]
+SectionIds = Annotated[tuple[SectionId, ...], BeforeValidator(_list_to_tuple), AfterValidator(_unique_ids)]
 BrandKey = Annotated[str, StringConstraints(strict=True, pattern=r"^[a-z][a-z0-9_]{0,39}$")]
 
 
@@ -145,26 +162,86 @@ class NegativeKeyword(_ConfigModel):
         return self
 
 
+class SellerEntry(_ConfigModel):
+    id_sha256: Annotated[StrictText, AfterValidator(_checked_seller_hash)]
+    # KeywordText's limit of 40 characters keeps "banned seller: <note>" within GateResult's 80
+    note: Annotated[KeywordText, AfterValidator(_checked_seller_note)]
+    added: date
+
+
+Sellers = Annotated[tuple[SellerEntry, ...], BeforeValidator(_list_to_tuple)]
+
+
+def _repeated_sellers(loc: tuple, sellers: tuple[SellerEntry, ...]) -> list[tuple[tuple, str]]:
+    hashes = [seller.id_sha256 for seller in sellers]
+    return [
+        ((*loc, index, "id_sha256"), "sellers must not repeat")
+        for index, digest in enumerate(hashes)
+        if digest in hashes[:index]
+    ]
+
+
+class PriceBidRule(_ConfigModel):
+    """One way to pass: a current price over price_above_yen with more than bids_above bids (RC-30, D97)."""
+
+    price_above_yen: Annotated[int, Field(strict=True, ge=0)]
+    bids_above: Annotated[int, Field(strict=True, ge=0)]
+
+
 class NotWomensConfig(_ConfigModel):
     category_ids: Annotated[CategoryIds, Field(min_length=1)]
+
+
+class ClothingConfig(_ConfigModel):
+    section_ids: Annotated[SectionIds, Field(min_length=1)]
 
 
 class BrandConfig(_ConfigModel):
     name: Annotated[StrictText, AfterValidator(_checked_name)]
     yahoo_brand_id: Annotated[StrictText, AfterValidator(_checked_brand_id)]
+    # Texts to search for across all of Yahoo, on top of the brand page (RC-27, RC-28).
+    name_searches: Annotated[tuple[KeywordText, ...], BeforeValidator(_list_to_tuple)] = ()
     womens_category_ids: CategoryIds = ()
     negative_keywords: Annotated[tuple[NegativeKeyword, ...], BeforeValidator(_list_to_tuple)] = ()
+    min_price_yen: Annotated[int, Field(strict=True, ge=1)] | None = None  # None means no minimum (D87)
+    trusted_sellers: Sellers = ()  # their listings skip this brand's gates (RC-30, D99)
+    category_page_id: SectionId | None = None  # read this section's page instead of the Fashion brand page
+    only_category_ids: SectionIds = ()  # when given, a listing must be in one of these
+    # a listing must fit at least one of these, if there are any
+    price_bid_rules: Annotated[tuple[PriceBidRule, ...], BeforeValidator(_list_to_tuple)] = ()
+    strict_everywhere: Annotated[bool, Field(strict=True)] = False  # other brands must respect these rules too
 
     @model_validator(mode="after")
-    def _check_keywords_are_unique(self):
-        seen = set()
+    def _check_texts_are_unique(self):
         problems = []
+        searches = [normalize_text(text) for text in self.name_searches]
+        for index, text in enumerate(searches):
+            if text in searches[:index]:
+                problems.append((("name_searches", index), "name searches must not repeat"))
+            if not compact_text(text):
+                problems.append((("name_searches", index), "a name search needs a letter or digit"))
+        if searches and not compact_text(self.name):
+            problems.append((("name",), "the name of a brand with name searches needs a letter or digit"))
+        seen = set()
         for index, rule in enumerate(self.negative_keywords):
             # No strip: the same comparison the gate makes (an NFKC edge space is a real difference).
             text = normalize_text(rule.keyword)
             if text in seen:
                 problems.append((("negative_keywords", index, "keyword"), "keywords must not repeat"))
             seen.add(text)
+        problems += _repeated_sellers(("trusted_sellers",), self.trusted_sellers)
+        rules = [(rule.price_above_yen, rule.bids_above) for rule in self.price_bid_rules]
+        for index, pair in enumerate(rules):
+            if pair in rules[:index]:
+                problems.append((("price_bid_rules", index), "price and bid rules must not repeat"))
+        # one limit or the other, so there is never a question of which applies
+        if rules and self.min_price_yen is not None:
+            problems.append((("price_bid_rules",), "a brand may have min_price_yen or price_bid_rules, not both"))
+        # otherwise the brand's own page would find listings that its own category limit then removes
+        if self.category_page_id is not None and self.category_page_id not in self.only_category_ids:
+            problems.append((("category_page_id",), "must also be listed in only_category_ids"))
+        if self.strict_everywhere and not (self.only_category_ids or rules):
+            problems.append((("strict_everywhere",), "needs only_category_ids or price_bid_rules to be strict about"))
         if problems:
             raise _located_error(*problems)
         return self
@@ -172,16 +249,25 @@ class BrandConfig(_ConfigModel):
 
 class WatchConfig(_ConfigModel):
     not_womens: NotWomensConfig
+    clothing: ClothingConfig | None = None  # required when a brand has name searches (RC-29)
     brands: dict[BrandKey, BrandConfig]
+    banned_sellers: Sellers = ()  # one list for every brand (D99)
 
     @model_validator(mode="after")
     def _check_brands(self):
         problems = []
         if not self.brands:
             problems.append((("brands",), "at least one brand is required"))
+        if self.clothing is None and any(brand.name_searches for brand in self.brands.values()):
+            problems.append((("clothing",), "section_ids is required when a brand has name_searches"))
+        problems += _repeated_sellers(("banned_sellers",), self.banned_sellers)
+        banned = {seller.id_sha256 for seller in self.banned_sellers}
         general_ids = set(self.not_womens.category_ids)
         names = set()
         brand_ids = set()
+        strict_keys = [key for key, brand in self.brands.items() if brand.strict_everywhere]
+        for key in strict_keys[1:]:
+            problems.append((("brands", key, "strict_everywhere"), "only one brand may set strict_everywhere"))
         for key, brand in self.brands.items():
             if brand.name in names:
                 problems.append((("brands", key, "name"), "brand names must be unique"))
@@ -189,6 +275,11 @@ class WatchConfig(_ConfigModel):
             if brand.yahoo_brand_id in brand_ids:
                 problems.append((("brands", key, "yahoo_brand_id"), "Yahoo brand IDs must be unique"))
             brand_ids.add(brand.yahoo_brand_id)
+            for index, seller in enumerate(brand.trusted_sellers):
+                if seller.id_sha256 in banned:
+                    problems.append(
+                        (("brands", key, "trusted_sellers", index, "id_sha256"), "seller is also in banned_sellers")
+                    )
             for index, category_id in enumerate(brand.womens_category_ids):
                 if category_id in general_ids:
                     problems.append(
@@ -206,18 +297,29 @@ class LoadedWatchConfig:
     path: Path
 
 
+def _hide_ids(text: str) -> str:
+    """Blank out anything as long as a seller ID, which must never reach a log or the screen (RC-30)."""
+    return re.sub(r"[A-Za-z0-9]{20,}", "(hidden)", text)
+
+
 def _location(loc: tuple) -> str:
     text = ""
     for part in loc:
         if isinstance(part, int):
             text += f"[{part}]"
         else:
-            text += f".{part}" if text else str(part)
+            # an unknown key's name is whatever was typed, so it can be a pasted seller ID
+            name = _hide_ids(str(part))
+            text += f".{name}" if text else name
     return text
 
 
 def load_watch_config(path=None) -> LoadedWatchConfig:
-    """Read, hash, parse, and validate the config; every failure is a WatchConfigError."""
+    """Read, hash, parse, and validate the config; every failure is a WatchConfigError.
+
+    Errors about the file's content are raised "from None": a traceback would print the original error too,
+    and that one quotes the text that was typed.
+    """
     path = Path(CONFIG_PATH if path is None else path)
     try:
         raw = path.read_bytes()
@@ -233,12 +335,12 @@ def load_watch_config(path=None) -> LoadedWatchConfig:
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
-        raise WatchConfigError(f"Watch config at {path} is not valid TOML: {error}") from error
+        raise WatchConfigError(f"Watch config at {path} is not valid TOML: {_hide_ids(str(error))}") from None
 
     try:
         config = WatchConfig.model_validate(data)
     except ValidationError as error:
         # Only each problem's location and message: the input is left out so no keyword text is echoed.
         lines = [f"- {_location(problem['loc'])}: {problem['msg']}" for problem in error.errors(include_input=False)]
-        raise WatchConfigError(f"Watch config at {path} is invalid:\n" + "\n".join(lines)) from error
+        raise WatchConfigError(f"Watch config at {path} is invalid:\n" + "\n".join(lines)) from None
     return LoadedWatchConfig(config, hashlib.sha256(raw).hexdigest(), path)

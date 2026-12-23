@@ -14,7 +14,7 @@ import pytest
 import sendemail
 from rc25_helpers import *  # noqa: F401,F403
 
-WATCH = "watch-103538"
+WATCH = "watch"
 
 
 def _reserve(settings, job):
@@ -47,7 +47,7 @@ class ReserveSpy(FakeExecutor):
 # ---------------------------------------------------------------- criterion 31
 
 
-def test_rc24c1_c31_the_watch_command_ends_with_the_brand_id_and_email(lr, settings, watch_cfg):
+def test_rc26_the_watch_command_checks_all_brands_and_emails(lr, settings, watch_cfg):
     executor = FakeExecutor(lr)
     attempt(lr, settings, dec20(19, 0), executor)
     watch_jobs = [job for job in executor.calls if job.name == WATCH]
@@ -55,27 +55,26 @@ def test_rc24c1_c31_the_watch_command_ends_with_the_brand_id_and_email(lr, setti
     argv = [str(part) for part in watch_jobs[0].argv]
     assert argv[0] == sys.executable
     assert argv[1].endswith("watch_run.py")
-    assert argv[-3:] == ["--yahoo-brand-id", "103538", "--email"]
+    # RC-31: the first run also gets the file for failed brands, because another hourly start fits today
+    assert argv[2:] == ["--all-brands", "--email", "--failed-file", str(stamps_dir(settings) / f"{DAY}.watch-failed.json")]
 
 
-def test_rc24c1_c31_every_brand_gets_its_own_watch_job_with_email(lr, settings, monkeypatch, tmp_path):
+def test_rc26_two_brands_still_make_one_watch_command(lr, settings, monkeypatch, tmp_path):
     from rc24b_config import install_test_config
 
     install_test_config(monkeypatch, tmp_path, two_brand_text("777777"))
     executor = FakeExecutor(lr)
     attempt(lr, settings, dec20(19, 0), executor)
-    watch_argv = {job.name: [str(p) for p in job.argv][-3:] for job in executor.calls if job.name.startswith("watch-")}
-    assert watch_argv == {
-        "watch-103538": ["--yahoo-brand-id", "103538", "--email"],
-        "watch-777777": ["--yahoo-brand-id", "777777", "--email"],
-    }
+    watch_argv = [[str(p) for p in job.argv][2:] for job in executor.calls if job.name.startswith("watch")]
+    failed_file = str(stamps_dir(settings) / f"{DAY}.watch-failed.json")
+    assert watch_argv == [["--all-brands", "--email", "--failed-file", failed_file]]
 
 
 def test_rc24c1_c31_the_ebay_and_deal_commands_do_not_get_email(lr, settings, watch_cfg):
     executor = FakeExecutor(lr)
     attempt(lr, settings, dec20(19, 0), executor)
     for job in executor.calls:
-        if not job.name.startswith("watch-"):
+        if job.name != "watch":
             assert "--email" not in [str(p) for p in job.argv]
 
 
@@ -85,7 +84,6 @@ def test_rc24c1_c31_the_ebay_and_deal_commands_do_not_get_email(lr, settings, wa
 def test_rc24c1_c32_classify_maps_watch_exit_4_to_sent_then_failed(lr):
     result = lr.JobResult(exit_code=4, timed_out=False, output_tail="")
     assert lr.classify(WATCH, result) == "sent_then_failed"
-    assert lr.classify("watch-777777", result) == "sent_then_failed"
     assert lr.classify("deals", result) == "sent_then_failed"
     assert lr.classify("ebay", result) == "failed"
 
@@ -166,14 +164,13 @@ def test_rc24c1_c33_a_4096_byte_reserve_exists_while_a_watch_job_runs(lr, settin
     assert executor.reserve_size[WATCH] == 4096
 
 
-def test_rc24c1_c33_each_watch_job_has_its_own_reserve_while_it_runs(lr, settings, monkeypatch, tmp_path):
+def test_rc26_the_one_watch_job_has_a_reserve_with_two_brands(lr, settings, monkeypatch, tmp_path):
     from rc24b_config import install_test_config
 
     install_test_config(monkeypatch, tmp_path, two_brand_text("777777"))
     executor = ReserveSpy(lr, settings)
     attempt(lr, settings, dec20(19, 0), executor)
-    assert executor.reserve_size["watch-103538"] == 4096
-    assert executor.reserve_size["watch-777777"] == 4096
+    assert executor.reserve_size["watch"] == 4096
 
 
 @pytest.mark.parametrize("watch_exit", [0, 1, 3, 4])
@@ -312,3 +309,48 @@ def test_rc24c1_c34_the_deal_job_without_a_reserve_is_still_not_started(lr, sett
     attempt(lr, settings, dec20(19, 0), executor, notifier)
     assert "deals" not in executor.names
     assert WATCH in executor.names
+
+
+# ---------------------------------------------------------------- RC-26: the time limit covers every brand
+
+
+def _watch_job(lr, settings, monkeypatch, tmp_path, brands):
+    from rc24b_config import config_data, install_test_config, render_toml
+
+    data = config_data()
+    for number in range(1, brands):
+        data["brands"][f"brand_{number}"] = {"name": f"Brand {number}", "yahoo_brand_id": str(900000 + number)}
+    install_test_config(monkeypatch, tmp_path, render_toml(data))
+    jobs, problem = lr.build_jobs(settings, {"watch"})
+    assert problem is None
+    (job,) = jobs
+    return job
+
+
+@pytest.mark.parametrize("brands, seconds", [(1, 1800), (2, 1800), (4, 3600), (30, 27000)])
+def test_rc26_the_watch_job_gets_15_minutes_per_brand_and_never_less_than_the_usual_limit(
+    lr, settings, monkeypatch, tmp_path, brands, seconds
+):
+    assert _watch_job(lr, settings, monkeypatch, tmp_path, brands).timeout_seconds == seconds
+
+
+def test_rc26_the_executor_uses_the_jobs_own_limit(lr, settings, monkeypatch, tmp_path):
+    used = []
+    monkeypatch.setattr(lr, "_wait_for_child", lambda proc, seconds, stop: (used.append(seconds), proc.wait())[0] and False)
+    job = lr.Job("watch", [sys.executable, "-c", "pass"], tmp_path, timeout_seconds=3600)
+    lr.make_executor(settings)(job)
+    assert used == [3600]
+
+
+def test_rc26_a_timeout_notice_names_the_limit_that_was_used(lr, settings, monkeypatch, tmp_path):
+    from rc24b_config import config_data, install_test_config, render_toml
+
+    data = config_data()
+    for number in range(1, 4):
+        data["brands"][f"brand_{number}"] = {"name": f"Brand {number}", "yahoo_brand_id": str(900000 + number)}
+    install_test_config(monkeypatch, tmp_path, render_toml(data))
+    timed_out = lr.JobResult(exit_code=None, timed_out=True, output_tail="")
+    notifier = FakeNotifier()
+    attempt(lr, settings, dec20(19, 0), FakeExecutor(lr, {"watch": [timed_out]}), notifier)
+    (notice,) = _notices_for(notifier, "watch")
+    assert dict(lr._notice_text(notice, settings))["Exit code"] == "timed out after 3600 seconds"

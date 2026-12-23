@@ -8,11 +8,15 @@ from typing import Iterable, Protocol, Sequence
 
 from watch import keywords
 from watch.listing import Listing
+from watch.sellers import seller_hash
 
 logger = logging.getLogger(__name__)
 
 # A gate that raises is recorded with this reason prefix, so an error can never be mistaken for a normal fail.
 ERROR_REASON_PREFIX = "error: "
+# The email footer tells these apart from other results by their reasons, so both files share the text.
+UNKNOWN_SELLER_REASON = "seller unknown"
+TRUSTED_SKIP_PREFIX = "trusted seller, skipped: "
 
 
 @dataclass(frozen=True)
@@ -80,7 +84,7 @@ def apply_bids_prefilter(listings: Iterable[Listing]) -> PrefilterResult:
     return PrefilterResult(tuple(kept), zero_bid_count)
 
 
-def _looks_womens(name: str) -> bool:
+def looks_womens(name: str) -> bool:
     text = unicodedata.normalize("NFKC", name).strip()
     return text == "女性用" or text.startswith("レディース") or text.startswith("女性")
 
@@ -107,7 +111,7 @@ class NotWomensGate:
             entries.append(listing.category)
 
         for entry in entries:
-            if entry.id not in self._ids and entry.id not in self._warned_ids and _looks_womens(entry.name):
+            if entry.id not in self._ids and entry.id not in self._warned_ids and looks_womens(entry.name):
                 self._warned_ids.add(entry.id)
                 # Only the ID is logged: never a title, auction ID, or category name.
                 logger.warning(
@@ -163,6 +167,172 @@ class NegativeKeywordsGate:
                 if not any(a <= start and end <= b for a, b in exception_spans):
                     return GateResult(self.name, False, f"negative keyword {rule.keyword}")
         return GateResult(self.name, True, "no negative keyword")
+
+
+class MinPriceGate:
+    """Fails a listing whose current price is below the brand's minimum (D87)."""
+
+    name = "min_price"
+
+    def __init__(self, min_price_yen):
+        if type(min_price_yen) is not int or min_price_yen < 1:
+            raise ValueError("min_price_yen must be a positive integer")
+        self._minimum = min_price_yen
+
+    def check(self, listing: Listing) -> GateResult:
+        passed = listing.price_yen >= self._minimum
+        side = "at or above" if passed else "below"
+        return GateResult(self.name, passed, f"¥{listing.price_yen:,}, {side} the ¥{self._minimum:,} minimum")
+
+
+class NameMatchGate:
+    """Fails a listing a name search found that is not clothing or does not name the brand (RC-29, D96).
+
+    Loose on purpose: the name may be anywhere in the title, and a listing with the brand's Yahoo tag always passes.
+    """
+
+    name = "name_match"
+
+    def __init__(self, yahoo_brand_id, brand_names, section_ids):
+        self._names = tuple(keywords.compact_text(name) for name in brand_names)
+        if not self._names or not all(self._names):
+            raise ValueError("brand_names must be non-empty, and each needs a letter or digit")
+        self._yahoo_brand_id = yahoo_brand_id
+        self._section_ids = frozenset(section_ids)
+
+    def check(self, listing: Listing) -> GateResult:
+        if listing.yahoo_brand_id == self._yahoo_brand_id:
+            return GateResult(self.name, True, "has the brand's Yahoo tag")
+        if listing.category_path and not any(entry.id in self._section_ids for entry in listing.category_path):
+            return GateResult(self.name, False, "outside the clothing sections")
+        title = keywords.compact_text(listing.title)
+        passed = any(name in title for name in self._names)
+        return GateResult(self.name, passed, "brand name in the title" if passed else "brand name not in the title")
+
+
+class CategoryMatchGate:
+    """Fails a listing outside the brand's watched categories, even one with the brand's Yahoo tag (RC-30).
+
+    Separate from name_match because the clothing sections there include jewelry and accessories.
+    """
+
+    name = "category_match"
+
+    def __init__(self, category_ids):
+        self._ids = frozenset(category_ids)
+
+    def check(self, listing: Listing) -> GateResult:
+        entries = list(listing.category_path)
+        if listing.category is not None:
+            entries.append(listing.category)
+        if not entries:
+            return GateResult(self.name, False, "no category data")
+        passed = any(entry.id in self._ids for entry in entries)
+        reason = "in a watched category" if passed else "outside the watched categories"
+        return GateResult(self.name, passed, reason)
+
+
+class PriceBidsGate:
+    """Fails a listing whose current price and bid count fit none of the rules (RC-30, D97).
+
+    Both limits of a rule are strict, and the buy-now price is never looked at.
+    """
+
+    name = "price_bids"
+
+    def __init__(self, rules):
+        self._rules = tuple(rules)  # (price above, bids above) pairs
+
+    def check(self, listing: Listing) -> GateResult:
+        price, bids = listing.price_yen, listing.bid_count
+        for price_above, bids_above in self._rules:
+            if price > price_above and bids > bids_above:
+                reason = f"fits the rule: over ¥{price_above:,} with more than {bids_above} bids"
+                return GateResult(self.name, True, reason[:80])
+        noun = "bid" if bids == 1 else "bids"
+        return GateResult(self.name, False, f"¥{price:,} with {bids} {noun} fits no rule"[:80])
+
+
+class BannedSellerGate:
+    """Fails a listing from a banned seller, and one whose seller is not known (RC-30, D99)."""
+
+    name = "banned_seller"
+
+    def __init__(self, banned):
+        self._banned = dict(banned)  # seller ID hash -> the config's note
+
+    def check(self, listing: Listing) -> GateResult:
+        # if Yahoo renames the seller field, every ban would otherwise stop working without a sign
+        if listing.seller_id is None:
+            return GateResult(self.name, False, UNKNOWN_SELLER_REASON)
+        note = self._banned.get(seller_hash(listing.seller_id))
+        if note is None:
+            return GateResult(self.name, True, "seller not banned")
+        return GateResult(self.name, False, f"banned seller: {note}")
+
+
+class TrustedSellerGate:
+    """Wraps a gate so that a trusted seller's listing passes it, and the reason says what was skipped (D99).
+
+    A wrapper rather than leaving the gate out: the database requires a survivor to have passed every gate.
+    It does not catch exceptions, because a bug must not be hidden.
+    """
+
+    def __init__(self, gate: Gate, trusted_hashes):
+        self.name = gate.name  # the funnel, footer, and stored results must see the same gate
+        self._gate = gate
+        self._trusted = frozenset(trusted_hashes)
+
+    def check(self, listing: Listing) -> GateResult:
+        result = self._gate.check(listing)
+        if result.passed or result.error or listing.seller_id is None:
+            return result
+        if seller_hash(listing.seller_id) not in self._trusted:
+            return result
+        return GateResult(self.name, True, (TRUSTED_SKIP_PREFIX + result.reason)[:80])
+
+
+class StrictBrandGate:
+    """Holds one brand's listings to that brand's rules when another brand's search finds them (RC-30, D99).
+
+    A listing is that brand's by Yahoo's tag or its own section page, never by its title.
+    gates are that brand's own, already carrying its trusted sellers' bypass.
+    """
+
+    name = "strict_brand"
+
+    def __init__(self, brand_name, yahoo_brand_id, category_page_id, gates: Sequence[Gate]):
+        self._brand_name = brand_name
+        self._yahoo_brand_id = yahoo_brand_id
+        self._category_page_id = category_page_id
+        self._gates = tuple(gates)
+
+    def _is_the_brands(self, listing: Listing) -> bool:
+        if listing.yahoo_brand_id == self._yahoo_brand_id:
+            return True
+        entries = (*listing.category_path, listing.category)
+        return self._category_page_id is not None and any(
+            entry is not None and entry.id == self._category_page_id for entry in entries
+        )
+
+    def check(self, listing: Listing) -> GateResult:
+        if not self._is_the_brands(listing):
+            return GateResult(self.name, True, f"not a {self._brand_name} listing"[:80])
+        # Judged as the brand's own page would show it, with its tag, so the title need not name the brand.
+        # A copy, because the listing is frozen and this brand's other gates must see it unchanged.
+        tagged = listing.model_copy(update={"yahoo_brand_id": self._yahoo_brand_id})
+        # Every gate runs before any result is read, and none is caught here: one that raises makes this
+        # gate an error in run_gates, so a bug can never look like a pass or an ordinary removal.
+        results = [gate.check(tagged) for gate in self._gates]
+        for result in results:
+            if not result.passed:
+                return GateResult(self.name, False, f"{self._brand_name} rule: {result.reason}"[:80])
+        for result in results:
+            # Store what the bypass skipped, with the brand's name first: the brand that found the listing may
+            # not trust this seller itself, so its footer must not count this as its own trust.
+            if result.reason.startswith(TRUSTED_SKIP_PREFIX):
+                return GateResult(self.name, True, f"{self._brand_name} {result.reason}"[:80])
+        return GateResult(self.name, True, f"fits the {self._brand_name} rules"[:80])
 
 
 def run_gates(listings: Sequence[Listing], gates: Sequence[Gate]) -> tuple[ListingVerdict, ...]:

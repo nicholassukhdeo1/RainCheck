@@ -146,7 +146,8 @@ CREATE TABLE IF NOT EXISTS watch_gate_results (
 );
 
 -- watch_emailed_listings: which listings the bids email already sent (RC-24c1).
--- The primary key is the "email each listing once" rule, kept per brand.
+-- One row per brand that had the listing in the email. The check before a send looks at every brand's rows,
+-- so a listing is emailed once, whichever brand finds it (RC-28).
 -- run_id names the run whose email carried the listing, so its bids and price then can be looked up.
 -- No ON DELETE CASCADE on purpose: deleting an old run must fail loudly instead of erasing this memory.
 CREATE TABLE IF NOT EXISTS watch_emailed_listings (

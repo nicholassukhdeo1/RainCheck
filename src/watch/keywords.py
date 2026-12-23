@@ -52,3 +52,14 @@ def keyword_spans(normalized_text: str, keyword: str) -> tuple[tuple[int, int], 
 
         # Moving on by one character keeps overlapping occurrences.
         position = start + 1
+
+
+def compact_text(value: str) -> str:
+    """Only the letters and digits, so "NUMBER (N)INE", "Number Nine", and "numbernine" are the same text.
+
+    Accents are dropped (Ê is e), and so is the long vowel mark ー, because sellers also type it as a hyphen.
+    """
+    decomposed = unicodedata.normalize("NFD", normalize_text(value))
+    # U+0300 to U+036F are the accents; Japanese voicing marks lie elsewhere and must stay, since ビ is not ヒ
+    plain = unicodedata.normalize("NFC", "".join(char for char in decomposed if not "\u0300" <= char <= "\u036f"))
+    return "".join(char for char in plain if char.isalnum() and char != "ー")

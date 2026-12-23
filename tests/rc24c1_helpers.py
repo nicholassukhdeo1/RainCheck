@@ -34,6 +34,8 @@ NOW = datetime(2026, 11, 28, 13, 0, 0, tzinfo=timezone.utc)
 RUN_DATES = ("2026-11-28", "2026-11-29")
 WOMENS_CATEGORY = 2084199089
 END_TIME = "2026-12-22T22:10:00+09:00"
+# RC-30c: the committed config bans sellers, which also removes a listing whose seller is unknown
+SELLER = {"userId": "MadeUpSellerForTheseTests123"}
 
 # The six survivors of 2026-12-21 (spec table) and the two removed as women's, in page order by bids.
 SURVIVORS = (
@@ -71,10 +73,11 @@ def with_bids_record(auction_id, bids, price, *, womens=False, title=None, end_t
 
 def page_html(survivors=SURVIVORS, womens=WOMENS, total=100):
     """A most-bid page: survivors and women's listings sorted by bids, padded with zero-bid listings to `total`."""
-    rows = [with_bids_record(*row) for row in survivors] + [with_bids_record(*row, womens=True) for row in womens]
+    rows = [with_bids_record(*row, seller=SELLER) for row in survivors]
+    rows += [with_bids_record(*row, womens=True, seller=SELLER) for row in womens]
     rows.sort(key=lambda record: -record["bidCount"])  # stable: keeps the given order among equal bids
     zero_bids = [
-        make_record(auctionId=f"z{n:04d}", title=f"Rick Owens zero {n}", price=1000 + n, bidCount=0)
+        make_record(auctionId=f"z{n:04d}", title=f"Rick Owens zero {n}", price=1000 + n, bidCount=0, seller=SELLER)
         for n in range(total - len(rows))
     ]
     return make_page(rows + zero_bids)

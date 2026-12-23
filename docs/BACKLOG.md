@@ -331,3 +331,54 @@ The project is locked to Region `us-east-2`.
   Stopping the runner stops its job, and a reserved file next to the deal stamp keeps a full disk from causing a resend.
   Install refuses to run from a privacy-protected folder such as `~/Desktop`; the README documents moving the checkout.
 - **Resume angle:** Built a sleep-tolerant local job scheduler on macOS launchd with per-job idempotent completion stamps, a crash-safe file lock, and failure notification, without any new dependencies.
+
+### RC-26: One daily email for every brand
+
+- **Size:** S
+- **Depends on:** RC-24c1 and RC-25 merged
+- **Touches:** see docs/specs/RC-26-one-daily-email.md; `src/watch_run.py`, `src/watch/bids_email.py`, `src/db.py` (no schema change), `src/local_runner.py`, `README.md`, `docs/usage.md`, tests
+- **Why:** The runner sent one email per brand, so four brands meant four emails a day, and about 30 are planned.
+- **Scope:** `watch_run.py --all-brands` checks every brand and sends one email, most bids first, with the brand on each row.
+  A brand that cannot be checked is named in the email and does not hold up the others.
+
+### RC-27: Search a brand's name across all of Yahoo
+
+- **Size:** S
+- **Depends on:** RC-26 merged
+- **Touches:** see docs/specs/RC-27-name-search.md; `src/watch/yahoo_source.py`, `src/watch/config.py`, `src/watch_run.py`, `src/watch/bids_email.py`, `src/local_runner.py`, `config/watches.toml`, `README.md`, tests (no schema change)
+- **Why:** Many sellers do not tag a listing with its brand, and the brand page covers only the Fashion section.
+- **Scope:** An optional `name_search` per brand adds a whole-site search to the brand page's listings; Visvim is the first.
+  Still open: how to skip whole sections of unrelated items, which is needed before a brand such as Undercover gets one.
+
+### RC-28: Several name searches per brand, and each listing once
+
+- **Size:** S
+- **Depends on:** RC-27 merged
+- **Touches:** see docs/specs/RC-28-several-searches.md; `src/watch/yahoo_source.py`, `src/watch/config.py`, `src/watch/bids_email.py`, `src/watch_run.py`, `src/db.py` (no schema change), `src/local_runner.py`, `config/watches.toml`, `README.md`, tests
+- **Why:** Sellers write Rick Owens in English, in Japanese, or only as DRKSHDW, and one listing can match several brands.
+- **Scope:** `name_searches` is a list per brand, and a listing that several brands find has one row in the email and is emailed once.
+
+### RC-29: A loose filter for name searches
+
+- **Size:** S
+- **Depends on:** RC-28 merged
+- **Touches:** see docs/specs/RC-29-name-filter.md; `src/watch/`, `src/watch_run.py`, `config/watches.toml`, `README.md`, tests (no schema change)
+- **Why:** The searches find many real listings without the brand's tag, but also car parts and vouchers that share a word with the brand.
+- **Scope:** A listing without the brand's Yahoo tag must be in a clothing section and name the brand in its title; name searches are on for every brand.
+
+### RC-30: Watch Chrome Hearts under Nick's own rule
+
+- **Size:** M, in three pull requests (RC-30a, RC-30b, RC-30c)
+- **Depends on:** RC-29 merged
+- **Touches:** see docs/specs/RC-30-chrome-hearts.md; `src/watch/`, `src/watch_run.py`, new `src/seller_hash.py`, `src/brand_check.py`, `config/watches.toml`, `README.md`, tests (no schema change)
+- **Why:** Chrome Hearts has many fakes with bids, so bids above 0 is not enough for it (D84).
+- **Scope:** Only men's clothing, only above two price and bid limits, without five banned sellers, and with one trusted store that only needs a bid (D97, D98, D99).
+  Seller lists are stored as hashes, because the repository is public.
+
+### RC-31: Try a failed brand again an hour later
+
+- **Size:** S
+- **Depends on:** RC-26 merged; built after RC-30, which changes the same files
+- **Touches:** see docs/specs/RC-31-retry-failed-brand.md; `src/watch_run.py`, `src/watch/bids_email.py`, `src/local_runner.py`, new `src/state_files.py`, `README.md`, tests (no schema change)
+- **Why:** On 2026-12-22 one lost connection meant no Rick Owens for the day.
+- **Scope:** The next hourly start checks only the failed brands, and the subject of its email says RETRY (D100).

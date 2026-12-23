@@ -17,17 +17,17 @@ def test_rc25_c1_start_before_opening_runs_nothing(lr, settings, watch_cfg):
 def test_rc25_c2_start_at_opening_runs_every_pending_job(lr, settings, watch_cfg):
     executor = FakeExecutor(lr)
     attempt(lr, settings, dec20(19, 0), executor)
-    assert executor.names == ["ebay", "deals", "watch-103538"]
+    assert executor.names == ["ebay", "deals", "watch"]
 
 
 def test_rc25_c3_late_evening_start_catches_up_after_shutdown(lr, settings, watch_cfg):
     executor = FakeExecutor(lr)
     attempt(lr, settings, dec20(23, 30), executor)
-    assert executor.names == ["ebay", "deals", "watch-103538"]
+    assert executor.names == ["ebay", "deals", "watch"]
     assert stamp_files(settings) == [
         "2026-12-20.deals.json",
         "2026-12-20.ebay.json",
-        "2026-12-20.watch-103538.json",
+        "2026-12-20.watch.json",
     ]
 
 

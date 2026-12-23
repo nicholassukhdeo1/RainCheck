@@ -1,12 +1,14 @@
 """Yahoo Auctions most-bid source and its boundary validation."""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
+from functools import partial
 import json
 import logging
 import time
 from typing import Annotated, TypeVar
+from urllib.parse import quote
 
 from bs4 import BeautifulSoup
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, WrapValidator
@@ -20,6 +22,14 @@ logger = logging.getLogger(__name__)
 MOST_BID_URL = (
     "https://auctions.yahoo.co.jp/category/list/23000?fixed=0&auccat=23000&b={start}"
     "&is_postage_mode=1&n=100&select=3&mode=3&nockie=1&brand_id={brand_id}"
+)
+# A brand's page inside one section, such as the men's page of Chrome Hearts (RC-30).
+CATEGORY_PAGE_URL = (
+    "https://auctions.yahoo.co.jp/category/list/{category_id}/{brand_id}?select=3&mode=3&b={start}&n=100&nockie=1"
+)
+# The home page's search bar with no section chosen (an empty auccat), sorted by most bids like the page above (D91).
+NAME_SEARCH_URL = (
+    "https://auctions.yahoo.co.jp/search/search?auccat=&p={text}&b={start}&n=100&select=3&mode=3"
 )
 PAGE_SIZE = 100
 MAX_PAGES = 5
@@ -58,6 +68,13 @@ class SourceResult:
     invalid_count: int
     duplicate_count: int
     page_cap_reached: bool
+    empty_name_searches: tuple[str, ...] = ()  # searches that returned no records at all
+
+
+def _checked_start(start: int) -> int:
+    if not isinstance(start, int) or isinstance(start, bool) or start < 1:
+        raise ValueError("start must be an integer of at least 1")
+    return start
 
 
 def build_most_bid_url(yahoo_brand_id: str, start: int = 1) -> str:
@@ -68,9 +85,21 @@ def build_most_bid_url(yahoo_brand_id: str, start: int = 1) -> str:
         or not yahoo_brand_id.isdigit()
     ):
         raise ValueError("Yahoo brand ID must contain only ASCII digits")
-    if not isinstance(start, int) or isinstance(start, bool) or start < 1:
-        raise ValueError("start must be an integer of at least 1")
-    return MOST_BID_URL.format(start=start, brand_id=yahoo_brand_id)
+    return MOST_BID_URL.format(start=_checked_start(start), brand_id=yahoo_brand_id)
+
+
+def build_category_page_url(category_id: int, yahoo_brand_id: str, start: int = 1) -> str:
+    if type(category_id) is not int or category_id < 1:
+        raise ValueError("category ID must be a positive integer")
+    build_most_bid_url(yahoo_brand_id)  # the same rule for the brand ID
+    return CATEGORY_PAGE_URL.format(category_id=category_id, brand_id=yahoo_brand_id, start=_checked_start(start))
+
+
+def build_name_search_url(text: str, start: int = 1) -> str:
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("search text must not be blank")
+    # safe="" escapes everything, so the text can never add or change another part of the address
+    return NAME_SEARCH_URL.format(text=quote(text, safe=""), start=_checked_start(start))
 
 
 def fetch_page(url: str) -> str:
@@ -135,6 +164,7 @@ class _YahooRecord(_YahooModel):
     category_path: Lenient[list[_YahooCategory]] = Field(alias="categoryPath")
     seller: Lenient[_YahooSeller]
     watch_count: Lenient[NonNegativeInt] = Field(alias="watchCount")
+    brand_id: Lenient[PositiveInt] = Field(alias="brandId")
 
 
 def failed_field_names(
@@ -178,6 +208,7 @@ def _listing_from_record(record: _YahooRecord) -> Listing:
         seller_id=record.seller.user_id if record.seller is not None else None,
         seller_type=record.seller.type if record.seller is not None else None,
         watch_count=record.watch_count,
+        yahoo_brand_id=record.brand_id,
     )
 
 
@@ -300,14 +331,8 @@ def parse_page(html: str) -> ParsedPage:
     return _parse_page(html)[0]
 
 
-def fetch_most_bid_listings(
-    yahoo_brand_id: str, *, max_pages: int = MAX_PAGES, sleep=time.sleep
-) -> SourceResult:
-    if not isinstance(max_pages, int) or isinstance(max_pages, bool) or max_pages < 1:
-        raise ValueError("max_pages must be an integer of at least 1")
-    # Validate the ID before any fetch and reuse the builder for all offsets.
-    build_most_bid_url(yahoo_brand_id)
-
+def _read_pages(build_url, max_pages: int, sleep) -> SourceResult:
+    """Read one source's pages, most bids first, until the rest cannot contain a listing with bids."""
     all_listings = []
     seen_ids = set()
     pages_fetched = 0
@@ -318,7 +343,7 @@ def fetch_most_bid_listings(
 
     for page_number in range(1, max_pages + 1):
         start = 1 + (page_number - 1) * PAGE_SIZE
-        page, has_zero_bid_listing = _parse_page(fetch_page(build_most_bid_url(yahoo_brand_id, start)))
+        page, has_zero_bid_listing = _parse_page(fetch_page(build_url(start)))
         pages_fetched += 1
         record_count += page.record_count
         invalid_count += page.invalid_count
@@ -346,3 +371,72 @@ def fetch_most_bid_listings(
     return SourceResult(
         tuple(all_listings), pages_fetched, record_count, invalid_count, duplicate_count, page_cap_reached
     )
+
+
+def _with_brand(listing: Listing, yahoo_brand_id: int | None) -> Listing:
+    return listing.model_copy(update={"yahoo_brand_id": yahoo_brand_id})
+
+
+def _merge(sources: list[SourceResult], empty_name_searches: tuple[str, ...]) -> SourceResult:
+    """Every source as one list, most bids first, with each listing kept once.
+
+    A listing in several is kept as the first one showed it, unless it got a bid before a later one was read:
+    the older copy could still have no bids, and would be dropped.
+    """
+    merged = {}
+    for source in sources:
+        for listing in source.listings:
+            known = merged.get(listing.auction_id)
+            if known is None:
+                merged[listing.auction_id] = listing
+            elif listing.bid_count > known.bid_count:
+                # keep the first copy's brand: a brand page listing stays one, whatever a search says
+                merged[listing.auction_id] = _with_brand(listing, known.yahoo_brand_id)
+    repeats = sum(len(source.listings) for source in sources) - len(merged)
+    return SourceResult(
+        # sorted() is stable, so ties keep the order in which the listings were first found
+        tuple(sorted(merged.values(), key=lambda listing: -listing.bid_count)),
+        sum(source.pages_fetched for source in sources),
+        sum(source.record_count for source in sources),
+        sum(source.invalid_count for source in sources),
+        sum(source.duplicate_count for source in sources) + repeats,
+        any(source.page_cap_reached for source in sources),
+        empty_name_searches,
+    )
+
+
+def fetch_most_bid_listings(
+    yahoo_brand_id: str,
+    *,
+    name_searches: tuple[str, ...] = (),
+    category_page_id: int | None = None,
+    max_pages: int = MAX_PAGES,
+    sleep=time.sleep,
+) -> SourceResult:
+    """The brand page's listings, plus a whole-site search for each text in name_searches (RC-27, RC-28).
+
+    With category_page_id, the brand's page inside that section is read instead of its Fashion page (RC-30).
+    max_pages applies to each source. If any source fails, so does the call: a partial result would look complete.
+    """
+    if not isinstance(max_pages, int) or isinstance(max_pages, bool) or max_pages < 1:
+        raise ValueError("max_pages must be an integer of at least 1")
+    # Validate the ID and every search text before any fetch.
+    build_most_bid_url(yahoo_brand_id)
+    build_page_url = partial(build_most_bid_url, yahoo_brand_id)
+    if category_page_id is not None:
+        build_category_page_url(category_page_id, yahoo_brand_id)
+        build_page_url = partial(build_category_page_url, category_page_id, yahoo_brand_id)
+    for text in name_searches:
+        build_name_search_url(text)
+
+    brand_page = _read_pages(build_page_url, max_pages, sleep)
+    # Yahoo tags some of the page's listings with the ID of one of the brand's lines; they are the brand's too (RC-29).
+    tagged = tuple(_with_brand(listing, int(yahoo_brand_id)) for listing in brand_page.listings)
+    sources = [replace(brand_page, listings=tagged)]
+    for text in name_searches:
+        sleep(PAGE_PAUSE_SECONDS)
+        sources.append(_read_pages(partial(build_name_search_url, text), max_pages, sleep))
+    empty = tuple(
+        text for text, source in zip(name_searches, sources[1:], strict=True) if source.record_count == 0
+    )
+    return _merge(sources, empty)

@@ -42,8 +42,8 @@ def test_rc24b_c1_committed_config_loads_with_expected_values():
 
     loaded = load_watch_config()
     config = loaded.config
-    assert config.not_womens.category_ids == (23288, 23312, 2084005069, 2084005204)
-    assert list(config.brands) == ["rick_owens"]
+    assert config.not_womens.category_ids == (23288, 23312, 2084005069, 2084005204, 42187, 42188, 2084005359)
+    assert list(config.brands) == ["rick_owens", "kapital", "number_nine", "undercover", "visvim", "vetements", "chrome_hearts"]
     rick = config.brands["rick_owens"]
     assert rick.name == "Rick Owens"
     assert rick.yahoo_brand_id == "103538"

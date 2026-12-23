@@ -93,22 +93,25 @@ The photo fallback only uses a Yahoo detail page whose canonical listing identit
 ### Bids email (watch pipeline)
 
 `src/watch_run.py` emails the listings with bids that pass the watch gates.
-Only the daily runner sends it, with `--email`, which also marks each listing as emailed so it is sent once per brand.
+Only the daily runner sends it, with `--email`, which also marks each listing as emailed so it is sent only once, whichever brand finds it.
+The daily email holds every watched brand in one list; `--all-brands` checks every brand and `--yahoo-brand-id` checks one, and the email flags work with both.
 To see the email without sending anything or touching a database, use `--preview`; it prints the subject and the text version:
 
 ```bash
-python3 src/watch_run.py --yahoo-brand-id 103538 --preview
+python3 src/watch_run.py --all-brands --preview
 ```
 
 To email yourself one preview, turn dry run off; the subject starts with `RainCheck PREVIEW:` and nothing is marked as emailed:
 
 ```bash
-RAINCHECK_DRY_RUN=0 python3 src/watch_run.py --yahoo-brand-id 103538 --send-preview
+RAINCHECK_DRY_RUN=0 python3 src/watch_run.py --all-brands --send-preview
 ```
 
 `--send-preview` is refused with exit code 1 while dry run is on.
 With dry run on, `--email` prints the email and marks nothing.
 Exit code 4 means the email was sent but marking its listings failed; see the README's "Output and exit codes".
+When a brand could not be checked, the daily runner tries it again at the next hourly starts and sends what it finds with a `RainCheck RETRY:` subject (RC-31).
+It does that with `--failed-file` and `--retry`, which you do not need by hand; see the README's "When it runs".
 
 For item add, update, remove, and adopt commands, see [Item management](database.md#item-management).
 

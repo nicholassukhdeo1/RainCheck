@@ -59,7 +59,7 @@ See [local usage and previews](docs/usage.md) for normal operation and [item man
 
 ## Watch pipeline (RC-24a, RC-24b)
 
-The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
+The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, or for every configured brand with `--all-brands`, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
 By default it does not send email; the flags below add the bids email (RC-24c1).
 Since RC-24b2, a normal run needs a RainCheck database at the current schema version (7), and it checks that before its first Yahoo request.
 It stores every successful run there: one row of funnel counts, plus a snapshot and the gate results of each listing with bids.
@@ -70,18 +70,32 @@ An existing database must be upgraded first; see [Upgrading a database to schema
 python3 src/watch_run.py --yahoo-brand-id 103538
 ```
 
-### The bids email (RC-24c1)
+### The bids email (RC-24c1, RC-26)
 
-The bids email lists every survivor of a brand's most-bid page: at least one bid, not women's wear, and no negative keyword.
+The daily bids email holds every watched brand in one list, most bids first, with the brand name on each row.
+It lists every survivor of each brand's most-bid page, plus its name searches if it has any: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
+A banned seller's listing is left out, and a trusted seller's listing needs only a bid (RC-30).
+A brand can also be limited to some categories and to price and bid rules.
 Each row has a photo, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
-Each listing is emailed once per brand, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
-The subject has the Mac's local date, for example `RainCheck: 6 listings with bids - Rick Owens - 2026-12-21`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
-The footer counts the page (listings read, with and without bids, removed as women's or by a keyword, and gate errors), so you can compare the email with the Yahoo page yourself.
+Each listing is emailed once, whichever brand finds it, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
+A listing that several brands find has one row, which names them all (RC-28).
+The subject has the Mac's local date, for example `RainCheck: 27 listings with bids - 2026-12-22`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
+The footer has one line per brand that counts what it read (listings read, listings with bids, and those removed as women's, by a keyword, by the minimum price, or as unrelated), so you can compare the email with the Yahoo page yourself.
+When above zero, it also counts the listings removed for a banned or unknown seller, and those that passed only because the seller is trusted.
+A brand limited to categories or to price and bid rules also has those counts, and another brand's line says how many listings the strict brand's rules removed, when above zero.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
 When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
+When one brand cannot be checked, the email still goes out with the others, and its first line names that brand.
+The daily runner then tries that brand again at the next hourly starts and sends what it finds in a second email (RC-31).
+When no brand can be checked, nothing is sent and the runner tries again an hour later.
+`--yahoo-brand-id` with an email flag makes an email for that brand alone, with the brand in the subject.
 
 | Command | Stores a run | Sends | Marks as emailed |
 | --- | --- | --- | --- |
+| `--all-brands` | Yes, one per brand | No | No |
+| `--all-brands --email` | Yes, one per brand | Yes, one email | Yes |
+| `--all-brands --preview` | No | No, prints the email | No |
+| `--all-brands --send-preview` | No | Yes, labeled PREVIEW | No |
 | `--yahoo-brand-id 103538` | Yes | No | No |
 | `--yahoo-brand-id 103538 --email` | Yes | Yes | Yes |
 | `--yahoo-brand-id 103538 --preview` | No | No, prints the email | No |
@@ -97,21 +111,107 @@ With `RAINCHECK_DRY_RUN` on, `--email` prints the email and marks nothing.
 ### The config file
 
 `config/watches.toml` holds the watch settings, and the brand ID on the command line must name a brand in it.
-It lists four women's category IDs that apply to every brand, and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, and its negative keywords.
+It watches Rick Owens (`103538`), Kapital (`106095`), Number Nine (`115256`), Undercover (`103696`), Visvim (`105731`), Vetements (`164094`), and Chrome Hearts (`100710`).
+Chrome Hearts has many fakes, so only its men's clothing is watched, over ¥35,000 with a bid or over ¥10,000 with more than 5 bids.
+The one exception is a trusted store, whose Chrome Hearts listings need only a bid (RC-30).
+The file lists women's category IDs that apply to every brand, and each brand's own settings: its name, its Yahoo brand ID, its own women's category IDs, its negative keywords, an optional minimum price, and an optional list of name searches.
 Each negative keyword has an optional `unless` list of exceptions, a reason, and the date it was added.
 For example, `風` (as in "-style", a lookalike) has the exceptions `風合い` (texture) and `防風` (windproof), so those titles are not removed.
+`min_price_yen` is a whole number of yen; leave it out and the brand has no minimum.
+Undercover's is 8000.
+`name_searches` is a list of texts to search for across all of Yahoo Auctions, like the search bar on its home page (RC-27, RC-28).
+They find listings the seller did not tag with the brand, and listings outside the Fashion section.
+Their results are added to the brand page's, each listing is kept once, and every gate checks them all.
+Each brand gets its three most common spellings, even when one finds nothing extra today (D95).
+Yahoo also matches similar words, so put a text in quotation marks when that finds too much: `'"KOUNTRY"'` finds 178 listings, and `KOUNTRY` finds every "country".
+A listing without the brand's Yahoo tag is kept only if it is in one of the `[clothing] section_ids` and its title contains the brand's name or one of its `name_searches` (RC-29, D96).
+Case, spaces, punctuation, and accents do not matter, and a listing with no category data skips the section check.
+`[clothing]` is required as soon as one brand has name searches.
+Use `src/brand_check.py` to choose a new brand's texts: it counts the spellings and tests which ones need quotation marks (see `.claude/skills/add-brand/SKILL.md`).
+This filter is loose on purpose, so a listing that only mentions the brand can still get through; remove unwanted ones with negative keywords.
 An invalid file stops the run before anything is fetched, and the error lists every problem at once.
 List changes are proposed in a pull request, and nothing edits the file automatically.
+
+### Category and price rules (RC-30)
+
+A brand can have these optional settings; of the watched brands, only Chrome Hearts uses them:
+
+```toml
+[brands.example]
+name = "Example"
+yahoo_brand_id = "100000"
+category_page_id = 2084237910
+only_category_ids = [2084237910, 23176]
+strict_everywhere = true
+
+[[brands.example.price_bid_rules]]
+price_above_yen = 35000
+bids_above = 0
+
+[[brands.example.price_bid_rules]]
+price_above_yen = 10000
+bids_above = 5
+```
+
+- `category_page_id` reads the brand's page inside that section instead of its Fashion page, and it must also be in `only_category_ids`.
+- `only_category_ids` keeps only listings with one of these IDs in their category path, so a listing without category data is removed.
+- `price_bid_rules` keeps a listing that fits at least one rule: a current price over `price_above_yen` with more than `bids_above` bids.
+  Both limits are strict, the buy-now price is ignored, and a brand cannot also have `min_price_yen`.
+- `strict_everywhere` holds other brands' results to this brand's rules when they have its Yahoo tag or are on its `category_page_id` section.
+  The title is not used to decide this.
+  It needs `only_category_ids` or `price_bid_rules`, and only one brand may set it.
+
+### Banned and trusted sellers (RC-30)
+
+The config has two optional seller lists, and both are empty when left out.
+`[[banned_sellers]]` is one list at the top level that applies to every brand.
+`[[brands.<brand>.trusted_sellers]]` belongs to one brand: that seller's listing needs only a bid there, and goes through the normal gates for every other brand.
+The one exception is a brand with `strict_everywhere`: its trusted sellers also skip its rules when another brand finds their listing.
+Each entry has the same three keys:
+
+```toml
+[[banned_sellers]]
+id_sha256 = "<64 lowercase hex characters>"
+note = "replica seller 1"
+added = 2026-12-23
+```
+
+To add a seller, run the command below, paste the seller page's address at the prompt, and copy the three printed lines under `[[banned_sellers]]` or the brand's `trusted_sellers`.
+Then replace the note with one that describes the seller without naming them.
+
+```bash
+python3 src/seller_hash.py
+```
+
+Seller IDs and seller page addresses never go in the repository, because it is public; this includes commit messages, notes, and tests.
+The config holds only a one-way SHA-256 hash of the ID, although someone who already has an ID can check whether it is listed.
+Upper and lower case in an ID matter.
+A note is at most 40 characters and cannot hold 20 or more letters and digits in a row, so a pasted ID is refused.
+The config is also refused when a list repeats a seller, or a seller is both banned and trusted.
 
 ### What the gates do
 
 Listings with zero bids are only counted, because they were never really in consideration.
-Every listing with bids then goes through two gates, and each gate checks every listing:
+Every listing with bids then goes through the brand's gates, and each gate checks every listing:
 
 - `not_womens` fails a listing with a configured women's category ID anywhere in its category path.
   A women's-sounding category name that is not configured only logs a warning naming its ID.
 - `negative_keywords` fails a listing whose title contains a keyword, unless every occurrence sits inside one of its exceptions.
   English keywords must match whole words, so `hexa` does not match `hexagon`, while Japanese keywords match anywhere in the title.
+- `min_price` fails a listing whose current price is below the brand's `min_price_yen`, and it runs only for a brand that has one.
+  A listing it fails is not marked as emailed, so it is sent on a later day if its price has reached the minimum by then.
+  Prices often rise in the last hours, so an auction that passes the minimum after its last daily run is missed.
+- `name_match` runs only for a brand that has name searches, and always passes a listing with the brand's Yahoo tag.
+  It fails any other listing that is outside the clothing sections or does not name the brand in its title.
+- `category_match` runs only for a brand with `only_category_ids`, and the brand's Yahoo tag does not get a listing past it.
+- `price_bids` runs only for a brand with `price_bid_rules`.
+- `banned_seller` runs for every brand once `banned_sellers` has an entry.
+  It fails a listed seller's listing, and also a listing with no seller ID, so a change in Yahoo's data cannot switch the bans off unnoticed.
+- `strict_brand` runs only when a brand has `strict_everywhere`, and then for every other brand.
+  It applies the strict brand's own gates to that brand's listings, and only the strict brand's trusted sellers skip them.
+
+For a brand with trusted sellers, a trusted seller's listing passes every gate it would have failed except `strict_brand`, and the stored reason starts with `trusted seller, skipped: `.
+A listing with no bids is still dropped, and a gate that raises an error still fails it.
 
 A gate that raises an error does not stop the run.
 It is recorded as a failed result such as `error: KeyError`, the run finishes, and the run exits with code 3.
@@ -120,6 +220,7 @@ It is recorded as a failed result such as `error: KeyError`, the run finishes, a
 
 Every run writes an HTML page into the git-ignored `watch_review/` folder.
 It shows each listing a negative keyword removed, with its photo, the keyword that matched, a link, and the title, so a keyword that removes good listings is easy to spot.
+Listings removed for a banned or unknown seller are under "Removed by seller".
 Listings where a gate raised an error appear on the page too.
 Open the page in Chrome and use its translate option to read the titles.
 
@@ -146,12 +247,14 @@ funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bi
 | 0 | A clean run, or a successful `--ack`. |
 | 1 | A real failure: the config, the brand, the database, Yahoo, or recording the run failed, and nothing is printed to stdout. With `--email`, also when the email was not sent; the run is still stored and printed. |
 | 2 | A usage error. |
-| 3 | The run finished, but a gate raised an error or a review page failure is still unacknowledged. With `--email`, the email part succeeded. |
-| 4 | Only with `--email`: the email was sent, but marking its listings as emailed failed. The runner does not retry it, and the next day's email can repeat those listings once. |
+| 3 | The run finished, but a gate raised an error, a review page failure is still unacknowledged, or, with `--all-brands`, some brands could not be checked. With `--email`, the email part succeeded. |
+| 4 | Only with `--email`: the email was sent, but marking its listings as emailed failed. The runner does not retry it, and a later email can repeat those listings once. |
 
 With `--email` the last line is `email brand=103538 new=6 already_emailed=0 no_photo=0 result=sent`, where `result` is `sent`, `nothing_new`, `dry_run`, `failed`, or `sent_not_recorded`.
+With `--all-brands --email` it is `email brands=4 new=27 already_emailed=3 no_photo=0 failed_brands=0 result=sent`.
+The daily runner also passes `--failed-file <path>`, where the run saves the brands it could not check, and for a retry adds `--retry`, which checks only those brands (RC-31).
 Exit code 4 wins over 1, and 1 wins over 3.
-The command accepts one Yahoo brand ID per run.
+The command checks one Yahoo brand ID per run, or every configured brand with `--all-brands`.
 
 ## Upgrading a database to schema version 7
 
@@ -234,9 +337,9 @@ Keep a copy of the version 7 file first, because watch runs recorded since the b
 
 While the AWS account is unavailable, `src/local_runner.py` runs the daily jobs on your Mac, started by macOS launchd.
 Each day it runs, in this order, the eBay price refresh, the Yahoo deal email, and the watch pipeline for every brand in `config/watches.toml`.
-The `watch` job sends the bids email, one per brand, so `watch` in `RAINCHECK_LOCAL_JOBS` is what makes it arrive; your `.env` should say `RAINCHECK_LOCAL_JOBS=ebay,watch`, which leaves the old deal email off.
+The `watch` job checks every brand and sends one bids email with all of them, so `watch` in `RAINCHECK_LOCAL_JOBS` is what makes it arrive; your `.env` should say `RAINCHECK_LOCAL_JOBS=ebay,watch`, which leaves the old deal email off.
 A failure in one job never stops the next one.
-The deal job and each watch job exit with code 4 when they fail after the email was sent, so the runner knows never to send that email again.
+The deal job and the watch job exit with code 4 when they fail after the email was sent, so the runner knows never to send that email again.
 
 ### When it runs
 
@@ -246,15 +349,23 @@ The window closes at your Mac's local midnight.
 If the Mac was off or asleep when the window opened, the run starts as soon as the Mac is back on, as long as that is before midnight.
 There is no catch-up for a missed evening: if the Mac is off from the opening time until midnight, that day has no run, and the next morning does not make it up.
 A job that fails is retried every hour on the hour until it succeeds or the window closes, which gives a failing job at most 5 attempts in winter and 4 in summer.
-Every failed attempt sends you an email.
-A watch run that finishes with errors (exit code 3) counts as done for the day and is not retried, but you are still emailed.
-A watch run whose email was sent but not marked (exit code 4) is also done for the day; the next day's email can repeat those listings once, and the notice says so.
+Every failed attempt sends you an email, except a failed retry of single brands, which is described below.
+A brand added to the config after the day's email was sent is first checked the next day.
+A watch run that finishes with errors (exit code 3) counts as done for the day, so its email is never sent twice, but you are still emailed about the problem.
+If some brands could not be checked, the next hourly start checks only those brands again (RC-31).
+The first email says "RainCheck will try again within the next hours.", and what a retry finds comes in a second email whose subject starts with `RainCheck RETRY:` and names the brands.
+A retry that finds nothing new still sends a short email, and a listing that was already emailed is never repeated.
+A brand gets at most 3 retries, one per start (hourly, or at login) and fewer when midnight comes first.
+Then RainCheck gives up for the day and sends one problem email that names the missed brands.
+A gate error or a review page failure is not retried, because it is not a connection problem.
+If every brand fails, nothing was sent, so the whole watch run is repeated with a normal subject.
+A watch run whose email was sent but not marked (exit code 4) is also done for the day; a later email can repeat those listings once, and the notice says so.
 A watch run whose email Gmail refused exits 1 and is retried at the next start, which fetches the page again and sends the listings still on it.
 Two runs never overlap: a second runner sees the lock and exits quietly.
 Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
 The one exception: a stop that lands after Gmail accepted the digest (or a bids email) but before the job finished can lead to a second digest, or a repeated bids email, at the next start.
 A job that was already finishing with a complete result is still marked done.
-Before the deal job and each watch job start, the runner also sets aside a small reserve file next to its stamp, so that a full disk cannot stop the stamp from being saved.
+Before the deal job and the watch job start, the runner also sets aside a small reserve file next to its stamp, so that a full disk cannot stop the stamp from being saved.
 If that file cannot be written, the job does not start and you are emailed.
 
 ### One-time setup
@@ -322,6 +433,7 @@ tail -f ~/Library/Logs/RainCheck/runner.log
 - `STATE_DIR` is `~/Library/Application Support/RainCheck/`, or `RAINCHECK_STATE_DIR` if set.
   It holds the lock file and one small stamp file per job per day in `stamps/`, such as `2026-12-20.deals.json`.
   A stamp's existence means that job is complete for that day.
+  On a day with a failed brand it also holds `<date>.watch-failed.json` (the brands still waiting), `<date>.watch-retry-count.json` (the retries used), and, once no brand is waiting or RainCheck gave up, the stamp `<date>.watch-retry.json`.
 - `LOG_DIR` is `~/Library/Logs/RainCheck/`, or `RAINCHECK_LOG_DIR` if set.
   `runner.log` holds the runner's lines and every job's output, and `launchd.log` holds anything launchd captured before the runner started, such as an import error.
   RainCheck never deletes or truncates either file; they grow by roughly 7 to 18 MB a year.
@@ -331,11 +443,12 @@ tail -f ~/Library/Logs/RainCheck/runner.log
 To rerun a job that is already done today, delete its stamp and run again:
 
 ```bash
-rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch-103538.json"
+rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch.json"
 .venv/bin/python src/local_runner.py run --now
 ```
 
 Only the job without a stamp runs.
+A new watch run also clears that day's retry files, so its failed brands get up to 3 retries of their own.
 Be careful with the deal job: deleting `<date>.deals.json` lets the next run email the deals again.
 Deleting a watch stamp is safe after a normal run: the next run emails only the listings not yet marked as emailed.
 The exception is a stamp that says `sent_then_failed` (exit code 4): its listings were emailed but not marked, so the next run emails them again.
@@ -381,6 +494,7 @@ src/
   eval_matching.py                 # offline keyword and Claude evaluation
   lambda_handler.py                # scheduled AWS entry point
   local_runner.py                  # local daily runner started by macOS launchd
+  state_files.py                   # small JSON files the runner and its jobs keep
 tests/                             # offline regression suite and fixtures
 docs/                              # user guides, operations, backlog, and specs
 eval/listing_match/                 # evaluation formats and labeling guide
