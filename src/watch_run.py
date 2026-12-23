@@ -4,11 +4,13 @@
 --email also sends the bids email (RC-24c1); --preview prints it and --send-preview sends it as a preview,
 and neither of those stores a run or marks anything as emailed.
 --failed-file and --retry are how the daily runner tries a failed brand again later (RC-31).
+--website-day is how the daily runner has a check saved for the local website (RC-34a).
 """
 
 import argparse
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from functools import partial
 import logging
 import os
 from pathlib import Path
@@ -25,7 +27,7 @@ import sendemail
 import state_files
 from watch import bids_email
 from watch import config as watch_config
-from watch import review_latch, review_page
+from watch import review_latch, review_page, website
 from watch.gates import TRUSTED_SKIP_PREFIX, UNKNOWN_SELLER_REASON
 from watch.pipeline import build_shared_gates, run_shared_stage, type_rule
 from watch.yahoo_source import YahooSourceError, fetch_most_bid_listings
@@ -40,6 +42,16 @@ def _brand_id(value: str) -> str:
     if not value or not value.isascii() or not value.isdigit():
         raise argparse.ArgumentTypeError("Yahoo brand ID must contain only ASCII digits")
     return value
+
+
+def _day(value: str) -> str:
+    try:
+        # fromisoformat also reads other shapes, such as 20261128, so the text must survive the round trip
+        if date.fromisoformat(value).isoformat() == value:
+            return value
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("the day must be a date as YYYY-MM-DD")
 
 
 def _safe_display_text(value: str) -> str:
@@ -256,6 +268,7 @@ class _BrandCheck:
     survivors: tuple
     run_id: int | None = None
     strict_brand_name: str | None = None  # whose rules the strict_brand gate applied, for the footer
+    read_at: datetime | None = None  # when Yahoo was read, for the website
 
 
 class _BrandFailed(Exception):
@@ -428,6 +441,41 @@ def _update_failed_file(path, failed, *, retry) -> None:
         )
 
 
+def _update_website(check_day, checks, failed, configured_brand_ids) -> bool:
+    """A daily check's last step: save what it found for the website (RC-34a).
+
+    False means it failed and changed nothing. The email has been dealt with by now, so nothing here can touch it.
+    """
+    try:
+        now = _utc_now()
+        everything_worked = not failed
+        next_update_at = website.next_update_at(now, everything_worked=everything_worked)
+        if not checks:
+            db.delay_website_update(next_update_at)
+            return True
+        reads = tuple(
+            website.BrandRead(
+                brand_id=check.brand.yahoo_brand_id,
+                passing=check.survivors,
+                errored_ids=frozenset(
+                    verdict.listing.auction_id
+                    for verdict in check.stage.verdicts
+                    if any(result.error for result in verdict.results)
+                ),
+                found_ids=frozenset(listing.auction_id for listing in check.source.listings),
+                read_at=check.read_at,
+            )
+            for check in checks
+        )
+        plan = partial(website.plan_changes, reads=reads, configured_brand_ids=configured_brand_ids, now=now)
+        db.save_website_check(check_day, next_update_at, everything_worked, plan)
+    except Exception as error:
+        # the class name only: an error's text could carry a seller ID
+        _print_after_send(f"Error: could not update the website ({type(error).__name__})", sys.stderr)
+        return False
+    return True
+
+
 def _show_preview(args, email) -> int:
     if args.send_preview:
         if not _send(email):
@@ -479,7 +527,7 @@ def _read_brand(loaded, brand):
         raise _brand_failed(str(error)) from error
     survivors = tuple(verdict.listing for verdict in stage.verdicts if verdict.passed)
     strict_name = next((other.name for other in loaded.config.brands.values() if other.strict_everywhere), None)
-    check = _BrandCheck(brand, source, stage, survivors, strict_brand_name=strict_name)
+    check = _BrandCheck(brand, source, stage, survivors, strict_brand_name=strict_name, read_at=finished_at)
     return check, started_at, finished_at
 
 
@@ -640,12 +688,18 @@ def main(argv=None) -> int:
         "--failed-file", type=Path, help="with --all-brands --email: write the brands that could not be checked here"
     )
     parser.add_argument("--retry", action="store_true", help="check only the brands listed in --failed-file")
+    parser.add_argument(
+        "--website-day", type=_day,
+        help="with --all-brands --email: save what passed for the website, as part of this day's check",
+    )
     args = parser.parse_args(argv)
     # refused before any fetch: a half-given retry would check every brand and email a normal subject
     if args.retry and not (args.all_brands and args.email and args.failed_file):
         parser.error("--retry needs --all-brands, --email, and --failed-file")
     if args.failed_file and not (args.all_brands and args.email):
         parser.error("--failed-file needs --all-brands and --email")
+    if args.website_day and not (args.all_brands and args.email):
+        parser.error("--website-day needs --all-brands and --email")
     if (args.email or args.preview or args.send_preview) and args.ack:
         parser.error("--email, --preview, and --send-preview need --yahoo-brand-id or --all-brands")
     preview = args.preview or args.send_preview
@@ -717,10 +771,17 @@ def main(argv=None) -> int:
             check, nag_state, unacked = _store_brand(loaded, *_read_brand(loaded, brand), nag_state)
             return check
 
+    # a run by hand has no --website-day, and a dry run changes nothing even with it
+    saves_website = args.website_day is not None and not sendemail.is_dry_run()
+    # every configured brand, not only the ones a retry reads: rows of the others must not be deleted
+    configured_ids = frozenset(brand.yahoo_brand_id for brand in loaded.config.brands.values())
+
     if args.all_brands:
         checks, failed = _check_all(brands, check_one)
         if not checks:
             _print_brand_problems(checks, failed)
+            if saves_website:
+                _update_website(args.website_day, checks, failed, configured_ids)
             return 1
     else:
         try:
@@ -747,12 +808,16 @@ def main(argv=None) -> int:
     if args.failed_file and email_code in (0, 4) and not sendemail.is_dry_run():
         _update_failed_file(args.failed_file, failed, retry=args.retry)
 
+    # The last step, whatever happened to the email.
+    website_failed = saves_website and not _update_website(args.website_day, checks, failed, configured_ids)
+
     # 4 (sent, but not marked) wins over 1 (not sent), and 1 wins over 3.
     if email_code != 0:
         return email_code
     # 3 means "finished with errors": a gate raised, a brand could not be checked,
     # or a review page failure is still unacknowledged.
-    return 3 if failed or unacked > 0 or any(check.stage.error_count > 0 for check in checks) else 0
+    finished_with_errors = website_failed or failed or unacked > 0
+    return 3 if finished_with_errors or any(check.stage.error_count > 0 for check in checks) else 0
 
 
 def _exit_with(code: int):

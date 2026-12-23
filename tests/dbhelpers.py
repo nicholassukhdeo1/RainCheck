@@ -17,6 +17,9 @@ TABLE_ORDER = {
     "watch_run_listings": "run_id, auction_id",
     "watch_gate_results": "run_id, auction_id, gate",
     "watch_emailed_listings": "yahoo_brand_id, auction_id",
+    "website_listings": "yahoo_brand_id, auction_id",
+    "website_first_added": "auction_id",
+    "website_state": "id",
 }
 
 

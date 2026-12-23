@@ -1,4 +1,4 @@
-"""RC-24b2 criteria 102-104: the version 7 upgrade procedure, as documentation and as a rehearsal.
+"""RC-24b2 criteria 102-104: the upgrade procedure (version 8 since RC-34a), as documentation and as a rehearsal.
 
 Criterion 102 is a documentation check on README.md.
 Criterion 103 rehearses steps P2 and P3 against a throwaway copy of a version 5 database in a
@@ -12,13 +12,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-from rc24b_db import OLD_TABLES, WATCH_TABLES, build_v5_database, dump_tables, table_names
+from rc24b_db import OLD_TABLES, WATCH_TABLES, WEBSITE_TABLES, build_v5_database, dump_tables, table_names
 from dbhelpers import rows, user_version
-from rc24c1_helpers import build_v6_database
+from test_rc34_schema import build_v7_database
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
-HEADING = "Upgrading a database to schema version 7"
+HEADING = "Upgrading a database to schema version 8"
 LABELS = ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "L1", "L2", "L3", "L4"]
 
 
@@ -94,14 +94,14 @@ def test_rc24b_c103_rehearsal_of_p2_and_p3_migrates_a_copy_and_leaves_the_origin
     result = _run_db_script(working)
 
     assert result.returncode == 0, result.stderr
-    assert f"Migrated database at {working} from schema version 5 to 7." in result.stdout
-    # P3: version, integrity, foreign keys, unchanged rows, three new empty tables
-    assert user_version(working) == 7
+    assert f"Migrated database at {working} from schema version 5 to 8." in result.stdout
+    # P3: version, integrity, foreign keys, unchanged rows, the new empty tables
+    assert user_version(working) == 8
     assert rows(working, "PRAGMA integrity_check") == [("ok",)]
     assert rows(working, "PRAGMA foreign_key_check") == []
     assert dump_tables(working, OLD_TABLES) == before
-    assert table_names(working) == set(OLD_TABLES) | set(WATCH_TABLES)
-    for table in WATCH_TABLES:
+    assert table_names(working) == set(OLD_TABLES) | set(WATCH_TABLES) | set(WEBSITE_TABLES)
+    for table in WATCH_TABLES + WEBSITE_TABLES:
         assert rows(working, f"SELECT COUNT(*) FROM {table}") == [(0,)]
     # the original (the P1 backup) is never modified
     assert original.read_bytes() == original_bytes
@@ -112,46 +112,49 @@ def test_rc24b_c103_rehearsal_of_p2_and_p3_migrates_a_copy_and_leaves_the_origin
 def test_rc24b_c103_rehearsal_is_repeatable_a_second_run_changes_nothing(tmp_path):
     working = build_v5_database(tmp_path / "working_copy.db")
     assert _run_db_script(working).returncode == 0
-    migrated_rows = dump_tables(working, OLD_TABLES + WATCH_TABLES)
+    migrated_rows = dump_tables(working, OLD_TABLES + WATCH_TABLES + WEBSITE_TABLES)
 
     second = _run_db_script(working)
 
     assert second.returncode == 0, second.stderr
     assert "Migrated database" not in second.stdout
-    assert user_version(working) == 7
-    assert dump_tables(working, OLD_TABLES + WATCH_TABLES) == migrated_rows
+    assert user_version(working) == 8
+    assert dump_tables(working, OLD_TABLES + WATCH_TABLES + WEBSITE_TABLES) == migrated_rows
 
 
-# ---------------------------------------------------------------- RC-24c1: the same steps on a Mac at version 6
+# ---------------------------------------------------------------- the same steps on the Mac, now at version 7 (RC-34a)
 
 
-V6_WATCH_TABLES = ("watch_runs", "watch_run_listings", "watch_gate_results")
+V7_WATCH_TABLES = ("watch_runs", "watch_run_listings", "watch_gate_results", "watch_emailed_listings")
 
 
-def test_rc24c1_c37_step_l3_expects_stored_runs_to_survive_and_only_the_new_table_to_be_empty():
+def test_rc34_c2_step_l3_expects_the_watch_tables_to_survive_and_only_the_website_tables_to_be_empty():
     section = _upgrade_section()
     l3 = section[section.index("**L3.**"):section.index("**L4.**")]
-    for table in V6_WATCH_TABLES:
+    for table in V7_WATCH_TABLES:
         assert table in l3, table
     assert "must not be empty" in l3
-    assert "Only the new `watch_emailed_listings` table must be present and empty." in l3
+    assert "present and empty" in l3
+    for table in WEBSITE_TABLES:
+        assert table in l3, table
 
 
-def test_rc24c1_c37_rehearsal_of_l2_and_l3_keeps_the_stored_runs_of_a_version_6_database(tmp_path):
-    original = tmp_path / "original_v6.db"
-    build_v6_database(original)
+def test_rc34_c2_rehearsal_of_l2_and_l3_keeps_every_row_of_a_version_7_database(tmp_path):
+    original = tmp_path / "original_v7.db"
+    build_v7_database(original)
     working = tmp_path / "working_copy.db"
     shutil.copyfile(original, working)
-    kept = tuple(OLD_TABLES) + V6_WATCH_TABLES
+    kept = tuple(OLD_TABLES) + V7_WATCH_TABLES
     before = dump_tables(original, kept)
-    assert all(before[table] for table in V6_WATCH_TABLES), "the rehearsal needs stored runs"
+    assert all(before[table] for table in V7_WATCH_TABLES), "the rehearsal needs stored runs and marks"
 
     result = _run_db_script(working)
 
     assert result.returncode == 0, result.stderr
-    assert "from schema version 6 to 7." in result.stdout
-    assert user_version(working) == 7
+    assert "from schema version 7 to 8." in result.stdout
+    assert user_version(working) == 8
     assert rows(working, "PRAGMA integrity_check") == [("ok",)]
     assert rows(working, "PRAGMA foreign_key_check") == []
     assert dump_tables(working, kept) == before
-    assert rows(working, "SELECT COUNT(*) FROM watch_emailed_listings") == [(0,)]
+    for table in WEBSITE_TABLES:
+        assert rows(working, f"SELECT COUNT(*) FROM {table}") == [(0,)]

@@ -1,4 +1,4 @@
--- Schema version 7 (PRAGMA user_version = 7).
+-- Schema version 8 (PRAGMA user_version = 8).
 -- This file always describes the LATEST version, and it is only used to create
 -- a brand new database. An existing database is upgraded by MIGRATIONS in
 -- db.py instead, because CREATE TABLE IF NOT EXISTS cannot add a column to a
@@ -157,4 +157,37 @@ CREATE TABLE IF NOT EXISTS watch_emailed_listings (
     emailed_at      TEXT NOT NULL,
     PRIMARY KEY (yahoo_brand_id, auction_id),
     FOREIGN KEY (run_id, auction_id) REFERENCES watch_run_listings(run_id, auction_id)
+);
+
+-- website_listings: what the local website shows (RC-34), one row per brand and listing.
+-- The only table with seller IDs: each is deleted with its row and never printed.
+-- missing = 1 means the brand's latest good read did not find the listing.
+CREATE TABLE IF NOT EXISTS website_listings (
+    yahoo_brand_id  TEXT NOT NULL,
+    auction_id      TEXT NOT NULL,
+    url             TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    price_yen       INTEGER NOT NULL CHECK (price_yen >= 1),
+    image_url       TEXT,
+    end_time        TEXT,
+    seller_id       TEXT,
+    seller_rating   TEXT,
+    read_at         TEXT NOT NULL,
+    missing         INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0, 1)),
+    PRIMARY KEY (yahoo_brand_id, auction_id)
+);
+
+-- website_first_added: the daily check a listing first belonged to. Kept after the listing is gone.
+CREATE TABLE IF NOT EXISTS website_first_added (
+    auction_id  TEXT PRIMARY KEY NOT NULL,
+    check_day   TEXT NOT NULL
+);
+
+-- website_state: one row, written by the first daily check. No update starts before that.
+CREATE TABLE IF NOT EXISTS website_state (
+    id               INTEGER PRIMARY KEY CHECK (id = 1),
+    first_check_day  TEXT NOT NULL,
+    check_day        TEXT NOT NULL,
+    next_update_at   TEXT NOT NULL,
+    problem          TEXT CHECK (problem IS NULL OR problem IN ('all', 'some', 'connection'))
 );

@@ -61,10 +61,10 @@ See [local usage and previews](docs/usage.md) for normal operation and [item man
 
 The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, or for every configured brand with `--all-brands`, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
 By default it does not send email; the flags below add the bids email (RC-24c1).
-Since RC-24b2, a normal run needs a RainCheck database at the current schema version (7), and it checks that before its first Yahoo request.
+Since RC-24b2, a normal run needs a RainCheck database at the current schema version (8), and it checks that before its first Yahoo request.
 It stores every successful run there: one row of funnel counts, plus a snapshot and the gate results of each listing with bids.
 The `run=<id>` at the end of the funnel line names the stored run.
-An existing database must be upgraded first; see [Upgrading a database to schema version 7](#upgrading-a-database-to-schema-version-7).
+An existing database must be upgraded first; see [Upgrading a database to schema version 8](#upgrading-a-database-to-schema-version-8).
 
 ```bash
 python3 src/watch_run.py --yahoo-brand-id 103538
@@ -257,77 +257,81 @@ funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bi
 | 0 | A clean run, or a successful `--ack`. |
 | 1 | A real failure: the config, the brand, the database, Yahoo, or recording the run failed, and nothing is printed to stdout. With `--email`, also when the email was not sent; the run is still stored and printed. |
 | 2 | A usage error. |
-| 3 | The run finished, but a gate raised an error, a review page failure is still unacknowledged, or, with `--all-brands`, some brands could not be checked. With `--email`, the email part succeeded. |
+| 3 | The run finished, but a gate raised an error, a review page failure is still unacknowledged, with `--all-brands` some brands could not be checked, or with `--website-day` the website tables could not be updated. With `--email`, the email part succeeded. |
 | 4 | Only with `--email`: the email was sent, but marking its listings as emailed failed. The runner does not retry it, and a later email can repeat those listings once. |
 
 With `--email` the last line is `email brand=103538 new=6 already_emailed=0 no_photo=0 result=sent`, where `result` is `sent`, `nothing_new`, `dry_run`, `failed`, or `sent_not_recorded`.
 With `--all-brands --email` it is `email brands=4 new=27 already_emailed=3 no_photo=0 failed_brands=0 result=sent`.
 The daily runner also passes `--failed-file <path>`, where the run saves the brands it could not check, and for a retry adds `--retry`, which checks only those brands (RC-31).
+It also passes `--website-day <date>`, so that what passed is saved for the local website (RC-34a).
+That is the last step of the run, after the email, and a run by hand without the flag leaves the website tables alone.
+If it fails, it changes nothing and prints `Error: could not update the website (<class name>)`.
 Exit code 4 wins over 1, and 1 wins over 3.
 The command checks one Yahoo brand ID per run, or every configured brand with `--all-brands`.
 
-## Upgrading a database to schema version 7
+## Upgrading a database to schema version 8
 
 RC-24b2 moved the database from schema version 5 to 6 by adding three tables, `watch_runs`, `watch_run_listings`, and `watch_gate_results`.
 RC-24c1 moves it from 6 to 7 by adding one more, `watch_emailed_listings`, which remembers which listings the bids email already sent.
+RC-34a moves it from 7 to 8 by adding `website_listings`, `website_first_added`, and `website_state`, which hold what the local website shows.
 Nothing else in the database changes.
-Version 7 code refuses an older database and older code refuses version 7, so a mismatch fails loudly instead of corrupting anything.
-A version 5 database reaches 7 in one run of `src/db.py`, and a version 6 database (your Mac) needs only the last step.
+Version 8 code refuses an older database and older code refuses version 8, so a mismatch fails loudly instead of corrupting anything.
+A version 5 database reaches 8 in one run of `src/db.py`, and a version 7 database (your Mac) needs only the last step.
 Each step below is run one at a time, and you stop at the first unexpected result.
 
 ### Production
 
 The production database is the versioned S3 object that the daily Lambda uses, in `us-east-2`.
-The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`; while AWS is unavailable it waits for the account to return, and then one run on a copy applies migrations 6 and 7 together.
+The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`; while AWS is unavailable it waits for the account to return, and then one run on a copy applies migrations 6, 7, and 8 together.
 It works by redeploying the unchanged Lambda from `main`: the function's logic does not change, only `db.py` and `schema.sql` in its package differ.
-The Lambda does not write the new tables until RC-24d.
+The Lambda does not write the watch tables until RC-24d, and the website tables stay empty there.
 
 - **P0.** Confirm the RC-24b2 merge is on `main`, no RC-21 keyword operation record is in a `prepared` or `dispatching` state, and the time is well away from the 09:00 `Asia/Tokyo` daily run.
   Do not run `src/live_keywords.py` between P4 and P5.
 - **P1.** Download the current S3 object version into a new directory under `~/RainCheck-backups` with mode 0700, and record its `VersionId`, `ETag`, and SHA-256.
   Right after the download, make the backup read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails with "attempt to write a readonly database" instead of changing the backup.
-  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, `watch_gate_results`, or `watch_emailed_listings`.
+  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, or `website_state`.
   Record the row counts of `brands`, `items`, `item_keywords`, `listings`, `listing_matches`, and `ebay_listing_prices`.
   This file is the backup and is never modified.
 - **P2.** Copy the backup to a separate working file.
   A copy of the read-only backup is read-only too, so make the working file writable with `chmod 0600 <working file>`; the backup stays read-only.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/db.py` from the merged `main`, without `--seed`.
-  It prints `Migrated database at <working file> from schema version 5 to 7.`, followed by `Database initialized at <path>.`
+  It prints `Migrated database at <working file> from schema version 5 to 8.`, followed by `Database initialized at <path>.`
   If it prints only `Database initialized at <path>.` and no `Migrated database ...` line, the path was wrong and a new empty database was created; stop.
-- **P3.** On the working file, require `user_version` 7, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
-  Require every row of the six old tables to equal the backup's, and all four watch tables to be present and empty.
+- **P3.** On the working file, require `user_version` 8, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
+  Require every row of the six old tables to equal the backup's, and all four watch tables and all three website tables to be present and empty.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/reports.py doctor` as a read-only smoke test.
   Doctor exits 0 with no error findings and exits 3 with at least one; its findings describe the existing deal data, not the migration, so an exit 3 alone is not a reason to stop.
   The checks above decide whether the migration succeeded; only an `Error:` line with exit 1 means doctor could not read the working file, so stop.
-- **P4.** Build and deploy the version 7 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
+- **P4.** Build and deploy the version 8 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
   From here until the next step finishes, a daily run fails at the schema check without changing S3, which is safe and raises the existing error alarm.
 - **P5.** Upload the working file with SSE-S3 and `If-Match` set to the `ETag` from P1, record the new `VersionId`, and download that exact version.
   Repeat the version, integrity, and foreign key checks of P3 on the downloaded bytes.
   A `412 Precondition Failed` means something wrote the object after P1; stop and restart from P1.
-- **P6.** After the next daily run, confirm it succeeded, the deal tables changed only as a normal run changes them, and all four watch tables are still empty.
+- **P6.** After the next daily run, confirm it succeeded, the deal tables changed only as a normal run changes them, and the watch and website tables are still empty.
   Keep the P1 backup at least until then.
 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-On your Mac the database is at version 6, and the hourly runner uses the main checkout, so pulling the new code first would make every start fail its database check and send an email.
+On your Mac the database is at version 7, and the hourly runner uses the main checkout, so pulling the new code first would make every start fail its database check and send an email.
 Run these in order:
 
 1. Stop the runner: `.venv/bin/python src/local_runner.py uninstall`.
 2. Pull `main`.
-3. Upgrade the database with steps L1 to L4 below, now from version 6 to 7 (L1 requires version 6 on the backup and no `watch_emailed_listings` table).
+3. Upgrade the database with steps L1 to L4 below, now from version 7 to 8 (L1 requires version 7 on the backup and no website table).
 4. See the email, then start the runner again; both commands are given after L4.
 
 - **L1.** With no job running, make a SQLite online backup with `sqlite3 <db> ".backup <file>"` into a new 0700 directory under `~/RainCheck-backups`.
   Keep every local job stopped from this step until L4 is done.
   Right after the backup, make it read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails instead of changing the backup.
-  Require the checks of P1 on the backup: the version (6 on your Mac), integrity, foreign keys, and row counts.
-  A version 6 database already has `watch_runs`, `watch_run_listings`, and `watch_gate_results`, so record their row counts too; only `watch_emailed_listings` must be missing.
+  Require the checks of P1 on the backup: the version (7 on your Mac), integrity, foreign keys, and row counts.
+  A version 7 database already has `watch_runs`, `watch_run_listings`, `watch_gate_results`, and `watch_emailed_listings`, so record their row counts too; only `website_listings`, `website_first_added`, and `website_state` must be missing.
 - **L2.** Copy the backup to a working file, and make the working file writable with `chmod 0600 <working file>` before migrating, because the copy inherits the read-only mode.
-  Then migrate it as in P2; on a version 6 file it prints `from schema version 6 to 7.`
-- **L3.** Apply the checks of P3 to the working file, with one difference for a version 6 database.
-  Its `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables hold your stored runs, so they must not be empty: require the same row counts as in L1 and every row to equal the backup's.
-  Only the new `watch_emailed_listings` table must be present and empty.
+  Then migrate it as in P2; on a version 7 file it prints `from schema version 7 to 8.`
+- **L3.** Apply the checks of P3 to the working file, with one difference for a version 7 database.
+  Its `watch_runs`, `watch_run_listings`, `watch_gate_results`, and `watch_emailed_listings` tables hold your stored runs and emailed marks, so they must not be empty: require the same row counts as in L1 and every row to equal the backup's.
+  Only the new `website_listings`, `website_first_added`, and `website_state` tables must be present and empty.
 - **L4.** Confirm there is no `<db>-journal` or `<db>-wal` file next to the database, because a leftover one would be applied to the wrong file.
   Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=<id>` (`run=1` for a new file).
   Only then may the local jobs run again.
@@ -337,11 +341,12 @@ After L4, on your Mac:
 - See the email with `.venv/bin/python src/watch_run.py --yahoo-brand-id 103538 --preview`.
 - Start the runner again with `.venv/bin/python src/local_runner.py install`.
 
-A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 7 directly.
-The first scheduled email after the upgrade carries every current survivor, because the new table is empty.
-If that day's watch job already has a stamp, the email comes the next day, unless you delete that stamp as described in "Running a job again".
+A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 8 directly.
+After an upgrade from version 6 or older, the first scheduled email carries every current survivor, because `watch_emailed_listings` is new and empty.
+If that day's watch job already has a stamp, that email comes the next day, unless you delete the stamp as described in "Running a job again".
+An upgrade from version 7 does not change the email, and the website tables are filled by the next scheduled check.
 To undo the local upgrade, uninstall the agent, revert the merge, restore the backup from L1 over the database path with the previous release checked out, and install the agent again.
-Keep a copy of the version 7 file first, because watch runs recorded since the backup are lost from the live file.
+Keep a copy of the version 8 file first, because watch runs and emailed marks recorded since the backup are lost from the live file, so those listings can be emailed again.
 
 ## Running daily on your Mac (RC-25)
 
@@ -402,7 +407,7 @@ If that file cannot be written, the job does not start and you are emailed.
 
 3. Fill in `.env` (copy `.env.example`) with the Gmail and eBay keys.
 4. Create the local database.
-   It is a fresh schema version 7 database and is never uploaded to the AWS copy:
+   It is a fresh schema version 8 database and is never uploaded to the AWS copy:
 
    ```bash
    .venv/bin/python src/db.py --seed

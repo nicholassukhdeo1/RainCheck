@@ -441,12 +441,12 @@ def test_rc31_c3_the_retry_job_has_the_pinned_command_and_does_not_start_with_th
     assert attempt(lr, settings, dec22(19), execute) == 1
     assert execute.names == ["watch"]
     watch_argv = [str(part) for part in execute.jobs[0].argv]
-    assert watch_argv[2:] == ["--all-brands", "--email", "--failed-file", str(failed_path(settings))]
+    assert without_website_day(watch_argv, DAY)[2:] == ["--all-brands", "--email", "--failed-file", str(failed_path(settings))]
 
     assert attempt(lr, settings, dec22(20), execute) == 0
     assert execute.names == ["watch", "watch-retry"]
     job = execute.jobs[1]
-    assert [str(part) for part in job.argv] == [
+    assert without_website_day(job.argv, DAY) == [
         sys.executable, str(settings.repo_root / "src" / "watch_run.py"), "--all-brands", "--email",
         "--retry", "--failed-file", str(failed_path(settings)),
     ]

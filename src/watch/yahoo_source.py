@@ -6,12 +6,13 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 import json
 import logging
+import re
 import time
 from typing import Annotated, TypeVar
 from urllib.parse import quote
 
 from bs4 import BeautifulSoup
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, WrapValidator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, WrapValidator
 
 import http_retry
 from watch.listing import AuctionId, Category, Listing, NonBlankText, NonNegativeInt, PositiveInt, Title
@@ -122,7 +123,14 @@ def _valid_offset_datetime(value: object) -> datetime:
     return normalized
 
 
+def _valid_rating(value: str) -> str:
+    if re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,2})?%", value) is None or float(value[:-1]) > 100:
+        raise ValueError("rating must be a percentage from 0 to 100")
+    return value
+
+
 YahooDatetime = Annotated[datetime, BeforeValidator(_valid_offset_datetime)]
+YahooRating = Annotated[NonBlankText, AfterValidator(_valid_rating)]
 T = TypeVar("T")
 
 
@@ -148,6 +156,7 @@ class _YahooCategory(_YahooModel):
 class _YahooSeller(_YahooModel):
     user_id: Lenient[NonBlankText] = Field(alias="userId")
     type: Lenient[NonBlankText]
+    good_rating: Lenient[YahooRating] = Field(alias="goodRating")
 
 
 class _YahooRecord(_YahooModel):
@@ -207,6 +216,7 @@ def _listing_from_record(record: _YahooRecord) -> Listing:
         category_path=category_path,
         seller_id=record.seller.user_id if record.seller is not None else None,
         seller_type=record.seller.type if record.seller is not None else None,
+        seller_rating=record.seller.good_rating if record.seller is not None else None,
         watch_count=record.watch_count,
         yahoo_brand_id=record.brand_id,
     )

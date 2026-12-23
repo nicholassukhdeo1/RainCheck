@@ -395,8 +395,18 @@ The project is locked to Region `us-east-2`.
 ### RC-33: Check prices again in an auction's last minutes
 
 - **Size:** L, needs a spec and a price sample first
-- **Depends on:** RC-32, and probably the website
+- **Depends on:** RC-32 and RC-34
 - **Why:** Many auctions stay cheap until the last 10 minutes and then jump, for example from ¥10,000 to ¥40,000, so the daily check at 19:00 misses them.
 - **Scope:** For brands like Supreme, keep watching a listing that fails only the price and bid rules, check its price again near its end, and alert when it passes.
-  One check with 10 minutes left can miss a later jump, and a bid near the end can extend the auction.
-- **Open questions:** one late check or repeated ones, whether the alert is for buying or for learning what is wanted, and where it is shown (Notion, Design Decisions, Pending).
+  A bid near the end can extend the auction, so each check reads the end time again.
+- **Decided:** a listing is watched once it has at least 1 bid, with its end time stored; under 10 minutes left, its price is checked every 5 minutes until it fits the rules or ends (D107).
+  It is built after the website (D108).
+- **Open questions:** whether the alert is for buying or for learning what is wanted, and how to find listings that get their first bid after the daily check (Notion, Design Decisions, Pending).
+
+### RC-34: A bare website of everything still open
+
+- **Size:** L, in three pull requests (RC-34a, RC-34b, RC-34c)
+- **Depends on:** RC-32 merged; RC-33 waits for it (D108)
+- **Touches:** see docs/specs/RC-34-website.md; `src/schema.sql`, `src/db.py`, `src/watch_run.py`, `src/local_runner.py`, new `src/watch/website.py` and `src/website_server.py`, tests
+- **Why:** The email shows each listing once, and nothing shows what is still open now.
+- **Scope:** A page on the user's Mac with each open listing's photo, price, countdown, and seller rating, whose prices update when it is opened (D109 to D116).

@@ -1,7 +1,7 @@
 """RC-24c1 criteria 36 and 37: import boundaries and the documentation.
 
 The existing documentation tests (test_rc10_docs.py, test_rc24b_upgrade.py, test_rc24b_recording.py,
-test_rc25_docs.py, test_rc25_second_review.py) are updated for version 7 and keep running.
+test_rc25_docs.py, test_rc25_second_review.py) are updated for the current version and keep running.
 """
 import ast
 import re
@@ -81,8 +81,8 @@ def test_rc24c1_c37_the_readme_says_watch_in_the_job_list_sends_the_bids_email()
     assert "RAINCHECK_LOCAL_JOBS" in block
 
 
-def test_rc24c1_c37_the_readme_upgrade_section_is_for_version_7_with_the_mac_steps_in_order():
-    block = section(README, "Upgrading a database to schema version 7")
+def test_rc24c1_c37_the_readme_upgrade_section_is_for_version_8_with_the_mac_steps_in_order():
+    block = section(README, "Upgrading a database to schema version 8")
     position = 0
     steps = [
         ("uninstall the runner", r"local_runner\.py\s+uninstall"),
@@ -94,26 +94,27 @@ def test_rc24c1_c37_the_readme_upgrade_section_is_for_version_7_with_the_mac_ste
     ]
     for label, pattern in steps:
         found = re.compile(pattern, flags=re.MULTILINE | re.IGNORECASE).search(block, position)
-        assert found is not None, f"step '{label}' is missing, or out of order, in the version 7 upgrade section"
+        assert found is not None, f"step '{label}' is missing, or out of order, in the version 8 upgrade section"
         position = found.end()
 
 
 def test_rc24c1_c37_the_readme_says_what_the_first_scheduled_email_contains():
-    block = section(README, "Upgrading a database to schema version 7").lower()
+    block = section(README, "Upgrading a database to schema version 8").lower()
     assert "every current survivor" in block or "all current survivors" in block or "every survivor" in block
 
 
-def test_rc24c1_c37_no_link_still_points_at_the_version_6_upgrade_section():
+def test_rc24c1_c37_no_link_still_points_at_an_older_upgrade_section():
     for name in ("README.md", "CLAUDE.md", "AGENTS.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
-        assert "Upgrading a database to schema version 6" not in text, name
-        assert "upgrading-a-database-to-schema-version-6" not in text.lower(), name
+        for version in (6, 7):
+            assert f"Upgrading a database to schema version {version}" not in text, name
+            assert f"upgrading-a-database-to-schema-version-{version}" not in text.lower(), name
 
 
 @pytest.mark.parametrize("name", ["CLAUDE.md", "AGENTS.md"])
-def test_rc24c1_c37_the_handoffs_name_the_version_7_upgrade_steps(name):
+def test_rc24c1_c37_the_handoffs_name_the_version_8_upgrade_steps(name):
     text = (ROOT / name).read_text(encoding="utf-8")
-    assert "Upgrading a database to schema version 7" in text
+    assert "Upgrading a database to schema version 8" in text
 
 
 def test_rc24c1_c37_the_when_aws_returns_section_has_the_d76_steps_in_order():

@@ -56,7 +56,7 @@ def test_rc26_the_watch_command_checks_all_brands_and_emails(lr, settings, watch
     assert argv[0] == sys.executable
     assert argv[1].endswith("watch_run.py")
     # RC-31: the first run also gets the file for failed brands, because another hourly start fits today
-    assert argv[2:] == ["--all-brands", "--email", "--failed-file", str(stamps_dir(settings) / f"{DAY}.watch-failed.json")]
+    assert without_website_day(argv, DAY)[2:] == ["--all-brands", "--email", "--failed-file", str(stamps_dir(settings) / f"{DAY}.watch-failed.json")]
 
 
 def test_rc26_two_brands_still_make_one_watch_command(lr, settings, monkeypatch, tmp_path):
@@ -65,7 +65,7 @@ def test_rc26_two_brands_still_make_one_watch_command(lr, settings, monkeypatch,
     install_test_config(monkeypatch, tmp_path, two_brand_text("777777"))
     executor = FakeExecutor(lr)
     attempt(lr, settings, dec20(19, 0), executor)
-    watch_argv = [[str(p) for p in job.argv][2:] for job in executor.calls if job.name.startswith("watch")]
+    watch_argv = [without_website_day(job.argv, DAY)[2:] for job in executor.calls if job.name.startswith("watch")]
     failed_file = str(stamps_dir(settings) / f"{DAY}.watch-failed.json")
     assert watch_argv == [["--all-brands", "--email", "--failed-file", failed_file]]
 
