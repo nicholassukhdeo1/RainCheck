@@ -105,9 +105,10 @@ None.
 ## Edge cases
 
 - **The Mac is asleep at the next hour:** macOS starts the runner when it wakes up, as it does for the first run.
-- **The retry runs after midnight:** the date in the subject is the date on which it was sent, as in the normal email.
+- **Midnight:** the day's window closes at local midnight, so no retry starts after it.
+  A first run that starts late can therefore have fewer than 3 retries, and the giving-up notice is then sent after the last start that fits.
 - **The Mac falls asleep during the retry too:** the brand fails again and waits for the next start.
-- **A new run's window opens (19:00 the next day):** the new day's run covers every brand, and the old retry is dropped.
+- **The next day:** the new day's run covers every brand, and an old retry is dropped.
 
 ## Test plan
 
@@ -126,7 +127,7 @@ Nick answered both on 2026-12-23 (D101) and gave no reasons.
 
 | Question | Choice | Not chosen |
 | --- | --- | --- |
-| When does it stop trying? | After 3 retries, about 3 hours | Every hour until the next day's run |
+| When does it stop trying? | After 3 retries, about 3 hours | Every hour while the day's window is open, until midnight |
 | What if a retry finds nothing new? | Send a short email | Stay silent |
 
 The accepted cost of the first choice: an outage longer than about 3 hours means that the brand is missed that day.
