@@ -61,6 +61,25 @@ Nick chose a retry over keeping the Mac awake (D100), and wants the subject to s
 If the file cannot be written, the brand is not retried that day, and the log and the problem notice say so.
 That is what happens today, and it can never send an email twice.
 
+### Details settled while planning the tests
+
+These follow from the rules above and change none of them.
+
+- **No promise that cannot be kept:** the runner passes `--failed-file` to the first run only when another hourly start fits before midnight.
+  Without it, the email says "could not be checked today." as before, so a run by hand is unchanged too.
+- **What the retry email names:** the subject and the first line name the brands that worked this time.
+  A brand that failed again gets its own line, "Kapital still could not be checked.", without a promise.
+- **Exit codes of a retry** are those of a normal run: 1 when nothing was sent, 3 when it was sent but a brand failed again.
+- **When `watch-retry` is stamped:** when no brand is left, or when RainCheck gives up.
+  It gives up after the third retry, or earlier when no other start fits before midnight.
+- **The file could not be updated after a retry was sent:** its list is then unchanged, which cannot happen otherwise, so the runner stamps the job and reports it.
+- **Notices during retries:** none while a brand is still waiting, except when the email was sent but not recorded (exit 4).
+  A retry that leaves no brand waiting but had another problem, such as a gate error, sends the usual notice.
+- **The counter cannot be saved:** the retry does not run, and a notice says so, as for the completion stamp today.
+  A damaged counter counts as used up.
+- **An old file from an earlier attempt on the same day** is removed before the first run starts.
+- **The time limit** of `watch-retry` is computed from the brands it checks.
+
 ### The subject
 
 `build_daily_email` gets an optional list of retried brands.
@@ -107,6 +126,8 @@ None.
 - **The Mac is asleep at the next hour:** macOS starts the runner when it wakes up, as it does for the first run.
 - **Midnight:** the day's window closes at local midnight, so no retry starts after it.
   A first run that starts late can therefore have fewer than 3 retries, and the giving-up notice is then sent after the last start that fits.
+- **The Mac stays off until the next day:** no giving-up notice is sent, because nothing ran.
+  The first email and notice already named the brand.
 - **The Mac falls asleep during the retry too:** the brand fails again and waits for the next start.
 - **The next day:** the new day's run covers every brand, and an old retry is dropped.
 
