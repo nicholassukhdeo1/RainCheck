@@ -9,6 +9,8 @@ category_ids = [
     23312,       # レディースシューズ
     2084005069,  # レディースバッグ
     2084005204,  # 女性和服、着物
+    42187,       # 女性用 under 靴下 (socks), checked on 2026-12-23
+    42188,       # 女性用 under 帽子 (hats), checked on 2026-12-23
 ]
 
 [clothing]

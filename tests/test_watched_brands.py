@@ -59,10 +59,34 @@ def test_visvim_keeps_the_categories_yahoo_has_under_it():
         assert _passes("visvim", make_listing(title="visvim", bidCount=1, categoryPath=path, category=path[-1])), name
 
 
-def test_a_general_womens_category_is_dropped_for_every_brand():
-    path = category_path((23000, "ファッション"), (23288, "レディースファッション"))
-    item = make_listing(title="Jacket", bidCount=1, categoryPath=path, category=path[-1])
-    assert not any(_passes(key, item) for key in _config().brands)
+@pytest.mark.parametrize(
+    "section, womens",
+    [
+        (None, (23288, "レディースファッション")),
+        ((2084012466, "靴下"), (42187, "女性用")),
+        ((2, "帽子"), (42188, "女性用")),
+    ],
+)
+def test_a_general_womens_category_is_dropped_for_every_brand(section, womens):
+    def passing(*tail):
+        path = category_path((23000, "ファッション"), *tail)
+        config = _config()
+        # Tagged with each brand and priced above every minimum, so only the category can drop it.
+        return [
+            key
+            for key, brand in config.brands.items()
+            if _passes(
+                key,
+                make_listing(
+                    title="Item", bidCount=1, price=50000, brandId=int(brand.yahoo_brand_id),
+                    categoryPath=path, category=path[-1],
+                ),
+            )
+        ]
+
+    parents = (section,) if section else ()
+    assert passing(*parents, womens) == []
+    assert passing(*parents, (1, "男性用")) == list(_config().brands)
 
 
 def test_undercover_settings():
