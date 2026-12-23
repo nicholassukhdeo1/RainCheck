@@ -113,6 +113,8 @@ def _read_sellers() -> int:
 
 
 def main() -> int:
+    # urllib3 puts the address in some of its warnings, and that address leads to the seller
+    logging.getLogger("urllib3").setLevel(logging.CRITICAL)
     load_dotenv()
     if sendemail.is_dry_run():
         return _end("not_ready", 0)
@@ -134,6 +136,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    # urllib3 puts the address in some of its warnings, and that address leads to the seller
-    logging.getLogger("urllib3").setLevel(logging.CRITICAL)
     raise SystemExit(main())

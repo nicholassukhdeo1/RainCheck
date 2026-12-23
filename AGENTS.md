@@ -162,7 +162,7 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-32, merged in [PR #69](https://github.com/nicholassukhdeo1/RainCheck/pull/69), adds Supreme: ¥25,250 or more with a bid, or over ¥20,000 with more than 20 bids, from any seller who is not banned (D105, D106, which replaces D86).
      RC-33 in `docs/BACKLOG.md`, price checks in an auction's last minutes, needs the user's decisions and a price sample first.
      RC-34 (`docs/specs/RC-34-website.md`, a website of everything still open) is approved and built in pieces.
-     RC-34a, merged in [PR #70](https://github.com/nicholassukhdeo1/RainCheck/pull/70), stores what the website shows (schema version 8).
+     RC-34a, merged in [PR #70](https://github.com/nicholassukhdeo1/RainCheck/pull/70), stores what the website shows.
      RC-34b, the server and the page (`src/website_server.py`), is merged in [PR #71](https://github.com/nicholassukhdeo1/RainCheck/pull/71) and was installed on the Mac on 2026-12-23.
      RC-34c, the price update when the page is opened, is merged in [PR #72](https://github.com/nicholassukhdeo1/RainCheck/pull/72), and the website's photo size in [PR #73](https://github.com/nicholassukhdeo1/RainCheck/pull/73).
      RC-34d (`docs/specs/RC-34d-bids-order-sellers.md`, approved on 2026-12-23) is built in two pieces.

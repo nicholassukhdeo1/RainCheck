@@ -191,7 +191,7 @@ def sellers_to_read(rows, now: datetime) -> list[tuple[str, str]]:
     for seller_id, (key, row) in latest.items():
         read_at = None if row["read_at"] is None else datetime.fromisoformat(row["read_at"])
         if read_at is None:
-            # among new sellers, latest ending first, so a gone page cannot keep others waiting every night
+            # among new sellers, latest ending first, because those pages are the least likely to be gone
             due.append(((0, -key[1], seller_id), seller_id, row["url"]))
         elif now - read_at >= SELLER_REFRESH_AFTER:
             due.append(((1, read_at.timestamp(), seller_id), seller_id, row["url"]))

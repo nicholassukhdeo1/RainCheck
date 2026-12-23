@@ -1,5 +1,6 @@
 """RC-34d2 criteria 19 to 27 and 31 to 33: the command src/seller_lookup.py."""
 import json
+import logging
 import os
 import sqlite3
 import subprocess
@@ -413,6 +414,19 @@ def test_rc34d_c32_a_price_update_and_a_run_by_hand_never_request_an_auctions_pa
     assert site.run(["--all-brands"]) == 0
     assert asked == []
     assert not [url for url in site.yahoo.calls if url.startswith(AUCTION)]
+
+
+def test_rc34d_c39_a_warning_of_urllib3_that_names_the_address_is_not_printed(lookup):
+    urllib3 = logging.getLogger("urllib3")
+    before = urllib3.level
+    try:
+        lookup.store(listing("a1"))
+        lookup.auctions.on_request = lambda url: logging.getLogger("urllib3.connection").warning("made-up: %s", url)
+        ended = lookup.run()
+    finally:
+        urllib3.setLevel(before)
+    assert ended.result == "ok" and len(lookup.auctions.calls) == 1
+    assert AUCTION not in ended.output
 
 
 # ---------------------------------------------------------------- the real command

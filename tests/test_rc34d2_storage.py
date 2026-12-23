@@ -44,6 +44,11 @@ HOW = pytest.mark.parametrize("how", ["check", "update"])
 
 @HOW
 def test_rc34d_c18_deleting_a_sellers_last_listing_deletes_the_seller_and_one_left_keeps_it(database, how):
+    # store replaces every row; the listing without a seller ID must not stop the cleanup
+    store(
+        database, listing("a1", ONE), listing("a2", ONE, brand="222"), listing("b1", TWO),
+        {**listing("c1"), "seller_id": None},
+    )
     save_both_sellers()
     change(how, delete=[("111", "a1"), ("111", "b1")])
     assert set(sellers_stored(database)) == {ONE}

@@ -80,6 +80,12 @@ def test_rc34d_c22_new_sellers_come_first_then_those_due_oldest_first(database):
     assert ids[2:] == [seller_id(3), seller_id(2), seller_id(5)]
 
 
+def test_rc34d_c22_among_new_sellers_the_one_whose_listing_ends_last_comes_first(database):
+    hours = {1: 20, 2: 90, 3: None, 4: 50}
+    store(database, *[listing(f"a{number}", seller_id(number), hours=end) for number, end in hours.items()])
+    assert [found for found, _ in chosen()] == [seller_id(2), seller_id(4), seller_id(1), seller_id(3)]
+
+
 def test_rc34d_c21_the_cap_of_40_is_not_part_of_the_choice(database):
     store(database, *[listing(f"a{number}", seller_id(number)) for number in range(61)])
     assert len(chosen()) == 61
