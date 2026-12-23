@@ -8,6 +8,7 @@ from watch.gates import (
     BannedSellerGate,
     CategoryMatchGate,
     Gate,
+    ItemTypeGate,
     KeywordRule,
     ListingVerdict,
     MinPriceGate,
@@ -22,6 +23,7 @@ from watch.gates import (
     funnel_counts,
     run_gates,
 )
+from watch.item_type import TypeRule
 from watch.listing import Listing
 
 
@@ -52,6 +54,11 @@ def _brand_gates(config: WatchConfig, brand: BrandConfig) -> tuple[Gate, ...]:
     return gates
 
 
+def type_rule(brand: BrandConfig) -> TypeRule:
+    """The brand's item type rule. The gate and the email both build it here, so their answers agree."""
+    return TypeRule(brand.type_words)
+
+
 def _with_bypass(brand: BrandConfig, gates: tuple[Gate, ...]) -> tuple[Gate, ...]:
     """The brand's trusted sellers skip every one of these gates."""
     if not brand.trusted_sellers:
@@ -62,7 +69,9 @@ def _with_bypass(brand: BrandConfig, gates: tuple[Gate, ...]) -> tuple[Gate, ...
 
 def build_shared_gates(config: WatchConfig, brand: BrandConfig) -> tuple[Gate, ...]:
     """The brand's gates in their fixed order: its own, the seller ban, then the strict brand's rules."""
-    gates = _brand_gates(config, brand)
+    # The type gate is added here, not in _brand_gates, so the strict_brand gate below does not repeat it:
+    # the brand that found the listing already types it, and a second verdict would count one problem twice.
+    gates = _brand_gates(config, brand) + (ItemTypeGate(type_rule(brand)),)
     if config.banned_sellers:
         gates += (BannedSellerGate({seller.id_sha256: seller.note for seller in config.banned_sellers}),)
     gates = _with_bypass(brand, gates)

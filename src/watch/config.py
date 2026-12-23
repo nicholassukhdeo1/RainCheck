@@ -6,6 +6,7 @@ import hashlib
 from pathlib import Path
 import re
 import tomllib
+from types import MappingProxyType
 from typing import Annotated
 import unicodedata
 
@@ -21,6 +22,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from watch.item_type import ITEM_TYPES
 from watch.keywords import compact_text, normalize_text
 
 # Looked up at call time, so tests can point it at a temporary file (the db.CATALOG_PATH pattern).
@@ -120,6 +122,28 @@ def _checked_seller_note(value: str) -> str:
     return value
 
 
+def _checked_type_words(value: dict) -> MappingProxyType:
+    # Checked here as one whole, not word by word, so that every problem is reported at once.
+    problems = []
+    seen = set()  # across all types: a word under two types could never name either
+    for item_type, words in value.items():
+        if item_type not in ITEM_TYPES:
+            problems.append(((item_type,), f"not an item type; use {', '.join(ITEM_TYPES)}"))
+        for index, word in enumerate(words):
+            try:
+                _checked_text(word)
+            except ValueError as error:
+                problems.append(((item_type, index), str(error)))
+                continue
+            text = normalize_text(word)
+            if text in seen:
+                problems.append(((item_type, index), "type words must not repeat, also not under another type"))
+            seen.add(text)
+    if problems:
+        raise _located_error(*problems)
+    return MappingProxyType(value)  # read-only, like the rest of a frozen config
+
+
 StrictText = Annotated[str, StringConstraints(strict=True)]
 KeywordText = Annotated[StrictText, AfterValidator(_checked_text)]
 CategoryId = Annotated[int, Field(strict=True, ge=1), AfterValidator(_checked_category_id)]
@@ -128,6 +152,10 @@ CategoryIds = Annotated[tuple[CategoryId, ...], BeforeValidator(_list_to_tuple),
 SectionId = Annotated[int, Field(strict=True, ge=1)]
 SectionIds = Annotated[tuple[SectionId, ...], BeforeValidator(_list_to_tuple), AfterValidator(_unique_ids)]
 BrandKey = Annotated[str, StringConstraints(strict=True, pattern=r"^[a-z][a-z0-9_]{0,39}$")]
+TypeWords = Annotated[
+    dict[StrictText, Annotated[tuple[StrictText, ...], BeforeValidator(_list_to_tuple)]],
+    AfterValidator(_checked_type_words),
+]
 
 
 class _ConfigModel(BaseModel):
@@ -210,6 +238,9 @@ class BrandConfig(_ConfigModel):
     # a listing must fit at least one of these, if there are any
     price_bid_rules: Annotated[tuple[PriceBidRule, ...], BeforeValidator(_list_to_tuple)] = ()
     strict_everywhere: Annotated[bool, Field(strict=True)] = False  # other brands must respect these rules too
+    # The brand's model names that always mean one item type (RC-24c2b).
+    # A factory, because Pydantic copies a plain default and a read-only mapping cannot be copied.
+    type_words: TypeWords = Field(default_factory=lambda: MappingProxyType({}))
 
     @model_validator(mode="after")
     def _check_texts_are_unique(self):

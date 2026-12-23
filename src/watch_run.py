@@ -27,7 +27,7 @@ from watch import bids_email
 from watch import config as watch_config
 from watch import review_latch, review_page
 from watch.gates import TRUSTED_SKIP_PREFIX, UNKNOWN_SELLER_REASON
-from watch.pipeline import build_shared_gates, run_shared_stage
+from watch.pipeline import build_shared_gates, run_shared_stage, type_rule
 from watch.yahoo_source import YahooSourceError, fetch_most_bid_listings
 
 logger = logging.getLogger(__name__)
@@ -213,7 +213,23 @@ def _page_summary(check, already_emailed_count) -> bids_email.PageSummary:
     )
 
 
-def _build_email(brand_name, listings, photos, summary, nag_state, *, preview):
+def _item_types(checks) -> dict:
+    """Auction ID -> item type (None means unsure), for every survivor of these brands.
+
+    Asked of the rule again, not read from the stored reason, which the trusted sellers' bypass rewrites.
+    """
+    types = {}
+    # Only survivors, so a brand whose gates removed a listing, or whose rule raised on it, has no say.
+    # The brands are in config order, and the first real type wins: one brand's unsure hides nothing.
+    for check in checks:
+        rule = type_rule(check.brand)
+        for listing in check.survivors:
+            if types.get(listing.auction_id) is None:
+                types[listing.auction_id] = rule.classify(listing).item_type
+    return types
+
+
+def _build_email(brand_name, listings, photos, summary, nag_state, *, item_types, preview):
     created_at = _utc_now()
     return bids_email.build_bids_email(
         listings,
@@ -225,6 +241,7 @@ def _build_email(brand_name, listings, photos, summary, nag_state, *, preview):
         created_at=created_at,
         nag_subject=review_latch.nag_subject(nag_state),
         nag_line=review_latch.nag_line(nag_state),
+        item_types=item_types,
         preview=preview,
     )
 
@@ -323,7 +340,9 @@ def _send_bids_email(check: _BrandCheck, nag_state) -> int:
     photos = _prepare_photos(new)
     # created_at is taken after the photos, because they can take minutes
     summary = _page_summary(check, already)
-    email = _build_email(brand.name, new, photos, summary, nag_state, preview=False)
+    email = _build_email(
+        brand.name, new, photos, summary, nag_state, item_types=_item_types([check]), preview=False
+    )
     marks = [(brand.yahoo_brand_id, check.run_id, [listing.auction_id for listing in new])] if new else []
     result, code = _send_and_mark(email, marks)
     return finish(len(new), already, len(new) - len(photos), result, code)
@@ -351,6 +370,7 @@ def _build_daily_email(
         created_at=created_at,
         nag_subject=review_latch.nag_subject(nag_state),
         nag_line=review_latch.nag_line(nag_state),
+        item_types=_item_types(checks),
         preview=preview,
         retried_brands=[check.brand.name for check in checks] if retry else (),
         will_retry=will_retry,
@@ -433,7 +453,8 @@ def _preview(args, checks, failed, nag_state) -> int:
         (check,) = checks
         photos = _prepare_photos(check.survivors)
         email = _build_email(
-            check.brand.name, check.survivors, photos, _page_summary(check, 0), nag_state, preview=True
+            check.brand.name, check.survivors, photos, _page_summary(check, 0), nag_state,
+            item_types=_item_types(checks), preview=True,
         )
     return _show_preview(args, email)
 
