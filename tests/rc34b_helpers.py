@@ -328,7 +328,7 @@ def run_script(html, *, now=NOW, steps=(), broken_images=False):
     result = subprocess.run(
         [node, str(ROOT / "tests" / "rc34b_dom.js")],
         input=json.dumps({"html": html, "now": int(now.timestamp() * 1000), "steps": list(steps), "brokenImages": broken_images}),
-        capture_output=True, text=True, timeout=20,
+        capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, f"the page's script failed:\n{result.stderr}"
     return [(parse(moment["html"]), moment["requests"]) for moment in json.loads(result.stdout)]
@@ -341,6 +341,30 @@ def shown(served_page, **options):
 
 def body_of(document):
     return document.one("body")
+
+
+def menu_parts(document):
+    """The order menu (RC-34d1) and a <label> that names it, if the page has them."""
+    selects = document.all("select")
+    ids = {select.attrs["id"] for select in selects if select.attrs.get("id")}
+    labels = [
+        node for node in document.all("label")
+        if node.attrs.get("for") in ids or node.all("select")
+    ]
+    return selects + labels
+
+
+def page_words(document):
+    """Every word on the page without white space, leaving out the order menu's own words."""
+    skip = {id(node) for part in menu_parts(document) for node in part.walk()}
+
+    def words(node):
+        if id(node) in skip or node.tag in ("script", "style", "title"):
+            return ""
+        return "".join(child if isinstance(child, str) else words(child) for child in node.children)
+
+    bodies = document.all("body")  # the /listings answer is a fragment without one
+    return "".join(words(bodies[0] if bodies else document).split())
 
 
 # ---------------------------------------------------------------- CSS

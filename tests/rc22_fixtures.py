@@ -5,7 +5,7 @@ this module (see docs/specs/RC-22-sql-reporting.md, "Test plan").  Nothing here
 aggregates, ranks, or otherwise computes a report value: the builders only INSERT.
 
 Current-schema databases are built from src/schema.sql and stamped 8 directly (RC-24b2 moved
-the schema from version 5 to 6, and RC-24c1 from 6 to 7, and RC-34a from 7 to 8), so they do not depend on db.SCHEMA_VERSION.  The function
+the schema from version 5 to 6, and RC-24c1 from 6 to 7, RC-34a from 7 to 8, and RC-34d1 from 8 to 9), so they do not depend on db.SCHEMA_VERSION.  The function
 and helper names keep "v5" and "F0".."F2" because the RC-22 tests refer to them; the shape
 they build is the current one, which still contains the six RC-22 tables unchanged.
 """
@@ -48,7 +48,7 @@ NO_DEAL = (None, None, None, None, None, None)
 
 @contextmanager
 def _open_v5(path, *, foreign_keys):
-    """Create the current (version 8) schema, commit when the body succeeds, and always close the connection.
+    """Create the current (version 9) schema, commit when the body succeeds, and always close the connection.
 
     Closing on failure matters: an unclosed connection would surface as a ResourceWarning in some unrelated later test.
     """
@@ -56,7 +56,7 @@ def _open_v5(path, *, foreign_keys):
     try:
         conn.execute(f"PRAGMA foreign_keys = {'ON' if foreign_keys else 'OFF'}")
         conn.executescript(SCHEMA_V5.read_text(encoding="utf-8"))
-        conn.execute("PRAGMA user_version = 8")
+        conn.execute("PRAGMA user_version = 9")
         yield conn
         conn.commit()
     finally:

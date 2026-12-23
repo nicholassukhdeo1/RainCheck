@@ -1,4 +1,4 @@
-"""RC-24b2 criteria 102-104: the upgrade procedure (version 8 since RC-34a), as documentation and as a rehearsal.
+"""RC-24b2 criteria 102-104: the upgrade procedure (version 9 since RC-34d1), as documentation and as a rehearsal.
 
 Criterion 102 is a documentation check on README.md.
 Criterion 103 rehearses steps P2 and P3 against a throwaway copy of a version 5 database in a
@@ -14,11 +14,11 @@ from pathlib import Path
 
 from rc24b_db import OLD_TABLES, WATCH_TABLES, WEBSITE_TABLES, build_v5_database, dump_tables, table_names
 from dbhelpers import rows, user_version
-from test_rc34_schema import build_v7_database
+from test_rc34d1_upgrade import OLD_LISTING, build_v8_database
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
-HEADING = "Upgrading a database to schema version 8"
+HEADING = "Upgrading a database to schema version 9"
 LABELS = ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "L1", "L2", "L3", "L4"]
 
 
@@ -94,9 +94,9 @@ def test_rc24b_c103_rehearsal_of_p2_and_p3_migrates_a_copy_and_leaves_the_origin
     result = _run_db_script(working)
 
     assert result.returncode == 0, result.stderr
-    assert f"Migrated database at {working} from schema version 5 to 8." in result.stdout
+    assert f"Migrated database at {working} from schema version 5 to 9." in result.stdout
     # P3: version, integrity, foreign keys, unchanged rows, the new empty tables
-    assert user_version(working) == 8
+    assert user_version(working) == 9
     assert rows(working, "PRAGMA integrity_check") == [("ok",)]
     assert rows(working, "PRAGMA foreign_key_check") == []
     assert dump_tables(working, OLD_TABLES) == before
@@ -118,43 +118,48 @@ def test_rc24b_c103_rehearsal_is_repeatable_a_second_run_changes_nothing(tmp_pat
 
     assert second.returncode == 0, second.stderr
     assert "Migrated database" not in second.stdout
-    assert user_version(working) == 8
+    assert user_version(working) == 9
     assert dump_tables(working, OLD_TABLES + WATCH_TABLES + WEBSITE_TABLES) == migrated_rows
 
 
-# ---------------------------------------------------------------- the same steps on the Mac, now at version 7 (RC-34a)
+# ---------------------------------------------------------------- the same steps on the Mac, now at version 8 (RC-34d1)
 
 
-V7_WATCH_TABLES = ("watch_runs", "watch_run_listings", "watch_gate_results", "watch_emailed_listings")
+V8_KEPT_TABLES = (
+    "watch_runs", "watch_run_listings", "watch_gate_results", "watch_emailed_listings",
+    "website_listings", "website_first_added", "website_state",
+)
 
 
-def test_rc34_c2_step_l3_expects_the_watch_tables_to_survive_and_only_the_website_tables_to_be_empty():
+def test_rc34d_c1_step_l3_expects_the_stored_rows_to_survive_and_only_the_new_things_to_be_empty():
     section = _upgrade_section()
     l3 = section[section.index("**L3.**"):section.index("**L4.**")]
-    for table in V7_WATCH_TABLES:
+    for table in V8_KEPT_TABLES:
         assert table in l3, table
     assert "must not be empty" in l3
     assert "present and empty" in l3
-    for table in WEBSITE_TABLES:
-        assert table in l3, table
+    assert "website_sellers" in l3 and "bid_count" in l3
 
 
-def test_rc34_c2_rehearsal_of_l2_and_l3_keeps_every_row_of_a_version_7_database(tmp_path):
-    original = tmp_path / "original_v7.db"
-    build_v7_database(original)
+def test_rc34d_c1_rehearsal_of_l2_and_l3_keeps_every_row_of_a_version_8_database(tmp_path):
+    original = tmp_path / "original_v8.db"
+    build_v8_database(original)
     working = tmp_path / "working_copy.db"
     shutil.copyfile(original, working)
-    kept = tuple(OLD_TABLES) + V7_WATCH_TABLES
-    before = dump_tables(original, kept)
-    assert all(before[table] for table in V7_WATCH_TABLES), "the rehearsal needs stored runs and marks"
+    # website_listings gains a column, so its old columns are compared by name
+    kept = tuple(OLD_TABLES) + tuple(table for table in V8_KEPT_TABLES if table != "website_listings")
+    listings = f"SELECT {', '.join(OLD_LISTING)} FROM website_listings ORDER BY auction_id"
+    before, before_listings = dump_tables(original, kept), rows(original, listings)
+    assert all(before[table] for table in kept if table not in OLD_TABLES) and before_listings
 
     result = _run_db_script(working)
 
     assert result.returncode == 0, result.stderr
-    assert "from schema version 7 to 8." in result.stdout
-    assert user_version(working) == 8
+    assert "from schema version 8 to 9." in result.stdout
+    assert user_version(working) == 9
     assert rows(working, "PRAGMA integrity_check") == [("ok",)]
     assert rows(working, "PRAGMA foreign_key_check") == []
     assert dump_tables(working, kept) == before
-    for table in WEBSITE_TABLES:
-        assert rows(working, f"SELECT COUNT(*) FROM {table}") == [(0,)]
+    assert rows(working, listings) == before_listings
+    assert rows(working, "SELECT COUNT(*) FROM website_listings WHERE bid_count IS NOT NULL") == [(0,)]
+    assert rows(working, "SELECT COUNT(*) FROM website_sellers") == [(0,)]

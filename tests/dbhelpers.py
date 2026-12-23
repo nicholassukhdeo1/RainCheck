@@ -20,6 +20,7 @@ TABLE_ORDER = {
     "website_listings": "yahoo_brand_id, auction_id",
     "website_first_added": "auction_id",
     "website_state": "id",
+    "website_sellers": "seller_id",
 }
 
 
