@@ -1,7 +1,7 @@
 """Yahoo Auctions most-bid source and its boundary validation."""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from functools import partial
 import json
@@ -153,6 +153,7 @@ class _YahooRecord(_YahooModel):
     category_path: Lenient[list[_YahooCategory]] = Field(alias="categoryPath")
     seller: Lenient[_YahooSeller]
     watch_count: Lenient[NonNegativeInt] = Field(alias="watchCount")
+    brand_id: Lenient[PositiveInt] = Field(alias="brandId")
 
 
 def failed_field_names(
@@ -196,6 +197,7 @@ def _listing_from_record(record: _YahooRecord) -> Listing:
         seller_id=record.seller.user_id if record.seller is not None else None,
         seller_type=record.seller.type if record.seller is not None else None,
         watch_count=record.watch_count,
+        yahoo_brand_id=record.brand_id,
     )
 
 
@@ -360,6 +362,10 @@ def _read_pages(build_url, max_pages: int, sleep) -> SourceResult:
     )
 
 
+def _with_brand(listing: Listing, yahoo_brand_id: int | None) -> Listing:
+    return listing.model_copy(update={"yahoo_brand_id": yahoo_brand_id})
+
+
 def _merge(sources: list[SourceResult], empty_name_searches: tuple[str, ...]) -> SourceResult:
     """Every source as one list, most bids first, with each listing kept once.
 
@@ -370,8 +376,11 @@ def _merge(sources: list[SourceResult], empty_name_searches: tuple[str, ...]) ->
     for source in sources:
         for listing in source.listings:
             known = merged.get(listing.auction_id)
-            if known is None or listing.bid_count > known.bid_count:
+            if known is None:
                 merged[listing.auction_id] = listing
+            elif listing.bid_count > known.bid_count:
+                # keep the first copy's brand: a brand page listing stays one, whatever a search says
+                merged[listing.auction_id] = _with_brand(listing, known.yahoo_brand_id)
     repeats = sum(len(source.listings) for source in sources) - len(merged)
     return SourceResult(
         # sorted() is stable, so ties keep the order in which the listings were first found
@@ -399,7 +408,10 @@ def fetch_most_bid_listings(
     for text in name_searches:
         build_name_search_url(text)
 
-    sources = [_read_pages(partial(build_most_bid_url, yahoo_brand_id), max_pages, sleep)]
+    brand_page = _read_pages(partial(build_most_bid_url, yahoo_brand_id), max_pages, sleep)
+    # Yahoo tags some of the page's listings with the ID of one of the brand's lines; they are the brand's too (RC-29).
+    tagged = tuple(_with_brand(listing, int(yahoo_brand_id)) for listing in brand_page.listings)
+    sources = [replace(brand_page, listings=tagged)]
     for text in name_searches:
         sleep(PAGE_PAUSE_SECONDS)
         sources.append(_read_pages(partial(build_name_search_url, text), max_pages, sleep))

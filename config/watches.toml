@@ -1,5 +1,6 @@
 # Watch settings for the RC-24 watch pipeline (docs/specs/RC-24b-shared-gates.md).
 # Every change to a list is proposed in a pull request and approved by Nick (D14).
+# name_searches holds a brand's three most common spellings, even when one finds nothing extra today (D95).
 
 [not_womens]
 # Women's categories that are the same for every brand, checked on Yahoo on 2026-11-28 (D32).
@@ -8,6 +9,15 @@ category_ids = [
     23312,       # レディースシューズ
     2084005069,  # レディースバッグ
     2084005204,  # 女性和服、着物
+]
+
+[clothing]
+# A name search keeps a listing without the brand's Yahoo tag only if it is in one of these sections
+# and names the brand in its title (D96).
+section_ids = [
+    23000,  # ファッション
+    23140,  # アクセサリー、時計
+    24802,  # アウトドアウエア, under sports: some sellers file jackets and gloves here
 ]
 
 [brands.rick_owens]
@@ -25,16 +35,20 @@ added = 2026-11-28
 [brands.kapital]
 name = "Kapital"
 yahoo_brand_id = "106095"
+# Without its quotation marks, "KOUNTRY" also finds "country": 113,393 results instead of 178.
+name_searches = ["kapital", "キャピタル", '"KOUNTRY"']
 womens_category_ids = [2084228066]  # 女性用 under キャピタル
 
 # Yahoo has no women's category under ナンバーナイン: none in 600 listings checked on 2026-12-22.
 [brands.number_nine]
 name = "Number Nine"
 yahoo_brand_id = "115256"
+name_searches = ["ナンバーナイン", "NUMBER (N)INE", "NUMBER NINE"]
 
 [brands.undercover]
 name = "Undercover"
 yahoo_brand_id = "103696"
+name_searches = ["アンダーカバー", "undercover", "UNDERCOVERISM"]
 womens_category_ids = [2084050751]  # 女性用 under アンダーカバー
 min_price_yen = 8000  # Undercover only: Nick does not trust Undercover listings below this price (D87)
 
@@ -62,9 +76,10 @@ added = 2026-12-22
 [brands.visvim]
 name = "Visvim"
 yahoo_brand_id = "105731"
-name_searches = ["visvim"]  # sellers nearly always write it in English, and many skip the brand tag (D93)
+name_searches = ["visvim", "ビズビム", "ヴィズヴィム"]
 
 # Yahoo has no category of its own for Vetements: none in all 656 listings checked on 2026-12-22.
 [brands.vetements]
 name = "Vetements"
 yahoo_brand_id = "164094"
+name_searches = ["ヴェトモン", "vetements", "ヴェットモン"]

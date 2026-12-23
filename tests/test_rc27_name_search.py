@@ -233,7 +233,12 @@ def test_the_committed_name_searches():
 
     brands = load_watch_config().config.brands
     assert {key: brand.name_searches for key, brand in brands.items() if brand.name_searches} == {
-        "rick_owens": ("rick owens", "リックオウエンス", "DRKSHDW"), "visvim": ("visvim",),
+        "rick_owens": ("rick owens", "リックオウエンス", "DRKSHDW"),
+        "kapital": ("kapital", "キャピタル", '"KOUNTRY"'),
+        "undercover": ("アンダーカバー", "undercover", "UNDERCOVERISM"),
+        "number_nine": ("ナンバーナイン", "NUMBER (N)INE", "NUMBER NINE"),
+        "visvim": ("visvim", "ビズビム", "ヴィズヴィム"),
+        "vetements": ("ヴェトモン", "vetements", "ヴェットモン"),
     }
 
 
@@ -279,7 +284,7 @@ def env(monkeypatch, tmp_path):
 
 FOOTER = (
     "Visvim: 11 listings read from the brand page and a name search, 4 with bids. "
-    "Removed: 0 women's, 1 negative keyword. Passed: 3, 0 emailed before."
+    "Removed: 0 women's, 1 negative keyword, 1 unrelated. Passed: 3, 0 emailed before."
 )
 
 
@@ -300,7 +305,7 @@ def test_listings_from_both_sources_go_through_the_gates_into_one_email(env, cap
 def test_a_listing_found_by_either_source_is_emailed_only_once(env):
     env.run(EMAIL)
     # the seller adds the tag, so the same listing now shows up on the brand page
-    env.yahoo.pages = {"tag": make_page(rows(("name1", 3, 41000))), "name": make_page(rows(("new1", 1, 500)))}
+    env.yahoo.pages = {"tag": make_page(rows(("name1", 3, 41000))), "name": make_page([with_bids_record("new1", 1, 500, title="visvim tee")])}
     assert env.run(EMAIL) == 0
     assert "/auction/new1" in env.sender.calls[1].text
     assert "/auction/name1" not in env.sender.calls[1].text

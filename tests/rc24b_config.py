@@ -18,6 +18,7 @@ class Raw(str):
 def _default_data():
     return {
         "not_womens": {"category_ids": [23288, 23312, 2084005069, 2084005204]},
+        "clothing": {"section_ids": [23000, 23140]},
         "brands": {
             "rick_owens": {
                 "name": "Rick Owens",

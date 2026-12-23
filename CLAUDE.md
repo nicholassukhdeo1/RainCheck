@@ -4,7 +4,7 @@ RainCheck scrapes Yahoo Auctions Japan for new listings of tracked items and ema
 It benchmarks each listing against a market price computed from active eBay listings.
 It is written in Python with a SQLite database.
 
-RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, and RC-27 are merged.
+RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, and RC-28 are merged.
 The AWS Lambda run is paused while the AWS account is suspended, so the daily run moves to the user's Mac through `src/local_runner.py`.
 
 ## Current handoff (2026-12-22)
@@ -16,8 +16,10 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - The watched brands are Rick Owens, Kapital, Number Nine, Undercover, Visvim, and Vetements; only Undercover has a minimum price, ¥8,000 (D87, `config/watches.toml`).
   Chrome Hearts waits, because its listings with bids include many fakes (D84).
 - RC-26 (`docs/specs/RC-26-one-daily-email.md`), merged in [PR #52](https://github.com/nicholassukhdeo1/RainCheck/pull/52), puts every brand in one daily email, most bids first (D88, D89): the runner has one `watch` job, which runs `watch_run.py --all-brands --email`.
-- RC-27 (`docs/specs/RC-27-name-search.md`), merged in [PR #54](https://github.com/nicholassukhdeo1/RainCheck/pull/54), adds a whole-site search for a brand's name to its brand page (D91, D92, D93); skipping whole sections of unrelated items is still an open question.
-- RC-28 (`docs/specs/RC-28-several-searches.md`) allows several name searches per brand, for Rick Owens and Visvim so far, and gives each listing one row in the email, whichever brands find it (D94).
+- RC-27 (`docs/specs/RC-27-name-search.md`), merged in [PR #54](https://github.com/nicholassukhdeo1/RainCheck/pull/54), adds a whole-site search for a brand's name to its brand page (D91, D92, D93).
+- RC-28 (`docs/specs/RC-28-several-searches.md`), merged in [PR #55](https://github.com/nicholassukhdeo1/RainCheck/pull/55), allows several name searches per brand, and gives each listing one row in the email, whichever brands find it (D94).
+- Every brand gets its three most common spellings as name searches (D95).
+- RC-29 (`docs/specs/RC-29-name-filter.md`) keeps a listing without the brand's Yahoo tag only if it is in a clothing section and names the brand in its title; it is loose on purpose (D96).
 - The next feature is RC-24c2 (the type classifier, routing, and per-watch gates), whose draft spec is on branch `rc-24c2-types-skip-lists` and waits for the user's approval.
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
   Never upload a local database over the production one.

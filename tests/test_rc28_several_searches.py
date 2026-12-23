@@ -23,7 +23,7 @@ SEARCHES = ("rick owens", "リックオウエンス", "DRKSHDW")
 
 
 def page(*items):
-    return make_page([with_bids_record(*item, title=f"title {item[0]}") for item in items], total=len(items))
+    return make_page([with_bids_record(*item, title=f"Rick Owens {item[0]}") for item in items], total=len(items))
 
 
 def fetch(monkeypatch, pages, searches=SEARCHES):
@@ -178,7 +178,14 @@ def test_a_real_run_stores_the_merged_counts_and_says_how_many_searches_it_used(
     assert watch_run.main(["--all-brands", "--email"]) == 0
     assert sender.calls[0].text.splitlines()[-1] == (
         "Rick Owens: 5 listings read from the brand page and 3 name searches, 5 with bids. "
-        "Removed: 0 women's, 0 negative keyword. Passed: 5, 0 emailed before."
+        "Removed: 0 women's, 0 negative keyword, 0 unrelated. Passed: 5, 0 emailed before."
     )
     counts = "pages_fetched, record_count, parsed_count, duplicate_count, with_bids_count"
     assert db_rows(Path(db.get_db_path()), f"SELECT {counts} FROM watch_runs") == [(4, 9, 5, 4, 5)]
+
+
+def test_the_footer_counts_unrelated_listings_only_for_a_brand_with_searches():
+    for text in _emails(name_search_count=3, unrelated_removed=4):
+        assert "0 negative keyword, 4 unrelated" in text
+    for text in _emails():
+        assert "unrelated" not in text

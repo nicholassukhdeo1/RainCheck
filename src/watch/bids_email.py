@@ -49,6 +49,7 @@ class PageSummary:
     price_removed: int = 0
     name_search_count: int = 0  # searches for the brand's name that the other counts include (RC-27, RC-28)
     empty_name_searches: tuple[str, ...] = ()
+    unrelated_removed: int = 0  # found by a name search, but not clothing or not naming the brand (RC-29)
 
 
 @dataclass(frozen=True)
@@ -109,15 +110,16 @@ def _footer_lines(summary: PageSummary) -> list[str]:
     below_minimum = ""
     if summary.min_price_yen is not None:
         below_minimum = f"{summary.price_removed} below ¥{summary.min_price_yen:,}, "
-    source = "Yahoo page"
+    source, unrelated = "Yahoo page", ""
     if summary.name_search_count > 0:
+        unrelated = f"{summary.unrelated_removed} unrelated, "
         source = f"Yahoo brand page and {_name_searches(summary.name_search_count)}"
     lines = [
         f"{source}: {summary.listings_read} listings read, {summary.zero_bid_count} with no bids, "
         f"{summary.with_bids_count} with bids.",
         # A listing can fail several gates, so these can add up to more than the number of removed listings.
         f"Removed: {summary.womens_removed} women's, {summary.keyword_removed} negative keyword, "
-        f"{below_minimum}{summary.gate_error_count} gate errors.",
+        f"{below_minimum}{unrelated}{summary.gate_error_count} gate errors.",
         f"Passed: {summary.passed_count}, of which {summary.already_emailed_count} were emailed before.",
     ]
     # Each of these can hide a listing, so they are said out loud.
@@ -135,6 +137,7 @@ def _brand_footer_line(name: str, summary: PageSummary) -> str:
         removed += f", {summary.price_removed} below ¥{summary.min_price_yen:,}"
     source = ""
     if summary.name_search_count > 0:
+        removed += f", {summary.unrelated_removed} unrelated"
         article = "a " if summary.name_search_count == 1 else ""
         source = f" from the brand page and {article}{_name_searches(summary.name_search_count)}"
     parts = [

@@ -189,6 +189,7 @@ def _page_summary(check, already_emailed_count) -> bids_email.PageSummary:
         price_removed=removed_by("min_price"),
         name_search_count=len(check.brand.name_searches),
         empty_name_searches=source.empty_name_searches,
+        unrelated_removed=removed_by("name_match"),
     )
 
 

@@ -72,3 +72,4 @@ class Listing(_ListingModel):
     seller_id: NonBlankText | None
     seller_type: NonBlankText | None
     watch_count: NonNegativeInt | None
+    yahoo_brand_id: PositiveInt | None = None  # the brand Yahoo files it under; None when the seller chose none

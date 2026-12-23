@@ -20,7 +20,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from watch.keywords import normalize_text
+from watch.keywords import compact_text, normalize_text
 
 # Looked up at call time, so tests can point it at a temporary file (the db.CATALOG_PATH pattern).
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "watches.toml"
@@ -149,6 +149,16 @@ class NotWomensConfig(_ConfigModel):
     category_ids: Annotated[CategoryIds, Field(min_length=1)]
 
 
+class ClothingConfig(_ConfigModel):
+    # Any section may be listed here, even the broad ones that would be a mistake as a women's category.
+    section_ids: Annotated[
+        tuple[Annotated[int, Field(strict=True, ge=1)], ...],
+        BeforeValidator(_list_to_tuple),
+        AfterValidator(_unique_ids),
+        Field(min_length=1),
+    ]
+
+
 class BrandConfig(_ConfigModel):
     name: Annotated[StrictText, AfterValidator(_checked_name)]
     yahoo_brand_id: Annotated[StrictText, AfterValidator(_checked_brand_id)]
@@ -165,6 +175,10 @@ class BrandConfig(_ConfigModel):
         for index, text in enumerate(searches):
             if text in searches[:index]:
                 problems.append((("name_searches", index), "name searches must not repeat"))
+            if not compact_text(text):
+                problems.append((("name_searches", index), "a name search needs a letter or digit"))
+        if searches and not compact_text(self.name):
+            problems.append((("name",), "the name of a brand with name searches needs a letter or digit"))
         seen = set()
         for index, rule in enumerate(self.negative_keywords):
             # No strip: the same comparison the gate makes (an NFKC edge space is a real difference).
@@ -179,6 +193,7 @@ class BrandConfig(_ConfigModel):
 
 class WatchConfig(_ConfigModel):
     not_womens: NotWomensConfig
+    clothing: ClothingConfig | None = None  # required when a brand has name searches (RC-29)
     brands: dict[BrandKey, BrandConfig]
 
     @model_validator(mode="after")
@@ -186,6 +201,8 @@ class WatchConfig(_ConfigModel):
         problems = []
         if not self.brands:
             problems.append((("brands",), "at least one brand is required"))
+        if self.clothing is None and any(brand.name_searches for brand in self.brands.values()):
+            problems.append((("clothing",), "section_ids is required when a brand has name_searches"))
         general_ids = set(self.not_womens.category_ids)
         names = set()
         brand_ids = set()
