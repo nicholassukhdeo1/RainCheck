@@ -156,6 +156,7 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-24c2a, merged in [PR #65](https://github.com/nicholassukhdeo1/RainCheck/pull/65), blocks Hexa, adidas, Veja, and Converse for Rick Owens (D80).
      RC-24c2b, merged in [PR #67](https://github.com/nicholassukhdeo1/RainCheck/pull/67), shows each listing's item type in the email and removes nothing; the `remove-seller-ids` branch it needed was merged in [PR #66](https://github.com/nicholassukhdeo1/RainCheck/pull/66).
      Next is RC-24c2c (one daily page for listings without a type, D81, D103), which waits until the user has checked the types for a few days.
+     Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml` (D104).
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.
   The user, not you, decides every open design choice: give at least two viable options with a concrete RainCheck example each, and share any lean only after they choose.

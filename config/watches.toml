@@ -23,6 +23,26 @@ section_ids = [
     24802,  # アウトドアウエア, under sports: some sellers file jackets and gloves here
 ]
 
+# Words that drop a listing for every brand; a brand's own words are under that brand (D104).
+# Sock-style shoes, and shoes that come with a pair of socks, are kept.
+[[negative_keywords]]
+keyword = "靴下"
+unless = ["靴下付き"]  # 付き = comes with
+reason = "socks: nobody wants them, whatever the brand"
+added = 2026-12-23
+
+[[negative_keywords]]
+keyword = "ソックス"
+unless = ["ソックススニーカー", "ソックスニーカー", "ソックスブーツ", "ソックス付き"]
+reason = "socks in Japanese letters"
+added = 2026-12-23
+
+[[negative_keywords]]
+keyword = "socks"
+unless = ["socks sneaker", "socks sneakers", "socks boots"]
+reason = "socks in English"
+added = 2026-12-23
+
 # Sellers whose listings are dropped for every brand (D97, D99).
 # The repository is public, so only a hash of each seller's ID is here; make one with src/seller_hash.py.
 [[banned_sellers]]
