@@ -137,18 +137,21 @@ After a merge that changes the database schema or untracks files, the user's rea
   Read `docs/specs/RC-24-watch-pipeline.md` first: it records every settled decision with the user's reason, outlines RC-24a to RC-24e, and gives RC-24a's acceptance criteria.
   RC-24a was built on branch `rc-24-watch-pipeline` and merged into `main`.
   All eight RC-24a design questions are settled and recorded in the spec's "Decisions on the RC-24a open questions" section; do not reopen them.
-- Handoff, 2026-12-22:
+- Handoff, 2026-12-23:
   1. The daily run works on the user's Mac; see the README section "Running daily on your Mac (RC-25)".
      The daily run uses whatever branch is checked out in the main checkout, so keep that checkout on `main` and do feature work in worktrees (D70).
   2. RC-24c1 (the bids email, `docs/specs/RC-24c1-bids-email.md`) is merged in [PR #49](https://github.com/nicholassukhdeo1/RainCheck/pull/49): `watch_run.py --email` sends each new survivor once, and the Mac's database is at schema version 7.
-     The watched brands are Rick Owens, Kapital, Number Nine, Undercover, Visvim, and Vetements; only Undercover has a minimum price, ¥8,000 (D87, `config/watches.toml`); Chrome Hearts waits, because its listings with bids include many fakes (D84).
+     The watched brands are Rick Owens, Kapital, Number Nine, Undercover, Visvim, Vetements, and Chrome Hearts; only Undercover has a minimum price, ¥8,000 (D87, `config/watches.toml`).
      RC-26 (`docs/specs/RC-26-one-daily-email.md`), merged in [PR #52](https://github.com/nicholassukhdeo1/RainCheck/pull/52), puts every brand in one daily email, most bids first (D88, D89): the runner has one `watch` job, which runs `watch_run.py --all-brands --email`.
      RC-27 (`docs/specs/RC-27-name-search.md`), merged in [PR #54](https://github.com/nicholassukhdeo1/RainCheck/pull/54), adds a whole-site search for a brand's name to its brand page (D91, D92, D93).
      RC-28 (`docs/specs/RC-28-several-searches.md`), merged in [PR #55](https://github.com/nicholassukhdeo1/RainCheck/pull/55), allows several name searches per brand, and gives each listing one row in the email, whichever brands find it (D94).
      Every brand gets its three most common spellings as name searches (D95).
      RC-29 (`docs/specs/RC-29-name-filter.md`), merged in [PR #57](https://github.com/nicholassukhdeo1/RainCheck/pull/57), keeps a listing without the brand's Yahoo tag only if it is in a clothing section and names the brand in its title; it is loose on purpose (D96).
+     RC-30 (`docs/specs/RC-30-chrome-hearts.md`), merged in [PR #60](https://github.com/nicholassukhdeo1/RainCheck/pull/60), [PR #61](https://github.com/nicholassukhdeo1/RainCheck/pull/61), and [PR #63](https://github.com/nicholassukhdeo1/RainCheck/pull/63), adds Chrome Hearts under its own rules: men's clothing only, over ¥35,000 with a bid or over ¥10,000 with more than 5 bids (D97, D98, D99).
+     Five sellers are banned for every brand, and one trusted store's Chrome Hearts listings need only a bid; both lists hold hashes, because the repository is public, so never write a seller ID here.
      To add a brand or change its name searches, follow `.claude/skills/add-brand/SKILL.md`; its check, `src/brand_check.py`, decides which spellings need quotation marks.
-     The next feature is RC-24c2 (the type classifier, routing, and per-watch gates): its draft spec is on branch `rc-24c2-types-skip-lists`, and nothing is built before the user approves it.
+     The next feature is RC-31 (retry only the brand that failed, D100, D101), whose approved spec is on branch `rc-31-retry-failed-brand`.
+     After that comes RC-24c2 (the type classifier, routing, and per-watch gates): its draft spec is on branch `rc-24c2-types-skip-lists`, and nothing is built before the user approves it.
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.
   The user, not you, decides every open design choice: give at least two viable options with a concrete RainCheck example each, and share any lean only after they choose.

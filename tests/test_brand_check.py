@@ -15,7 +15,10 @@ MORNING = datetime(2026, 12, 23, 9, 0)
 
 
 def record(auction_id, title, bids=0, path=FASHION, **fields):
-    return {"auctionId": auction_id, "title": title, "price": 9000, "bidCount": bids, "categoryPath": path, **fields}
+    # a seller, because the committed config bans sellers and so also removes an unknown one (RC-30c)
+    seller = {"userId": "MadeUpSellerForTheseTests123"}
+    return {"auctionId": auction_id, "title": title, "price": 9000, "bidCount": bids, "categoryPath": path,
+            "seller": seller, **fields}
 
 
 BRAND_PAGE = [record("t1", "KAPITAL キャピタル shirt", 2, brandId=106095), record("t2", "KAPITAL KOUNTRY hat", brandId=106095),
@@ -151,6 +154,7 @@ def test_a_config_mistake_is_one_line_without_the_pasted_text(monkeypatch, capsy
 
     pasted = "Zq7PastedMadeUpSellerId123456"
     path = tmp_path / "watches.toml"
+    already_banned = len(watch.config.load_watch_config().config.banned_sellers)  # the pasted entry comes after these
     path.write_text(
         watch.config.CONFIG_PATH.read_text(encoding="utf-8")
         + f'\n[[banned_sellers]]\nid_sha256 = "{pasted}"\nnote = "made up"\nadded = 2026-12-23\n',
@@ -160,5 +164,5 @@ def test_a_config_mistake_is_one_line_without_the_pasted_text(monkeypatch, capsy
     monkeypatch.setattr(brand_check, "_now", lambda: datetime(2026, 12, 23, 10))
     assert brand_check.main(["106095"]) == 1
     captured = capsys.readouterr()
-    assert captured.err.startswith("Error: ") and "banned_sellers[0].id_sha256" in captured.err
+    assert captured.err.startswith("Error: ") and f"banned_sellers[{already_banned}].id_sha256" in captured.err
     assert pasted not in captured.out + captured.err

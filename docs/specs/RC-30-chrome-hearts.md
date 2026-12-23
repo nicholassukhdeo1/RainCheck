@@ -75,7 +75,7 @@ name = "Chrome Hearts"
 yahoo_brand_id = "100710"
 category_page_id = 2084237910                # read this section's page instead of the Fashion brand page
 only_category_ids = [2084237910, 23176]      # 男性用 under クロムハーツ, メンズファッション
-name_searches = ["クロムハーツ", "chrome hearts"]  # the third spelling is measured in RC-30c
+name_searches = ["クロムハーツ", "chrome hearts", "matty boy"]  # 92%, 71%, and 4% of 500 titles
 strict_everywhere = true                     # other brands must respect these rules too
 
 [[brands.chrome_hearts.price_bid_rules]]     # type A; a listing must fit at least one rule
@@ -190,8 +190,9 @@ They run one after another, because they share the config and gate files.
 
 **Steps for RC-30c**, before 18:00 and with pauses between Yahoo pages:
 
-1. Nick runs the hash command for the six sellers.
+1. Make the hashes with `src/seller_hash.py` from the seller links Nick sent.
 2. Measure the third most common spelling with `src/brand_check.py` (D95), and show Nick the result.
+   Done on 2026-12-23: `matty boy`, a line of the brand, and no spelling needs quotation marks.
 3. Run one `--preview` for Chrome Hearts, and compare it with the table under "Motivation".
 
 ## Acceptance criteria
