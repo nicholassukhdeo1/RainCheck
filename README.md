@@ -75,12 +75,14 @@ python3 src/watch_run.py --yahoo-brand-id 103538
 The daily bids email holds every watched brand in one list, most bids first, with the brand name on each row.
 It lists every survivor of each brand's most-bid page, plus its name searches if it has any: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
 A banned seller's listing is left out, and a trusted seller's listing needs only a bid (RC-30).
+A brand can also be limited to some categories and to price and bid rules.
 Each row has a photo, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
 Each listing is emailed once, whichever brand finds it, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
 A listing that several brands find has one row, which names them all (RC-28).
 The subject has the Mac's local date, for example `RainCheck: 27 listings with bids - 2026-12-22`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
 The footer has one line per brand that counts what it read (listings read, listings with bids, and those removed as women's, by a keyword, by the minimum price, or as unrelated), so you can compare the email with the Yahoo page yourself.
 When above zero, it also counts the listings removed for a banned or unknown seller, and those that passed only because the seller is trusted.
+A brand limited to categories or to price and bid rules also has those counts, and another brand's line says how many listings the strict brand's rules removed.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
 When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
 When one brand cannot be checked, the email still goes out with the others, its first line names that brand, and the brand's listings come in the next day's email.
@@ -127,6 +129,35 @@ This filter is loose on purpose, so a listing that only mentions the brand can s
 An invalid file stops the run before anything is fetched, and the error lists every problem at once.
 List changes are proposed in a pull request, and nothing edits the file automatically.
 
+### Category and price rules (RC-30)
+
+A brand can have these optional settings, and none of the watched brands uses them yet:
+
+```toml
+[brands.example]
+name = "Example"
+yahoo_brand_id = "100000"
+category_page_id = 2084237910
+only_category_ids = [2084237910, 23176]
+strict_everywhere = true
+
+[[brands.example.price_bid_rules]]
+price_above_yen = 35000
+bids_above = 0
+
+[[brands.example.price_bid_rules]]
+price_above_yen = 10000
+bids_above = 5
+```
+
+- `category_page_id` reads the brand's page inside that section instead of its Fashion page, and it must also be in `only_category_ids`.
+- `only_category_ids` keeps only listings with one of these IDs in their category path, so a listing without category data is removed.
+- `price_bid_rules` keeps a listing that fits at least one rule: a current price over `price_above_yen` with more than `bids_above` bids.
+  Both limits are strict, the buy-now price is ignored, and a brand cannot also have `min_price_yen`.
+- `strict_everywhere` holds other brands' results to this brand's rules when they have its Yahoo tag or are on its `category_page_id` section.
+  The title is not used to decide this.
+  It needs `only_category_ids` or `price_bid_rules`, and only one brand may set it.
+
 ### Banned and trusted sellers (RC-30)
 
 The config has two optional seller lists, and both are empty when left out.
@@ -168,8 +199,12 @@ Every listing with bids then goes through the brand's gates, and each gate check
   Prices often rise in the last hours, so an auction that passes the minimum after its last daily run is missed.
 - `name_match` runs only for a brand that has name searches, and always passes a listing with the brand's Yahoo tag.
   It fails any other listing that is outside the clothing sections or does not name the brand in its title.
+- `category_match` runs only for a brand with `only_category_ids`, and the brand's Yahoo tag does not get a listing past it.
+- `price_bids` runs only for a brand with `price_bid_rules`.
 - `banned_seller` runs for every brand once `banned_sellers` has an entry.
   It fails a listed seller's listing, and also a listing with no seller ID, so a change in Yahoo's data cannot switch the bans off unnoticed.
+- `strict_brand` runs for every brand except the one with `strict_everywhere`, and applies that brand's own gates to its listings.
+  Only that brand's trusted sellers skip them.
 
 For a brand with trusted sellers, a trusted seller's listing passes every gate it would have failed, and the stored reason starts with `trusted seller, skipped: `.
 A listing with no bids is still dropped, and a gate that raises an error still fails it.
