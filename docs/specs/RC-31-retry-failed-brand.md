@@ -1,7 +1,7 @@
 # RC-31: Try a failed brand again an hour later
 
-**Status:** Draft, waiting for Nick's approval; all questions settled (D100, D101)
-**Backlog item:** RC-31, new; the proposed entry is at the end of this file
+**Status:** Approved by Nick on 2026-12-23 (D100, D101)
+**Backlog item:** RC-31, see `docs/BACKLOG.md`
 
 ## Summary
 
@@ -130,16 +130,6 @@ Nick answered both on 2026-12-23 (D101) and gave no reasons.
 | What if a retry finds nothing new? | Send a short email | Stay silent |
 
 The accepted cost of the first choice: an outage longer than about 3 hours means that the brand is missed that day.
-
-## Proposed backlog entry
-
-> ### RC-31: Try a failed brand again an hour later
->
-> - **Size:** S
-> - **Depends on:** RC-26 merged
-> - **Touches:** see docs/specs/RC-31-retry-failed-brand.md; `src/watch_run.py`, `src/watch/bids_email.py`, `src/local_runner.py`, `README.md`, tests (no schema change)
-> - **Why:** On 2026-12-22 one lost connection meant no Rick Owens for the day.
-> - **Scope:** The next hourly start checks only the failed brands, and the subject of its email says RETRY (D100).
 
 ## Rollback
 
