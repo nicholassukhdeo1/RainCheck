@@ -409,6 +409,7 @@ def test_a_brand_name_cannot_break_the_email():
     email = build_daily_email(
         [BrandListings("A&B <x>\nSubject: y", listings, summary)], {}, failed_brands=["C&D <z>"],
         run_date=date(2026, 12, 22), created_at=NOW, nag_subject=None, nag_line=None,
+        item_types={},
     )
     assert "<x>" not in email.html and "<z>" not in email.html
     assert email.html.count("A&amp;B &lt;x&gt; Subject: y") == 2  # the row and the footer

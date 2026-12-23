@@ -326,17 +326,18 @@ def rick_gates(tmp_path, data=None):
 def test_rc30b_c19_every_brand_but_the_strict_one_has_the_strict_gate_last(tmp_path):
     data = ch_data(banned=[entry("Zq7BannedOneMadeUpSellerAbc12")])
     assert [gate.name for gate in gates_for(tmp_path, data, "chrome_hearts")] == [
-        "not_womens", "negative_keywords", "name_match", "category_match", "price_bids", "banned_seller",
+        "not_womens", "negative_keywords", "name_match", "category_match", "price_bids", "item_type",
+        "banned_seller",
     ]
     assert [gate.name for gate in gates_for(tmp_path, data, "rick_owens")] == [
-        "not_womens", "negative_keywords", "banned_seller", "strict_brand",
+        "not_womens", "negative_keywords", "item_type", "banned_seller", "strict_brand",
     ]
 
 
 def test_rc30b_c19_every_optional_gate_comes_in_order(tmp_path):
     ch = ch_brand(price_bid_rules=None, min_price_yen=5)
     assert [gate.name for gate in gates_for(tmp_path, ch_data(ch), "chrome_hearts")] == [
-        "not_womens", "negative_keywords", "min_price", "name_match", "category_match",
+        "not_womens", "negative_keywords", "min_price", "name_match", "category_match", "item_type",
     ]
 
 
@@ -834,14 +835,16 @@ def test_rc30b_c23_without_the_new_settings_the_page_email_funnel_and_gates_are_
     funnel = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("funnel brand="))
     assert funnel == (
         "funnel brand=103538 pages=1 records=2 parsed=2 invalid=0 duplicate=0 zero_bids=0 with_bids=2 "
-        "gate.not_womens.pass=2 gate.not_womens.fail=0 gate.negative_keywords.pass=1 gate.negative_keywords.fail=1 "
+        "gate.not_womens.pass=2 gate.not_womens.fail=0 gate.negative_keywords.pass=1 gate.negative_keywords.fail=1 gate.item_type.pass=2 gate.item_type.fail=0 "
         "errors=0 unacked_review_failures=0 survivors=1 page_cap_reached=no run=1"
     )
     assert db_rows(
         run_env.db, "SELECT auction_id, gate, passed, reason FROM watch_gate_results ORDER BY auction_id, gate"
     ) == [
+        ("a1", "item_type", 1, "unsure (no clue)"),
         ("a1", "negative_keywords", 1, "no negative keyword"),
         ("a1", "not_womens", 1, "not a women's category"),
+        ("a2", "item_type", 1, "unsure (no clue)"),
         ("a2", "negative_keywords", 0, "negative keyword 風"),
         ("a2", "not_womens", 1, "no category data"),
     ]

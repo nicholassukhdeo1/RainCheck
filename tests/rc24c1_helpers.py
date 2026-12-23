@@ -246,3 +246,60 @@ def build_v6_database(path, *, with_runs=True):
     finally:
         conn.close()
     return path
+
+
+# ---------------------------------------------------------------- reading one row of the email (RC-24c2b)
+
+
+class _RowParser(HTMLParser):
+    """The text of each table row, one line per block, so a line's inline tags do not split it."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.rows = []
+        self._row = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self._row = {"ids": set(), "parts": []}
+            self.rows.append(self._row)
+        elif self._row is not None and tag == "a":
+            href = dict(attrs).get("href") or ""
+            if "/jp/auction/" in href:
+                self._row["ids"].add(href.rsplit("/", 1)[-1])
+        if self._row is not None and tag in ("div", "p", "td", "br"):
+            self._row["parts"].append("\n")
+
+    def handle_data(self, data):
+        if self._row is not None:
+            self._row["parts"].append(data)
+
+    def handle_endtag(self, tag):
+        if self._row is not None and tag in ("div", "p", "td"):
+            self._row["parts"].append("\n")
+        elif tag == "tr":
+            self._row = None
+
+
+def html_rows(html):
+    """Auction ID -> the lines of that listing's table row."""
+    parser = _RowParser()
+    parser.feed(html)
+    parser.close()
+    rows = {}
+    for row in parser.rows:
+        (auction_id,) = row["ids"]
+        rows[auction_id] = [line.strip() for line in "".join(row["parts"]).split("\n") if line.strip()]
+    return rows
+
+
+def text_rows(text):
+    """Auction ID -> the lines of that listing's block in the text body."""
+    rows = {}
+    for block in text.split("\n\n"):
+        lines = [line.strip() for line in block.splitlines()]
+        ids = [line.rsplit("/", 1)[-1] for line in lines if "/jp/auction/" in line]
+        if ids:
+            (auction_id,) = ids
+            rows[auction_id] = lines
+    return rows

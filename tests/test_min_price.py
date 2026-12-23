@@ -44,13 +44,13 @@ def gates_for(config):
 def test_the_minimum_is_optional_and_off_by_default(tmp_path):
     config = load(tmp_path, config_data())
     assert config.brands["rick_owens"].min_price_yen is None
-    assert [gate.name for gate in gates_for(config)] == BASE_GATES
+    assert [gate.name for gate in gates_for(config)] == BASE_GATES + ["item_type"]
 
 
-def test_a_brand_with_a_minimum_gets_the_min_price_gate_last(tmp_path):
+def test_a_brand_with_a_minimum_gets_the_min_price_gate_before_item_type(tmp_path):
     config = load(tmp_path, data_with(8000))
     assert config.brands["rick_owens"].min_price_yen == 8000
-    assert [gate.name for gate in gates_for(config)] == BASE_GATES + ["min_price"]
+    assert [gate.name for gate in gates_for(config)] == BASE_GATES + ["min_price", "item_type"]
 
 
 @pytest.mark.parametrize("bad", [0, -1, "8000", 8000.0, True, Raw("8_000.5"), [8000]])
@@ -104,6 +104,7 @@ def _email(**overrides):
     ))
     return bids_email.build_bids_email(
         [], {}, summary, brand_name="Rick Owens", run_date=NOW.date(), created_at=NOW, nag_subject=None, nag_line=None,
+        item_types={},
     )
 
 

@@ -30,7 +30,7 @@ SURVIVORS = [
 ]
 FUNNEL = (
     "funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bids=86 with_bids=14 "
-    "gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 "
+    "gate.not_womens.pass=12 gate.not_womens.fail=2 gate.negative_keywords.pass=14 gate.negative_keywords.fail=0 gate.item_type.pass=14 gate.item_type.fail=0 "
     "errors=0 unacked_review_failures={unacked} survivors=12 page_cap_reached=no run={run}"
 )
 # From RC-24b2 on, marker entries carry the stored run id (criterion 66: run=1 and run=2).
@@ -195,7 +195,7 @@ def test_rc24b_c54_keyword_removal_is_counted_and_shown_on_the_page(monkeypatch,
     lines = split(capsys.readouterr().out)
     assert len(lines) == 2
     assert lines[0].startswith("bids=2 | ") and lines[0].endswith("/auction/a2")
-    assert "gate.negative_keywords.pass=1 gate.negative_keywords.fail=1 errors=0" in lines[1]
+    assert "gate.negative_keywords.pass=1 gate.negative_keywords.fail=1 gate.item_type.pass=2 gate.item_type.fail=0 errors=0" in lines[1]
     (page_file,) = review_files()
     parsed = parse_review_page(page_file.read_text(encoding="utf-8"))
     assert [c["auction_id"] for c in parsed.cards] == ["a1"]

@@ -269,6 +269,7 @@ Each row gains the line `Type: shoes` or `Type: unsure`, in both the HTML and th
 Both email builders receive a mapping from auction ID to type, so they stay pure.
 The type comes from the rule itself, not from the stored reason, because the trusted sellers' bypass changes that text.
 A listing that several brands found has one row (D94); it shows the first type that any of them gives, in config order.
+Only the brands named in the row count: a brand whose own gates removed the listing, or whose rule raised on it, does not decide its type.
 Rows stay in one list, most bids first (D82).
 
 ### RC-24c2c: watches

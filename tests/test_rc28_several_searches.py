@@ -123,7 +123,7 @@ def _emails(**overrides):
              gate_error_count=0, passed_count=1, already_emailed_count=1, invalid_count=0, page_cap_reached=False),
         **overrides,
     ))
-    common = dict(run_date=date(2026, 12, 22), created_at=NOW, nag_subject=None, nag_line=None)
+    common = dict(run_date=date(2026, 12, 22), created_at=NOW, nag_subject=None, nag_line=None, item_types={})
     return (
         build_daily_email([BrandListings("Rick Owens", (), summary)], {}, failed_brands=[], **common).text,
         build_bids_email([], {}, summary, brand_name="Rick Owens", **common).text,
