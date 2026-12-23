@@ -1,7 +1,7 @@
 # RC-34: A bare website of everything still open
 
-**Status:** Draft, waits for Nick's approval and one small open question
-**Backlog item:** RC-34, not yet in `docs/BACKLOG.md`; add it when this spec is approved
+**Status:** Approved by Nick on 2026-12-23
+**Backlog item:** RC-34 in `docs/BACKLOG.md`
 
 ## Summary
 
@@ -25,6 +25,7 @@ Nick decided these on 2026-12-23:
 | D113 | The seller's address is in the local database, version 8 | A private file outside the repository |
 | D114 | A listing that a later read does not find stays until its end time, with a red "uncertain" box | Removing it at once |
 | D115 | Opening or reloading the page updates the prices, with a bar that says "updating prices..." | Only the daily check, or extra checks on a schedule |
+| D116 | Going back to a tab that is already open does not start an update | An update on every return to the tab |
 
 RC-33 will later add listings whose price reaches the rules in the last 10 minutes (D107, D108).
 It is not part of this, but it can write to the same table and use the same lock.
@@ -352,26 +353,6 @@ All are tested offline with made-up sellers, a fake clock, and a fake Yahoo.
 - One end-to-end test runs the real runner on three days, with a brand that fails and is retried, and updates in between.
 - The page's script is tested in Node, and skipped with a clear reason where Node is not installed.
 - The verifier opens the page in a real browser at full width and at 375 pixels, compares it with the mockup, and checks criterion 30.
-
-## Open question
-
-**Does going back to a tab that is already open also start an update?**
-The 30-minute rule applies either way.
-
-**A. No, only opening or reloading does.**
-
-- Strength: the page changes only when Nick asks.
-  Example: coming back from a listing's Yahoo tab never adds a bar or moves listings.
-- Cost: a tab left open since the morning shows the morning's prices until Nick reloads.
-
-**B. Yes, clicking the tab counts too.**
-
-- Strength: a tab that is always open is never far behind.
-  Example: Nick clicks it at 17:00 and sees the bar without reloading.
-- Cost: more reads of Yahoo.
-  Example: going back to the tab four times in an afternoon, over 30 minutes apart, is four updates, or about 180 requests.
-
-A fits opening the page from a bookmark, and B fits keeping it open all day.
 
 ## Rollback
 
