@@ -85,7 +85,8 @@ When above zero, it also counts the listings removed for a banned or unknown sel
 A brand limited to categories or to price and bid rules also has those counts, and another brand's line says how many listings the strict brand's rules removed, when above zero.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
 When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
-When one brand cannot be checked, the email still goes out with the others, its first line names that brand, and the brand's listings come in the next day's email.
+When one brand cannot be checked, the email still goes out with the others, and its first line names that brand.
+The daily runner then tries that brand again at the next hourly starts and sends what it finds in a second email (RC-31).
 When no brand can be checked, nothing is sent and the runner tries again an hour later.
 `--yahoo-brand-id` with an email flag makes an email for that brand alone, with the brand in the subject.
 
