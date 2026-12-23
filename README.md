@@ -247,7 +247,7 @@ funnel brand=103538 pages=1 records=100 parsed=100 invalid=0 duplicate=0 zero_bi
 | 1 | A real failure: the config, the brand, the database, Yahoo, or recording the run failed, and nothing is printed to stdout. With `--email`, also when the email was not sent; the run is still stored and printed. |
 | 2 | A usage error. |
 | 3 | The run finished, but a gate raised an error, a review page failure is still unacknowledged, or, with `--all-brands`, some brands could not be checked. With `--email`, the email part succeeded. |
-| 4 | Only with `--email`: the email was sent, but marking its listings as emailed failed. The runner does not retry it, and the next day's email can repeat those listings once. |
+| 4 | Only with `--email`: the email was sent, but marking its listings as emailed failed. The runner does not retry it, and a later email can repeat those listings once. |
 
 With `--email` the last line is `email brand=103538 new=6 already_emailed=0 no_photo=0 result=sent`, where `result` is `sent`, `nothing_new`, `dry_run`, `failed`, or `sent_not_recorded`.
 With `--all-brands --email` it is `email brands=4 new=27 already_emailed=3 no_photo=0 failed_brands=0 result=sent`.
@@ -358,7 +358,7 @@ A brand gets at most 3 retries, one per start (hourly, or at login) and fewer wh
 Then RainCheck gives up for the day and sends one problem email that names the missed brands.
 A gate error or a review page failure is not retried, because it is not a connection problem.
 If every brand fails, nothing was sent, so the whole watch run is repeated with a normal subject.
-A watch run whose email was sent but not marked (exit code 4) is also done for the day; the next day's email can repeat those listings once, and the notice says so.
+A watch run whose email was sent but not marked (exit code 4) is also done for the day; a later email can repeat those listings once, and the notice says so.
 A watch run whose email Gmail refused exits 1 and is retried at the next start, which fetches the page again and sends the listings still on it.
 Two runs never overlap: a second runner sees the lock and exits quietly.
 Stopping the runner (Ctrl-C, closing its terminal, logout, shutdown, `install`, or `uninstall`) stops the job it is running, so a half-finished run does not leave a job behind.
@@ -447,7 +447,7 @@ rm "$HOME/Library/Application Support/RainCheck/stamps/2026-12-20.watch.json"
 ```
 
 Only the job without a stamp runs.
-A new watch run also clears that day's retry files, so its failed brands get their own 3 retries.
+A new watch run also clears that day's retry files, so its failed brands get up to 3 retries of their own.
 Be careful with the deal job: deleting `<date>.deals.json` lets the next run email the deals again.
 Deleting a watch stamp is safe after a normal run: the next run emails only the listings not yet marked as emailed.
 The exception is a stamp that says `sent_then_failed` (exit code 4): its listings were emailed but not marked, so the next run emails them again.

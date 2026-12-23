@@ -902,3 +902,21 @@ def test_rc31_c13_a_give_up_whose_stamp_cannot_be_saved_does_not_claim_an_email_
     outcomes = {notice.outcome: notice.output_tail for notice in notices_of(notifier, "watch-retry")}
     assert set(outcomes) == {"stamp_failed", "gave_up"}
     assert "email was sent" not in outcomes["stamp_failed"]
+
+
+@pytest.mark.parametrize("left,will_retry", [([RICK], True), ([], False)])
+def test_rc31_c14_a_renamed_watch_stamp_still_announces_the_brand_retry(
+    lr, settings, cfg, monkeypatch, left, will_retry
+):
+    execute, notifier = Scripted(lr, settings, first=(3, left)), FakeNotifier()
+
+    def refuse(*args, **kwargs):
+        raise OSError(28, "simulated disk full")
+
+    monkeypatch.setattr(lr, "_write_stamp", refuse)  # the reserve can still be renamed into place
+    attempt(lr, settings, dec22(19), execute, notifier)
+    (notice,) = notifier.notices
+    assert (notice.job, notice.outcome, notice.will_retry) == ("watch", "stamp_failed", will_retry)
+    assert ("Rick Owens" in notice.output_tail) is will_retry
+    attempt(lr, settings, dec22(20), execute, notifier)
+    assert ("watch-retry" in execute.names) is will_retry
