@@ -316,7 +316,7 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-Your Mac has been at version 8 since 2026-12-23, so these steps take it from 8 to 9.
+Your Mac was upgraded from version 8 to 9 on 2026-12-23 with these steps, so they are done.
 Do them once, and not between 18:30 (19:30 in summer) and the end of that day's check.
 The hourly runner and the website both use the main checkout, so pulling the new code first would make every start of the runner fail its database check and send an email, and the website could not read the listings.
 Run these in order:
