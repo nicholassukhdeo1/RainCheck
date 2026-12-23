@@ -1,9 +1,15 @@
 // A small fake DOM and fake clock for the RC-34b page's own script. No packages, no network.
 // stdin: {html, now, steps, brokenImages}; stdout: [{html: the visible page, requests: [...]}] for the start and each step.
+// With the argument "live" (RC-34c): the first line of stdin is that object plus live: {port, host}, and fetch really
+// asks that server. Each further line is one command, and every line is answered by one line with the page as it is then.
 "use strict";
 const vm = require("vm");
 const fs = require("fs");
-const input = JSON.parse(fs.readFileSync(0, "utf8"));
+const http = require("http");
+const live = process.argv[2] === "live";
+const lines = live ? require("readline").createInterface({ input: process.stdin })[Symbol.asyncIterator]() : null;
+(async () => {
+const input = JSON.parse(live ? (await lines.next()).value : fs.readFileSync(0, "utf8"));
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"]);
 const RAW = new Set(["script", "style"]);
@@ -106,6 +112,7 @@ class Element extends Target {
   get previousElementSibling() { return this.sibling(-1, true); }
   get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === documentElement; }
   insertBefore(node, ref) {
+    if (node.localName === "#fragment") { node.childNodes.slice().forEach(n => this.insertBefore(n, ref)); return node; }
     detach(node);
     node.parentNode = this;
     this.childNodes.splice(ref ? this.childNodes.indexOf(ref) : this.childNodes.length, 0, node);
@@ -126,7 +133,20 @@ class Element extends Target {
   get innerText() { return this.textContent; }
   set innerText(v) { this.textContent = v; }
   get innerHTML() { return this.childNodes.map(c => serialize(c, false)).join(""); }
-  set innerHTML(v) { this.replaceChildren(); parseInto(this, String(v)); }
+  set innerHTML(v) { const into = this.localName === "template" ? this.content : this; into.replaceChildren(); parseInto(into, String(v)); }
+  get content() { return this.localName === "template" ? (this.fragment ||= new Element("#fragment")) : this.getAttribute("content"); }
+  get outerHTML() { return serialize(this, false); }
+  set outerHTML(v) { const box = new Element("#fragment"); parseInto(box, String(v)); this.replaceWith(...box.childNodes.slice()); }
+  cloneNode(deep) {
+    const copy = new Element(this.localName);
+    for (const [k, v] of this.attrs) copy.setAttribute(k, v);
+    if (deep) for (const c of this.childNodes) copy.appendChild(c.nodeType === 3 ? new Text(c.data) : c.cloneNode(true));
+    return copy;
+  }
+  get offsetTop() { return offsetOf(this); }
+  get offsetHeight() { return heightOf(this); }
+  get scrollTop() { return scrollY; }
+  set scrollTop(v) { scrollTo(0, v); }
   insertAdjacentHTML(position, html) {
     const box = new Element("template");
     parseInto(box, html);
@@ -143,8 +163,11 @@ class Element extends Target {
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   getElementsByTagName(tag) { return this.querySelectorAll(tag); }
   getElementsByClassName(c) { return this.descendants().filter(e => e.classList.contains(c)); }
-  getBoundingClientRect() { return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
-  scrollIntoView() {}
+  getBoundingClientRect() {
+    const top = offsetOf(this) - scrollY, height = heightOf(this);
+    return { top, y: top, bottom: top + height, height, left: 0, x: 0, right: 240, width: 240 };
+  }
+  scrollIntoView() { scrollTo(0, offsetOf(this)); }
 }
 for (const name of ["id", "src", "href", "title", "alt", "rel", "target"]) {
   Object.defineProperty(Element.prototype, name, {
@@ -160,6 +183,34 @@ Object.defineProperty(Element.prototype, "hidden", {
   get() { return this.attrs.has("hidden"); },
   set(v) { this.toggleAttribute("hidden", !!v); },
 });
+
+for (const name of ["value", "max"]) {
+  Object.defineProperty(Element.prototype, name, {
+    get() { return Number(this.getAttribute(name) ?? (name === "max" ? 1 : 0)); },
+    set(v) { this.setAttribute(name, v); },
+  });
+}
+
+// ---- a one-column layout: every listing is 400 high, a line of text 30
+let scrollY = 0;
+const isListing = e => e.localName === "div" && e.children.some(c => c.localName === "a" && c.classList.contains("photo"));
+function heightOf(e) {
+  if (["script", "style", "head", "template"].includes(e.localName) || isHidden(e)) return 0;
+  if (isListing(e)) return 400;
+  if (["p", "section", "label", "progress"].includes(e.localName)) return 30;
+  return e.children.reduce((sum, child) => sum + heightOf(child), 0);
+}
+function offsetOf(element) {
+  let at = element;
+  while (at.parentNode && !isListing(at)) at = at.parentNode;
+  if (!isListing(at)) at = element;
+  let top = 0;
+  for (; at.parentNode; at = at.parentNode)
+    for (const before of at.parentNode.children) { if (before === at) break; top += heightOf(before); }
+  return top;
+}
+function scrollTo(x, y) { scrollY = Math.max(0, typeof x === "object" ? (x.top ?? scrollY) : y); }
+function scrollBy(x, y) { scrollTo(0, scrollY + (typeof x === "object" ? (x.top || 0) : y)); }
 
 function matchSimple(element, compound) {
   const negated = [...compound.matchAll(/:not\(([^)]*)\)/g)].map(m => m[1]);
@@ -279,7 +330,19 @@ Object.assign(document, {
   getElementById: id => documentElement.descendants().find(e => e.getAttribute("id") === id) || null,
   getElementsByClassName: c => documentElement.getElementsByClassName(c),
   getElementsByTagName: t => documentElement.querySelectorAll(t),
+  createDocumentFragment: () => new Element("#fragment"),
+  importNode: (node, deep) => node.cloneNode(deep),
+  adoptNode: node => node,
+  createRange: () => ({
+    selectNode() {}, selectNodeContents() {},
+    createContextualFragment(html) { const box = new Element("#fragment"); parseInto(box, String(html)); return box; },
+  }),
+  elementFromPoint: (x, y) => documentElement.querySelectorAll("a.photo").find(a => {
+    const rect = a.getBoundingClientRect();
+    return rect.top <= y && y < rect.bottom;
+  }) || document.body,
 });
+Object.defineProperty(document, "scrollingElement", { get: () => documentElement });
 Object.defineProperty(document, "body", { get: () => documentElement.querySelector("body") });
 Object.defineProperty(document, "head", { get: () => documentElement.querySelector("head") });
 Object.defineProperty(document, "images", { get: () => documentElement.querySelectorAll("img") });
@@ -287,6 +350,43 @@ for (const img of documentElement.querySelectorAll("img")) Object.assign(img, { 
 
 const requests = [];
 const windowTarget = new Target();
+
+// ---- requests that really reach the test server
+let pending = 0;
+function ask(url, method, headers) {
+  const target = new URL(url, "http://127.0.0.1:8734/");
+  pending++;
+  return new Promise((resolve, reject) => {
+    const sent = http.request({
+      host: "127.0.0.1", port: input.live.port, method, path: target.pathname + target.search,
+      headers: {
+        ...headers, Host: input.live.host, "Sec-Fetch-Site": "same-origin",
+        ...(method === "GET" ? {} : { Origin: "http://" + input.live.host, "Content-Length": "0" }),
+      },
+    }, answer => {
+      const chunks = [];
+      answer.on("data", chunk => chunks.push(chunk));
+      answer.on("end", () => { pending--; resolve({ status: answer.statusCode, headers: answer.headers, body: Buffer.concat(chunks).toString("utf8") }); });
+    });
+    sent.on("error", error => { pending--; reject(error); });
+    sent.end();
+  });
+}
+const liveFetch = (url, options) => {
+  const method = (options && options.method) || "GET";
+  requests.push({ url: String(url), method });
+  return ask(String(url), method, (options && options.headers) || {}).then(a => ({
+    ok: a.status >= 200 && a.status < 300, status: a.status,
+    headers: { get: name => a.headers[name.toLowerCase()] ?? null },
+    text: async () => a.body, json: async () => JSON.parse(a.body),
+  }));
+};
+async function settle() {
+  for (let quiet = 0; quiet < 3;) {
+    await new Promise(resolve => (pending ? setTimeout(resolve, 2) : setImmediate(resolve)));
+    quiet = pending ? 0 : quiet + 1;
+  }
+}
 const sandbox = {
   document, Date: FakeDate, console, URL, URLSearchParams,
   setTimeout: (fn, d, ...a) => addTimer(fn, d, false, a),
@@ -297,14 +397,25 @@ const sandbox = {
   performance: { now: () => now - input.now },
   fetch: (url, options) => { requests.push({ url: String(url), method: (options && options.method) || "GET" }); return new Promise(() => {}); },
   XMLHttpRequest: class { open(method, url) { requests.push({ url: String(url), method }); } send() {} setRequestHeader() {} addEventListener() {} },
+  AbortController, DOMParser: class {
+    parseFromString(html) {
+      const holder = new Element("#holder");
+      parseInto(holder, String(html));
+      const body = holder.querySelector("body") || holder;
+      return { body, documentElement: holder, querySelector: s => holder.querySelector(s),
+        querySelectorAll: s => holder.querySelectorAll(s), getElementById: id => holder.descendants().find(e => e.getAttribute("id") === id) || null };
+    }
+  },
   location: { href: "http://127.0.0.1:8734/", pathname: "/", reload() { requests.push({ url: "/", method: "RELOAD" }); } },
-  navigator: {}, history: {}, scrollY: 0, scrollX: 0, scrollTo() {}, scrollBy() {},
+  navigator: {}, history: {}, scrollX: 0, scrollTo, scrollBy, scroll: scrollTo, innerHeight: 800, innerWidth: 375,
   MutationObserver: class { observe() {} disconnect() {} },
   IntersectionObserver: class { observe() {} disconnect() {} },
   Event: class { constructor(type) { this.type = type; } },
   addEventListener: (...a) => windowTarget.addEventListener(...a),
   removeEventListener: (...a) => windowTarget.removeEventListener(...a),
 };
+if (live) sandbox.fetch = liveFetch;
+for (const name of ["scrollY", "pageYOffset"]) Object.defineProperty(sandbox, name, { get: () => scrollY, enumerable: true });
 sandbox.window = sandbox.self = sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
@@ -321,20 +432,49 @@ windowTarget.fire(event("load", sandbox));
 if (typeof sandbox.onload === "function") sandbox.onload(event("load", sandbox));
 advance(0);
 
-const snapshot = () => ({ html: serialize(documentElement, true), requests: requests.slice() });
-const out = [snapshot()];
-for (const step of input.steps) {
-  if (step.advance !== undefined) advance(step.advance);
-  if (step.failImages) {
-    for (const img of documentElement.querySelectorAll("img")) {
-      img.complete = true;
-      const e = event("error", img);
-      windowTarget.fire(e, "capture");
-      document.fire(e, "capture");
-      img.fire(e);
-    }
-    advance(0);
+const snapshot = () => ({
+  html: serialize(documentElement, true), requests: requests.slice(), scrollY,
+  tops: documentElement.querySelectorAll("a.photo").map(a => [(a.getAttribute("href") || "").split("/").pop(), a.getBoundingClientRect().top]),
+});
+function failImages() {
+  for (const img of documentElement.querySelectorAll("img")) {
+    img.complete = true;
+    const e = event("error", img);
+    windowTarget.fire(e, "capture");
+    document.fire(e, "capture");
+    img.fire(e);
   }
-  out.push(snapshot());
+  advance(0);
 }
-process.stdout.write(JSON.stringify(out));
+
+if (!live) {
+  const out = [snapshot()];
+  for (const step of input.steps) {
+    if (step.advance !== undefined) advance(step.advance);
+    if (step.failImages) failImages();
+    out.push(snapshot());
+  }
+  process.stdout.write(JSON.stringify(out));
+  return;
+}
+for (;;) {
+  await settle();
+  process.stdout.write(JSON.stringify(snapshot()) + "\n");
+  const next = await lines.next();
+  if (next.done) return;
+  const command = JSON.parse(next.value);
+  for (let left = command.advance || 0; left > 0; left -= 250) { advance(Math.min(left, 250)); await settle(); }
+  if (command.scrollTo !== undefined) scrollTo(0, command.scrollTo);
+  if (command.failImages) failImages();
+  if (command.comeBack) {
+    for (const state of ["hidden", "visible"]) {
+      document.visibilityState = state;
+      document.hidden = state === "hidden";
+      document.fire(event("visibilitychange", document));
+      windowTarget.fire(event(state === "hidden" ? "blur" : "focus", sandbox));
+    }
+    windowTarget.fire(event("pageshow", sandbox));
+    advance(1000);
+  }
+}
+})();

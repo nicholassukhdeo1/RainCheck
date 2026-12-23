@@ -60,8 +60,6 @@ def test_rc34_c10_the_page_has_the_specs_style(served):
     got = css_rules(style_of(served.page().document))
     wanted = css_rules(spec_block("css"))
     for selector, declarations in wanted.items():
-        if "#update" in selector or selector == "progress":
-            continue  # the loading bar is RC-34c's
         assert declarations <= got.get(selector, set()), f"{selector} is missing {declarations - got.get(selector, set())}"
 
 
@@ -71,9 +69,12 @@ def test_rc34_c10_the_page_fits_a_phone_and_has_no_heading_button_or_update_line
     viewports = [node for node in answer.document.all("meta") if node.attrs.get("name") == "viewport"]
     assert viewports and "width=device-width" in viewports[0].attrs["content"]
     assert answer.header("content-type").replace(" ", "").lower() == "text/html;charset=utf-8"
-    for tag in ("h1", "h2", "h3", "header", "footer", "nav", "button", "form", "input", "progress"):
+    for tag in ("h1", "h2", "h3", "header", "footer", "nav", "button", "form", "input"):
         assert answer.document.all(tag) == [], tag
-    assert "updating prices" not in answer.text
+    # RC-34c put the bar and its words in the page, hidden until an update runs
+    document = shown(answer)
+    assert document.all("progress") == []
+    assert "updating prices" not in body_of(document).text
 
 
 def test_rc34_c10_holding_the_pointer_over_a_price_shows_when_it_was_read(served):
@@ -323,7 +324,8 @@ def test_rc34_c15_after_the_last_listing_goes_the_page_says_no_open_listings(ser
     (first, _), (last, requests) = run_script(served.page().text, steps=[{"advance": (15 * 60 + 2) * 1000}])
     assert "Noopenlistings." not in squeezed(body_of(first))
     assert squeezed(body_of(last)) == "Noopenlistings."
-    assert [request for request in requests if request["method"] == "POST"] == []
+    # RC-34c: loading the page asks for an update once; a listing that ends asks for nothing
+    assert len([request for request in requests if request["method"] == "POST"]) <= 1
 
 
 def test_rc34_c15_the_countdown_follows_the_browsers_clock_not_the_time_the_page_was_made(served):
