@@ -160,6 +160,7 @@ added = 2026-12-23
 ### The email and the review page
 
 - The brand's footer line also counts: outside its categories, failed the price and bid rule, banned sellers, seller unknown, and passed as a trusted seller.
+  "Trusted seller" counts only listings that would have been removed without the bypass, so the number shows what the bypass did.
   Each count appears only when that setting applies to the brand, and seller counts only when above zero.
 - Another brand's footer line says how many listings `strict_brand` removed, only when that is above zero.
 - The review page gets a section, "Removed by seller", with the photo, title, and reason of each banned or unknown-seller listing.
