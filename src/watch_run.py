@@ -5,11 +5,12 @@
 and neither of those stores a run or marks anything as emailed.
 --failed-file and --retry are how the daily runner tries a failed brand again later (RC-31).
 --website-day is how the daily runner has a check saved for the local website (RC-34a).
+--update-website is how the website updates its prices (RC-34c): it saves each brand as it is read, and does nothing else.
 """
 
 import argparse
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import partial
 import logging
 import os
@@ -20,9 +21,11 @@ import unicodedata
 
 from dotenv import load_dotenv
 import requests
+from urllib3.exceptions import MaxRetryError
 
 import db
 import listing_images
+import local_runner
 import sendemail
 import state_files
 from watch import bids_email
@@ -36,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 # Photos past this many bytes in total count as "no photo" (the same limit as the deal email, RC-19).
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
+# A price update reads no further brand after this, so one that slept does not go on for hours (RC-34c).
+UPDATE_LIMIT = timedelta(minutes=20)
 
 
 def _brand_id(value: str) -> str:
@@ -441,39 +446,148 @@ def _update_failed_file(path, failed, *, retry) -> None:
         )
 
 
-def _update_website(check_day, checks, failed, configured_brand_ids) -> bool:
+def _website_read(check: _BrandCheck) -> website.BrandRead:
+    """What the website needs from one brand that was read."""
+    return website.BrandRead(
+        brand_id=check.brand.yahoo_brand_id,
+        passing=check.survivors,
+        errored_ids=frozenset(
+            verdict.listing.auction_id
+            for verdict in check.stage.verdicts
+            if any(result.error for result in verdict.results)
+        ),
+        found_ids=frozenset(listing.auction_id for listing in check.source.listings),
+        read_at=check.read_at,
+    )
+
+
+def _update_website(check_day, checks, failed, configured_brand_ids, *, retry) -> bool:
     """A daily check's last step: save what it found for the website (RC-34a).
 
     False means it failed and changed nothing. The email has been dealt with by now, so nothing here can touch it.
     """
     try:
         now = _utc_now()
-        everything_worked = not failed
-        next_update_at = website.next_update_at(now, everything_worked=everything_worked)
+        next_update_at = website.next_update_at(now, everything_worked=not failed)
         if not checks:
-            db.delay_website_update(next_update_at)
+            # a retry only asked for the brands that had failed, so it leaves the line as it was
+            db.delay_website_update(next_update_at, None if retry else "all")
             return True
-        reads = tuple(
-            website.BrandRead(
-                brand_id=check.brand.yahoo_brand_id,
-                passing=check.survivors,
-                errored_ids=frozenset(
-                    verdict.listing.auction_id
-                    for verdict in check.stage.verdicts
-                    if any(result.error for result in verdict.results)
-                ),
-                found_ids=frozenset(listing.auction_id for listing in check.source.listings),
-                read_at=check.read_at,
-            )
-            for check in checks
-        )
+        reads = tuple(_website_read(check) for check in checks)
         plan = partial(website.plan_changes, reads=reads, configured_brand_ids=configured_brand_ids, now=now)
-        db.save_website_check(check_day, next_update_at, everything_worked, plan)
+        db.save_website_check(check_day, next_update_at, "some" if failed else None, plan)
     except Exception as error:
         # the class name only: an error's text could carry a seller ID
         _print_after_send(f"Error: could not update the website ({type(error).__name__})", sys.stderr)
         return False
     return True
+
+
+def _could_not_connect(error) -> bool:
+    """True only when the request never got through, as just after the Mac wakes.
+
+    A timeout or a cut-off connection may be Yahoo turning us away, so it counts as Yahoo's error.
+    """
+    if not isinstance(error, requests.ConnectionError):
+        return False
+    if isinstance(error, (requests.Timeout, requests.exceptions.SSLError)):
+        return False
+    reason = error.args[0] if error.args else None
+    # requests wraps a failure to connect in MaxRetryError; other wrapped errors happened on an open connection
+    return isinstance(reason, MaxRetryError) or not isinstance(reason, BaseException)
+
+
+def _update_result(result: str, code: int) -> int:
+    """The last line of a price update; the website's server writes its word to website.log."""
+    print(f"update result={result}", flush=True)
+    return code
+
+
+def _update_prices(loaded) -> int:
+    """--update-website: read the brands one by one and save each one for the website (RC-34c).
+
+    No email, stamp, run, review page, or failed-brands file.
+    """
+    settings = local_runner.load_settings(os.environ, Path.home())
+    try:
+        # never waits: whoever holds the lock is reading Yahoo already
+        lock_fd = local_runner.try_yahoo_lock(settings)
+    except OSError as error:
+        print(f"Error: could not use yahoo.lock ({type(error).__name__})", file=sys.stderr)
+        return _update_result("failed", 1)
+    if lock_fd is None:
+        print("Not started: Yahoo is being read already")
+        return _update_result("busy", 0)
+    try:
+        return _locked_update(loaded, settings)
+    finally:
+        os.close(lock_fd)
+
+
+def _locked_update(loaded, settings) -> int:
+    brands = list(loaded.config.brands.values())
+    configured_ids = frozenset(brand.yahoo_brand_id for brand in brands)
+    started_at = _utc_now()
+    try:
+        due = local_runner.daily_check_is_due(started_at, settings)
+        if not website.update_may_start(db.get_website_state(), started_at, daily_check_due=due):
+            print("Not started: it is too soon, or the daily check comes first")
+            return _update_result("too_soon", 0)
+        # stored before the first request, so a crash cannot cause quick repeats
+        db.start_website_update(started_at + website.LONGEST_WAIT)
+    except Exception as error:
+        print(f"Error: could not prepare the update ({type(error).__name__})", file=sys.stderr)
+        return _update_result("failed", 1)
+
+    checks = []
+    # what stays if every brand works
+    result, problem, wait = "ok", None, timedelta(minutes=30)
+    for brand in brands:
+        now = _utc_now()
+        if checks and (now - started_at >= UPDATE_LIMIT or local_runner.daily_check_is_due(now, settings)):
+            result, problem = "stopped", "some"
+            break
+        try:
+            check = _read_brand(loaded, brand)[0]
+        except Exception as error:
+            if not isinstance(error, _BrandFailed):
+                _brand_failed(f"unexpected {type(error).__name__}")
+            offline = _could_not_connect(error.__cause__)
+            result = "no_connection" if offline else "yahoo_error"
+            if checks:
+                # a connection lost after some brands counts as a finished read
+                problem, wait = "some", wait if offline else website.LONGEST_WAIT
+            elif offline:
+                problem, wait = "connection", timedelta(minutes=1)
+            else:
+                problem, wait = "all", website.LONGEST_WAIT
+            break
+        try:
+            db.save_website_brand(
+                partial(
+                    website.plan_changes, reads=(_website_read(check),),
+                    configured_brand_ids=configured_ids, now=_utc_now(),
+                )
+            )
+        except Exception as error:
+            # the class name only: an error's text could carry a seller ID
+            print(f"Error: could not update the website ({type(error).__name__})", file=sys.stderr)
+            result, problem, wait = "failed", "some" if checks else "all", website.LONGEST_WAIT
+            break
+        checks.append(check)
+        # the server moves its bar on this line
+        print(f"progress done={len(checks)} total={len(brands)}", flush=True)
+
+    _print_brand_problems(checks, [])
+    try:
+        db.set_website_update(_utc_now() + wait, problem)
+    except Exception as error:
+        print(f"Error: could not update the website ({type(error).__name__})", file=sys.stderr)
+        return _update_result("failed", 1)
+    if result not in ("ok", "stopped"):
+        return _update_result(result, 1)
+    # 3 as for the daily check: finished, but a gate raised
+    return _update_result(result, 3 if any(check.stage.error_count > 0 for check in checks) else 0)
 
 
 def _show_preview(args, email) -> int:
@@ -683,6 +797,10 @@ def main(argv=None) -> int:
     action.add_argument(
         "--send-preview", action="store_true", help="send the bids email labeled PREVIEW; stores and marks nothing"
     )
+    action.add_argument(
+        "--update-website", action="store_true",
+        help="with --all-brands: update the website's prices; sends no email and stores no run",
+    )
     # Only the daily runner passes these two (RC-31).
     parser.add_argument(
         "--failed-file", type=Path, help="with --all-brands --email: write the brands that could not be checked here"
@@ -702,6 +820,8 @@ def main(argv=None) -> int:
         parser.error("--website-day needs --all-brands and --email")
     if (args.email or args.preview or args.send_preview) and args.ack:
         parser.error("--email, --preview, and --send-preview need --yahoo-brand-id or --all-brands")
+    if args.update_website and not args.all_brands:
+        parser.error("--update-website needs --all-brands")
     preview = args.preview or args.send_preview
     _setup_logging()
 
@@ -710,6 +830,9 @@ def main(argv=None) -> int:
 
     # Only a normal run needs the database, so only it reads .env for RAINCHECK_DB_PATH.
     load_dotenv()
+
+    if args.update_website and sendemail.is_dry_run():
+        parser.error("--update-website cannot run while RAINCHECK_DRY_RUN is on")
 
     # A preview that went to the dry-run printer would look sent but not be; refuse before any fetch.
     if args.send_preview and sendemail.is_dry_run():
@@ -760,6 +883,9 @@ def main(argv=None) -> int:
             print(f"Error: could not open the database ({type(error).__name__})", file=sys.stderr)
             return 1
 
+    if args.update_website:
+        return _update_prices(loaded)
+
     if preview:
         # no review page, no marker entry, no stored run: a preview cannot change real history
         def check_one(brand):
@@ -781,7 +907,7 @@ def main(argv=None) -> int:
         if not checks:
             _print_brand_problems(checks, failed)
             if saves_website:
-                _update_website(args.website_day, checks, failed, configured_ids)
+                _update_website(args.website_day, checks, failed, configured_ids, retry=args.retry)
             return 1
     else:
         try:
@@ -809,7 +935,9 @@ def main(argv=None) -> int:
         _update_failed_file(args.failed_file, failed, retry=args.retry)
 
     # The last step, whatever happened to the email.
-    website_failed = saves_website and not _update_website(args.website_day, checks, failed, configured_ids)
+    website_failed = saves_website and not _update_website(
+        args.website_day, checks, failed, configured_ids, retry=args.retry
+    )
 
     # 4 (sent, but not marked) wins over 1 (not sent), and 1 wins over 3.
     if email_code != 0:

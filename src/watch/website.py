@@ -54,6 +54,33 @@ def next_update_at(now: datetime, *, everything_worked: bool) -> datetime:
     return now + (timedelta(minutes=30) if everything_worked else timedelta(hours=1))
 
 
+# What the top of the page says about the last failure (website_state.problem).
+PROBLEM_LINES = {"all": "prices not updated", "some": "some prices not updated", "connection": "no connection"}
+WAITING_LINE = "waiting for the daily check"
+RUNNING_LINE = "updating prices..."
+# No wait is longer than this, so a stored time further ahead comes from a wrong clock.
+LONGEST_WAIT = timedelta(hours=1)
+
+
+def update_may_start(state, now: datetime, *, daily_check_due: bool) -> bool:
+    """
+    The waiting rules, for the server and the update command alike, so that the two cannot disagree.
+
+    state is db.get_website_state(): None before the first daily check, when nothing may start.
+    """
+    if state is None or daily_check_due:
+        return False
+    allowed_at = datetime.fromisoformat(state["next_update_at"])
+    return not now < allowed_at <= now + LONGEST_WAIT
+
+
+def page_line(state, *, daily_check_due: bool) -> str:
+    """The line at the top of the page while no update runs; "" for none."""
+    if daily_check_due:
+        return WAITING_LINE
+    return "" if state is None else PROBLEM_LINES.get(state["problem"], "")
+
+
 def _expired(end: datetime | None, now: datetime) -> bool:
     return end is not None and now - end > EXPIRY_GRACE
 
@@ -119,6 +146,10 @@ img{max-width:240px;max-height:240px}
 .none{display:flex;width:240px;height:240px;align-items:center;justify-content:center;font-size:16px}
 .new{position:absolute;top:0;right:0;padding:2.5px 4px;background:#fff;color:#ccc;border-left:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;font:13px/1.2 "Courier New",Courier,monospace}
 .uncertain{background:#e9173d;color:#fff;border:0}
+#update{flex:0 0 100%}
+#update[hidden]{display:none}
+progress{display:block;width:240px;height:8px;margin-top:4px;accent-color:#e9173d}
+progress[hidden]{display:none}
 p{margin:4px 0}
 a{color:#0f55e8;text-decoration:none}
 a:hover{text-decoration:underline}
@@ -131,6 +162,9 @@ a:not([href]){color:inherit;text-decoration:none}
 
 # The countdown follows the browser's clock. 900000 ms is EXPIRY_GRACE: a late bid can move the end.
 SCRIPT = """
+const box = document.getElementById("update");
+const label = box.querySelector("label");
+const bar = box.querySelector("progress");
 const two = n => String(n).padStart(2, "0");
 function noPhoto(img) {
   const words = document.createElement("span");
@@ -150,7 +184,7 @@ function tick() {
       if (!document.querySelector("div")) {
         const none = document.createElement("p");
         none.textContent = "No open listings.";
-        document.body.prepend(none);
+        box.after(none);
       }
     } else if (ms <= 0) {
       left.textContent = "May have ended";
@@ -168,6 +202,66 @@ function tick() {
 }
 tick();
 setInterval(tick, 1000);
+
+// null when there is no answer, such as while the server restarts for new code
+async function ask(path, method = "GET") {
+  try {
+    const answer = await fetch(path, {method});
+    if (answer.ok) return await (path === "/listings" ? answer.text() : answer.json());
+  } catch (error) {}
+  return null;
+}
+function show(state) {
+  label.textContent = state.message;
+  bar.max = state.total || 1;
+  bar.value = state.done;
+  bar.hidden = !state.running;
+  box.hidden = !state.message;
+}
+// put the new listings in without a reload, and keep the one at the top of the window where it is
+function replaceListings(html, state) {
+  const address = listing => listing.querySelector("a.photo").getAttribute("href");
+  // a window that is not scrolled stays at the top, so new listings that end soonest are in sight
+  const anchors = !scrollY ? [] : [...document.querySelectorAll("div")]
+    .map(listing => [address(listing), listing.getBoundingClientRect()])
+    .filter(([href, place]) => href && place.bottom > 0);
+  const fresh = document.createElement("template");
+  fresh.innerHTML = html;
+  for (const old of [...document.body.children]) if (old !== box && old.localName !== "script") old.remove();
+  box.after(fresh.content);
+  show(state);
+  tick();
+  // the first of them that is still there
+  for (const [href, place] of anchors) {
+    const same = [...document.querySelectorAll("div")].find(listing => address(listing) === href);
+    if (same) {
+      scrollBy(0, same.getBoundingClientRect().top - place.top);
+      break;
+    }
+  }
+}
+async function follow(path, method) {
+  let state = await ask(path, method);
+  if (!state) return;
+  const second = () => new Promise(done => setTimeout(done, 1000));
+  const ran = state.running;
+  while (state.running) {
+    show(state);
+    await second();
+    state = await ask("/status") || state;
+  }
+  let listings = ran && await ask("/listings");
+  // the server may be restarting for new code just now; without this, old prices would stay unnoticed
+  for (let tries = 0; ran && !listings && tries < 30; tries++) {
+    await second();
+    listings = await ask("/listings");
+  }
+  if (listings) replaceListings(listings, state);
+  else show(state);
+}
+// once per load: coming back to an open tab asks for nothing
+if (box.dataset.start) follow("/update", "POST");
+else follow("/status", "GET");
 """
 
 CLOCK = (
@@ -178,12 +272,21 @@ CLOCK = (
 )
 
 
-def page_html(content: str) -> str:
-    """The whole page around the listings, or around one line that replaces them."""
+def page_html(content: str, *, start_update: bool) -> str:
+    """The whole page around the listings, or around one line that replaces them.
+
+    With start_update, loading it asks for a price update; otherwise only for the line at the top.
+    """
+    start = ' data-start="1"' if start_update else ""
+    # hidden until the script has something to say
+    update = (
+        f'<section id="update" hidden{start}><label for="bar"></label>'
+        '<progress id="bar" value="0" max="1" hidden></progress></section>'
+    )
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width">\n<title>RainCheck</title>\n'
-        f"<style>{STYLE}</style>\n</head>\n<body>\n{content}\n<script>{SCRIPT}</script>\n</body>\n</html>\n"
+        f"<style>{STYLE}</style>\n</head>\n<body>\n{update}\n{content}\n<script>{SCRIPT}</script>\n</body>\n</html>\n"
     )
 
 

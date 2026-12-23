@@ -549,7 +549,7 @@ def test_rc34_a_check_with_a_failed_brand_allows_an_update_after_one_hour(site):
     assert instant(state(site.db)["next_update_at"]) == site.clock.now + timedelta(hours=1)
 
 
-def test_rc34_a_check_in_which_every_brand_failed_moves_only_the_next_update(site):
+def test_rc34_a_check_in_which_every_brand_failed_moves_the_next_update_and_no_day(site):
     site.check(DAY1)
     next_day(site)
     offline(site, *BRANDS)
