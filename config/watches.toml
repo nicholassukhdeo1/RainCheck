@@ -210,3 +210,19 @@ added = 2026-12-23
 id_sha256 = "9b4c2d9bf777531290dfd7a385738e0066c3324290e6c21aa0741c5b1ef2ae9c"
 note = "trusted store 1"
 added = 2026-12-23
+
+# Supreme gets far more bids than the other brands, so only its expensive or most contested listings are kept (D105).
+# Price is also what stands in for authenticity here; ban a seller of fakes in [[banned_sellers]] (D106).
+[brands.supreme]
+name = "Supreme"
+yahoo_brand_id = "106605"
+name_searches = ["supreme", "シュプリーム", "シュープリーム"]
+
+# A listing must fit one of these two rules by its current price, and both limits are strict.
+[[brands.supreme.price_bid_rules]]
+price_above_yen = 25249  # so ¥25,250 itself is kept
+bids_above = 0
+
+[[brands.supreme.price_bid_rules]]
+price_above_yen = 20000
+bids_above = 20

@@ -197,8 +197,8 @@ def test_rc30c_c24_another_brand_holds_a_chrome_hearts_listing_to_these_rules(br
 # ---------------------------------------------------------------- criterion 25: no other brand changes its limits
 
 
-def test_rc30c_c25_only_chrome_hearts_has_price_and_bid_rules():
-    assert [key for key, brand in config().brands.items() if brand.price_bid_rules] == ["chrome_hearts"]
+def test_rc30c_c25_only_chrome_hearts_and_supreme_have_price_and_bid_rules():
+    assert [key for key, brand in config().brands.items() if brand.price_bid_rules] == ["chrome_hearts", "supreme"]
 
 
 def test_rc30c_c25_undercover_is_still_the_only_brand_with_a_minimum_price():
