@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 import hashlib
 from pathlib import Path
+import re
 import tomllib
 from typing import Annotated
 import unicodedata
@@ -106,6 +107,19 @@ def _unique_ids(value: tuple[int, ...]) -> tuple[int, ...]:
     return value
 
 
+def _checked_seller_hash(value: str) -> str:
+    if re.fullmatch(r"[0-9a-f]{64}", value) is None:
+        raise ValueError("must be 64 lowercase hex characters, as printed by src/seller_hash.py")
+    return value
+
+
+def _checked_seller_note(value: str) -> str:
+    # The repository is public, and a long unbroken run of letters and digits is probably a pasted seller ID.
+    if re.search(r"[A-Za-z0-9]{20}", value):
+        raise ValueError("note must not contain 20 or more letters and digits in a row")
+    return value
+
+
 StrictText = Annotated[str, StringConstraints(strict=True)]
 KeywordText = Annotated[StrictText, AfterValidator(_checked_text)]
 CategoryId = Annotated[int, Field(strict=True, ge=1), AfterValidator(_checked_category_id)]
@@ -145,6 +159,25 @@ class NegativeKeyword(_ConfigModel):
         return self
 
 
+class SellerEntry(_ConfigModel):
+    id_sha256: Annotated[StrictText, AfterValidator(_checked_seller_hash)]
+    # KeywordText's limit of 40 characters keeps "banned seller: <note>" within GateResult's 80
+    note: Annotated[KeywordText, AfterValidator(_checked_seller_note)]
+    added: date
+
+
+Sellers = Annotated[tuple[SellerEntry, ...], BeforeValidator(_list_to_tuple)]
+
+
+def _repeated_sellers(loc: tuple, sellers: tuple[SellerEntry, ...]) -> list[tuple[tuple, str]]:
+    hashes = [seller.id_sha256 for seller in sellers]
+    return [
+        ((*loc, index, "id_sha256"), "sellers must not repeat")
+        for index, digest in enumerate(hashes)
+        if digest in hashes[:index]
+    ]
+
+
 class NotWomensConfig(_ConfigModel):
     category_ids: Annotated[CategoryIds, Field(min_length=1)]
 
@@ -167,6 +200,7 @@ class BrandConfig(_ConfigModel):
     womens_category_ids: CategoryIds = ()
     negative_keywords: Annotated[tuple[NegativeKeyword, ...], BeforeValidator(_list_to_tuple)] = ()
     min_price_yen: Annotated[int, Field(strict=True, ge=1)] | None = None  # None means no minimum (D87)
+    trusted_sellers: Sellers = ()  # their listings skip this brand's gates (RC-30, D99)
 
     @model_validator(mode="after")
     def _check_texts_are_unique(self):
@@ -186,6 +220,7 @@ class BrandConfig(_ConfigModel):
             if text in seen:
                 problems.append((("negative_keywords", index, "keyword"), "keywords must not repeat"))
             seen.add(text)
+        problems += _repeated_sellers(("trusted_sellers",), self.trusted_sellers)
         if problems:
             raise _located_error(*problems)
         return self
@@ -195,6 +230,7 @@ class WatchConfig(_ConfigModel):
     not_womens: NotWomensConfig
     clothing: ClothingConfig | None = None  # required when a brand has name searches (RC-29)
     brands: dict[BrandKey, BrandConfig]
+    banned_sellers: Sellers = ()  # one list for every brand (D99)
 
     @model_validator(mode="after")
     def _check_brands(self):
@@ -203,6 +239,8 @@ class WatchConfig(_ConfigModel):
             problems.append((("brands",), "at least one brand is required"))
         if self.clothing is None and any(brand.name_searches for brand in self.brands.values()):
             problems.append((("clothing",), "section_ids is required when a brand has name_searches"))
+        problems += _repeated_sellers(("banned_sellers",), self.banned_sellers)
+        banned = {seller.id_sha256 for seller in self.banned_sellers}
         general_ids = set(self.not_womens.category_ids)
         names = set()
         brand_ids = set()
@@ -213,6 +251,11 @@ class WatchConfig(_ConfigModel):
             if brand.yahoo_brand_id in brand_ids:
                 problems.append((("brands", key, "yahoo_brand_id"), "Yahoo brand IDs must be unique"))
             brand_ids.add(brand.yahoo_brand_id)
+            for index, seller in enumerate(brand.trusted_sellers):
+                if seller.id_sha256 in banned:
+                    problems.append(
+                        (("brands", key, "trusted_sellers", index, "id_sha256"), "seller is also in banned_sellers")
+                    )
             for index, category_id in enumerate(brand.womens_category_ids):
                 if category_id in general_ids:
                     problems.append(

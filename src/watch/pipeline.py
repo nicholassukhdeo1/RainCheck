@@ -5,6 +5,7 @@ from typing import Sequence
 
 from watch.config import BrandConfig, WatchConfig
 from watch.gates import (
+    BannedSellerGate,
     Gate,
     KeywordRule,
     ListingVerdict,
@@ -13,6 +14,7 @@ from watch.gates import (
     NegativeKeywordsGate,
     NotWomensGate,
     PrefilterResult,
+    TrustedSellerGate,
     apply_bids_prefilter,
     funnel_counts,
     run_gates,
@@ -29,7 +31,10 @@ class SharedStage:
 
 
 def build_shared_gates(config: WatchConfig, brand: BrandConfig) -> tuple[Gate, ...]:
-    """The brand's gates in their fixed order: not women's, negative keywords, then the optional ones."""
+    """The brand's gates in their fixed order: not women's, negative keywords, then the optional ones.
+
+    The seller ban is last. A brand's trusted sellers skip every one of its gates.
+    """
     womens_ids = config.not_womens.category_ids + brand.womens_category_ids
     rules = tuple(KeywordRule(rule.keyword, rule.unless) for rule in brand.negative_keywords)
     # A new gate object per run, so the unconfigured-category warning appears once per run.
@@ -40,6 +45,11 @@ def build_shared_gates(config: WatchConfig, brand: BrandConfig) -> tuple[Gate, .
         # a brand without searches reads only its brand page, where every listing has the brand's tag
         names = (brand.name, *brand.name_searches)
         gates += (NameMatchGate(int(brand.yahoo_brand_id), names, config.clothing.section_ids),)
+    if config.banned_sellers:
+        gates += (BannedSellerGate({seller.id_sha256: seller.note for seller in config.banned_sellers}),)
+    if brand.trusted_sellers:
+        trusted = frozenset(seller.id_sha256 for seller in brand.trusted_sellers)
+        gates = tuple(TrustedSellerGate(gate, trusted) for gate in gates)
     return gates
 
 

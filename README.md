@@ -74,11 +74,13 @@ python3 src/watch_run.py --yahoo-brand-id 103538
 
 The daily bids email holds every watched brand in one list, most bids first, with the brand name on each row.
 It lists every survivor of each brand's most-bid page, plus its name searches if it has any: at least one bid, not women's wear, no negative keyword, and at least the brand's minimum price if it has one.
+A banned seller's listing is left out, and a trusted seller's listing needs only a bid (RC-30).
 Each row has a photo, the bid count, the price, the end time in JST, the time left when the email was made, and a link.
 Each listing is emailed once, whichever brand finds it, so a listing emailed at 1 bid is not emailed again when it reaches 16 bids.
 A listing that several brands find has one row, which names them all (RC-28).
 The subject has the Mac's local date, for example `RainCheck: 27 listings with bids - 2026-12-22`, and starts with `REVIEW PAGE MISSING SINCE <date>` while a review page failure is unacknowledged.
 The footer has one line per brand that counts what it read (listings read, listings with bids, and those removed as women's, by a keyword, by the minimum price, or as unrelated), so you can compare the email with the Yahoo page yourself.
+When above zero, it also counts the listings removed for a banned or unknown seller, and those that passed only because the seller is trusted.
 A listing whose photo cannot be downloaded is still emailed, with `Photo unavailable`.
 When nothing new passed, a short `nothing new with bids` email is sent, so a missing email always means that something is wrong.
 When one brand cannot be checked, the email still goes out with the others, its first line names that brand, and the brand's listings come in the next day's email.
@@ -125,6 +127,33 @@ This filter is loose on purpose, so a listing that only mentions the brand can s
 An invalid file stops the run before anything is fetched, and the error lists every problem at once.
 List changes are proposed in a pull request, and nothing edits the file automatically.
 
+### Banned and trusted sellers (RC-30)
+
+The config has two optional seller lists, and both are empty when left out.
+`[[banned_sellers]]` is one list at the top level that applies to every brand.
+`[[brands.<brand>.trusted_sellers]]` belongs to one brand: that seller's listing needs only a bid there, and goes through the normal gates for every other brand.
+Each entry has the same three keys:
+
+```toml
+[[banned_sellers]]
+id_sha256 = "<64 lowercase hex characters>"
+note = "replica seller 1"
+added = 2026-12-23
+```
+
+To add a seller, run the command below, paste the seller page's address at the prompt, and copy the three printed lines under `[[banned_sellers]]` or the brand's `trusted_sellers`.
+Then replace the note with one that describes the seller without naming them.
+
+```bash
+python3 src/seller_hash.py
+```
+
+Seller IDs and seller page addresses never go in the repository, because it is public; this includes commit messages, notes, and tests.
+The config holds only a one-way SHA-256 hash of the ID, although someone who already has an ID can check whether it is listed.
+Upper and lower case in an ID matter.
+A note is at most 40 characters and cannot hold 20 or more letters and digits in a row, so a pasted ID is refused.
+The config is also refused when a list repeats a seller, or a seller is both banned and trusted.
+
 ### What the gates do
 
 Listings with zero bids are only counted, because they were never really in consideration.
@@ -139,6 +168,11 @@ Every listing with bids then goes through the brand's gates, and each gate check
   Prices often rise in the last hours, so an auction that passes the minimum after its last daily run is missed.
 - `name_match` runs only for a brand that has name searches, and always passes a listing with the brand's Yahoo tag.
   It fails any other listing that is outside the clothing sections or does not name the brand in its title.
+- `banned_seller` runs for every brand once `banned_sellers` has an entry.
+  It fails a listed seller's listing, and also a listing with no seller ID, so a change in Yahoo's data cannot switch the bans off unnoticed.
+
+For a brand with trusted sellers, a trusted seller's listing passes every gate it would have failed, and the stored reason starts with `trusted seller, skipped: `.
+A listing with no bids is still dropped, and a gate that raises an error still fails it.
 
 A gate that raises an error does not stop the run.
 It is recorded as a failed result such as `error: KeyError`, the run finishes, and the run exits with code 3.
@@ -147,6 +181,7 @@ It is recorded as a failed result such as `error: KeyError`, the run finishes, a
 
 Every run writes an HTML page into the git-ignored `watch_review/` folder.
 It shows each listing a negative keyword removed, with its photo, the keyword that matched, a link, and the title, so a keyword that removes good listings is easy to spot.
+Listings removed for a banned or unknown seller are under "Removed by seller".
 Listings where a gate raised an error appear on the page too.
 Open the page in Chrome and use its translate option to read the titles.
 
