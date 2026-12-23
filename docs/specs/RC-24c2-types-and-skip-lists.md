@@ -1,6 +1,6 @@
 # RC-24c2: Item types, watches, and skip lists
 
-**Status:** Draft, updated on 2026-12-23 for RC-26 to RC-31; question 5 is open, and then the spec waits for Nick's approval
+**Status:** Draft, updated on 2026-12-23 for RC-26 to RC-31; all questions settled, waiting for Nick's approval
 **Backlog item:** RC-24 in `docs/BACKLOG.md`, piece RC-24c2 (from the outline in `docs/specs/RC-24-watch-pipeline.md`)
 
 ## Summary
@@ -146,7 +146,7 @@ A second list would need its own gate, its own review cards, and a rule for whic
 | --- | --- | --- |
 | **RC-24c2a** | Hexa, adidas, Veja, and Converse stop arriving. Config and tests only. | Approval |
 | **RC-24c2b** | Every listing in the email shows its type. Nothing is removed, so Nick can check the types for a few days first. | Approval, and `remove-seller-ids` on `main` (see "Shared-file conflicts") |
-| **RC-24c2c** | A brand can watch only some types, listings without a watch are reported to Nick instead of emailed, and the add-brand skill covers type words. | Approval and question 5 |
+| **RC-24c2c** | A brand can watch only some types, listings without a watch are reported to Nick instead of emailed, and the add-brand skill covers type words. | Approval |
 | **RC-24c2d** | The text model answers when the rule cannot. | More brands (D83); it needs its own spec |
 
 RC-24c2a applies the four words to the whole brand (D80), so the Champion pants are removed and visible on the review page.
@@ -163,7 +163,7 @@ From RC-24c2c on, those are reported to Nick instead of emailed (D81).
   Only Chrome Hearts does that, with `strict_everywhere`; no saved listing needed it for these words.
 - Judging photos or descriptions, and translating titles.
 - Any automatic change to a list.
-- Changes to `src/schema.sql`, `src/db.py`, `src/catalog.json`, `src/local_runner.py`, `src/matching.py`, and the Lambda.
+- Changes to `src/schema.sql`, `src/catalog.json`, `src/local_runner.py`, `src/matching.py`, and the Lambda.
 
 ## Design
 
@@ -176,7 +176,8 @@ From RC-24c2c on, those are reported to Nick instead of emailed (D81).
 | `src/watch/config.py` | b, c | `type_words`; `watch_types`. |
 | `src/watch/gates.py`, `src/watch/pipeline.py` | b, c | `ItemTypeGate`, the last of the brand's own gates. |
 | `src/watch/bids_email.py`, `src/watch_run.py` | b, c | The type in each row, the layout, and the footer. |
-| `src/watch/review_page.py` | c | A section for listings left out by type (D85). |
+| `src/watch/left_out_page.py` (new), `src/watch/review_page.py` | c | The daily page of listings left out by type (D103); it reuses the review page's cards. |
+| `src/db.py` | c | One read-only query for that page. |
 | `eval/text_models/`, `requirements-watch.txt` (new), a model file | d | See "RC-24c2d". |
 | `.claude/skills/add-brand/SKILL.md` | c | Checking a new brand's types, and adding type words. |
 | `README.md`, `docs/usage.md`, `docs/evaluation.md` | a to d | The new settings and the model. |
@@ -284,7 +285,21 @@ Two kinds of listing have no watch: one whose type is unsure, and one whose type
 Neither is emailed, and both are reported to Nick (D81).
 The report lists only listings that failed `item_type` and nothing else: on 2026-12-23 that is 2, while 48 of all 309 with bids are unsure.
 A listing that several brands found is emailed when it passes for any of them (D94).
-Where the report appears is question 5.
+
+**The report is one page per day for all brands (D103).**
+
+- The file is `watch_review/left-out-<date>.html`, where the date is the Mac's local day.
+- Each run of `--all-brands --email` rebuilds the day's page from the stored runs of that day, before the email is built.
+  So a retry (RC-31) adds its brands to the same file instead of making a second one.
+- A listing appears once, with its photo, title, link, bids, price, the brands that found it, and the reason.
+  One that passed for any brand that day is not on the page.
+- Listings left out for the first time come first, under "New today"; the others follow under "Left out before".
+  Without this split, an auction that stays open for a week would look new every day.
+- A day with nothing left out still gets a page that says so, so a missing page always means a problem.
+- The file is replaced in one step, so a crash never leaves half a page.
+- A page that cannot be written does not stop the email; it goes into the same failure marker as a review page (D41, D42).
+- The email's footer says how many listings were left out that day and names the file.
+- The brands' own review pages stay as they are.
 
 A skip word has no `types` setting, because it blocks the whole brand (D80).
 
@@ -348,7 +363,7 @@ None of this is fixed here; it is listed so that it is not a surprise.
 
 | Today | At 30 brands |
 | --- | --- |
-| One review page per brand per run, 7 a day now | 30 pages a day to open; see question 5 |
+| One review page per brand per run, 7 a day now | 30 pages a day to open for the skip word and seller removals; the left-out page stays one (D103) |
 | One failure marker for all brands (D42) | One missing page makes the whole daily run nag and exit 3 |
 | Skip words, type words, and the women's category ID are found by hand | 30 small research tasks by someone who knows the brand |
 | Rick Owens has 873 hand-labeled listings, 107 of them with a hand-checked type | No other brand has any |
@@ -394,16 +409,23 @@ The first row is what the website is for.
 21. One brand's skip words, type words, and `watch_types` never affect another brand.
 22. A listing left out because of its type is not marked as emailed, so it is emailed if a later config change lets it pass.
 23. The add-brand skill has the type step above.
+24. A day's first run and its retry leave one page, which holds the left-out listings of both.
+25. A listing left out for two brands appears once and names both; one that passes for either brand is absent.
+26. A listing also left out on an earlier day is under "Left out before", and a first one is under "New today".
+27. A day with nothing left out still writes a page that says so.
+28. When the page cannot be written, the email still goes out, the failure marker records it, and the exit code is 3.
+29. Titles and URLs on the page are escaped, and no seller ID or seller name is on it.
+30. A preview, a dry run of the email, and a one-brand run write no left-out page.
 
 **RC-24c2d: model** (postponed by D83; a starting point for its own spec)
 
-24. The model is asked only when the rule is unsure; an answer of 0.5 or more is used with the source `model`, and a lower one stays unsure.
-25. With the model file missing, its hash wrong, or scikit-learn not installed, the run logs one warning, exits as it would without a model, and sends the email.
-26. `requirements.txt` is unchanged, and `requirements-watch.txt` pins every added package with `==`.
-27. No committed file contains a description, or a seller ID in the labeled data.
-28. The committed results file is reproduced by the evaluation script, and lists right, wrong, and unsure separately.
+31. The model is asked only when the rule is unsure; an answer of 0.5 or more is used with the source `model`, and a lower one stays unsure.
+32. With the model file missing, its hash wrong, or scikit-learn not installed, the run logs one warning, exits as it would without a model, and sends the email.
+33. `requirements.txt` is unchanged, and `requirements-watch.txt` pins every added package with `==`.
+34. No committed file contains a description, or a seller ID in the labeled data.
+35. The committed results file is reproduced by the evaluation script, and lists right, wrong, and unsure separately.
 
-A listing with no watch always fails `item_type` (D81): the reason is `unsure (<source>)` or `<type> (<source>), not watched`, it is not emailed, the brand's footer line counts it, and the report shows it with that reason (D85, question 5).
+A listing with no watch always fails `item_type` (D81): the reason is `unsure (<source>)` or `<type> (<source>), not watched`, it is not emailed, the brand's footer line counts it, and the daily page shows it with that reason (D103).
 
 ## Edge cases
 
@@ -420,7 +442,7 @@ A listing with no watch always fails `item_type` (D81): the reason is `unsure (<
 - **Fixtures:** the saved page, the labeled data (read only), and pages built with `tests/rc24_pages.py`; the six stuffed titles are written into the tests.
 - **New files:** `tests/test_rc24c2a_skip_words.py`, `tests/test_rc24c2b_types.py`, `tests/test_rc24c2c_watches.py`, and `tests/test_rc24c2d_model.py`.
 - Tests replace the page fetch, photos, and `send_email`; nothing reaches the network, Gmail, or the real database.
-- The normal test run does not need scikit-learn: criteria 24 and 25 use a fake model, and criterion 28 is run by the verifier.
+- The normal test run does not need scikit-learn: criteria 31 and 32 use a fake model, and criterion 35 is run by the verifier.
 
 Existing tests that change in RC-24c2b, because another gate exists: gate lists, funnel lines, stored gate row counts, and row text in the RC-24, RC-26, RC-29, and RC-30 tests.
 The test-writer lists them by name before the implementer starts.
@@ -431,7 +453,8 @@ Nick checks one `--send-preview` on a phone before merging RC-24c2b.
 
 ## Shared-file conflicts
 
-None of the pieces touches `src/schema.sql`, `src/db.py`, or `src/catalog.json`.
+None of the pieces touches `src/schema.sql` or `src/catalog.json`.
+RC-24c2c adds one read-only query to `src/db.py`, so no other feature may change that file at the same time.
 The pieces touch the same watch files, so they are built one at a time, in order.
 The branch `remove-seller-ids` edits `auto_type.py` and the labeled data, so merge it before RC-24c2b, whose tests read both.
 It is local only, and pushing it waits for Nick's yes.
@@ -482,7 +505,7 @@ Options considered:
 In the labels, 36 of 662 wanted Rick Owens listings (5.4%) are unsure with the rule in this version.
 RC-24c2b ships first and removes nothing, so Nick can improve the words before RC-24c2c starts leaving listings out.
 
-### 2b. How are the listings left out reported to Nick? Settled: on the review page (D85)
+### 2b. How are the listings left out reported to Nick? Settled: on the review page (D85), then on a daily page (D103)
 
 Nick chose option A on 2026-12-22: the review page already saved on the Mac.
 It gains a section for listings left out by type, with the photo, title, link, bids, price, and the reason, such as the words that conflicted.
@@ -493,7 +516,7 @@ Options considered:
 - **A.** The review page, next to the skip word removals.
 - **B.** One separate daily email that only Nick gets.
 
-Question 5 asks how this works with seven brands.
+Question 5 moved it to a daily page once there were seven brands.
 
 ### 3. How does the email show types? Settled: one list, most bids first (D82)
 
@@ -530,7 +553,10 @@ A single brand never has enough listings, while an item's type looks much the sa
 - **How to check it:** the 107 hand-checked Rick Owens types, plus some hand-checked titles from Kapital and Number Nine.
 - **Not measured yet:** whether it beats the current model.
 
-### 5. With seven brands, where does the report of left-out listings go? Open
+### 5. With seven brands, where does the report of left-out listings go? Settled: one page per day for all brands (D103)
+
+Nick chose option B on 2026-12-23, and gave no reason.
+It replaces the place chosen in D85; the report still stays on the Mac and nothing extra is emailed.
 
 D85 put the report on the review page when there was one brand, so one page.
 Now every run saves seven pages, one per brand, and on 2026-12-23 the 2 left-out listings would be on two different pages.
