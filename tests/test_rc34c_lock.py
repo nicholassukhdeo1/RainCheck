@@ -151,7 +151,7 @@ def test_rc34_c29_while_the_daily_check_runs_an_update_reads_nothing(world, monk
 
     world.execute = execute
     world.start(dec22(19))
-    assert inside == [[]]
+    assert inside == [[], []]  # the daily job, then the seller lookup (RC-34d2)
     now[0] = ny(12, 22, 20, 30)
     mark = len(world.yahoo.calls)
     assert watch_run.main(UPDATE) == 0
