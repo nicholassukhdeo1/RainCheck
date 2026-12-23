@@ -523,3 +523,29 @@ def test_rc34_c14_a_check_that_does_not_find_a_listing_makes_it_uncertain_and_th
     daily.yahoo.pages[RICK] = default_pages()[RICK]
     daily.check(CHECK3)
     assert daily.labels() == {}
+
+
+# ---------------------------------------------------------------- settled after the first tests were written
+
+
+def test_rc34_a_listing_with_a_bad_address_is_shown_without_a_link(served):
+    served.store(row("a1", price=500, url="https://example.com/jp/auction/a1"))
+    (item,) = listings(served.page().document)
+    assert price_of(item) == "¥500"
+    assert item.one("a", "photo").attrs.get("href") is None
+
+
+@pytest.mark.parametrize("changes", [{"url": FLEA + "z1"}, {"seller_id": "bad/id"}], ids=["flea-market", "bad-id"])
+def test_rc34_a_seller_without_a_usable_link_or_rating_is_unknown(served, changes):
+    served.store(row("z1", seller_rating=None, **changes))
+    (item,) = listings(served.page().document)
+    assert seller_link(item) is None
+    assert squeezed(item).endswith("Sellerunknown")
+
+
+def test_rc34_an_uncertain_box_goes_away_when_the_countdown_reaches_zero(served):
+    served.store(row("a1", end=timedelta(seconds=2), missing=1))
+    (before, _), (after, _) = run_script(served.page().text, steps=[{"advance": 2000}])
+    assert boxes(by_id(before, "a1")) == ["uncertain"]
+    assert boxes(by_id(after, "a1")) == []
+    assert countdown(after, "a1") == "May have ended"

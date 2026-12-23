@@ -94,15 +94,17 @@ a:hover{text-decoration:underline}
 | Missing | Shown instead |
 | --- | --- |
 | Photo, an address that fails the rules below, or a photo that does not load | `Photo unavailable` in normal text size, in the same 240 pixel square, still a link and with its box |
-| End time | `End time unavailable`; the listing comes last, and leaves when a good read does not find it |
+| End time | `End time unavailable` beside the clock; the listing comes last, and leaves when a good read does not find it |
+| Listing address, or one that fails the rules below | The photo without a link |
 | Rating, or one that is not a percentage from 0 to 100 | `Seller`, still a link |
-| Seller ID | The rating without a link, or `Seller unknown` without both |
+| Seller ID, or a flea market listing | The rating without a link, or `Seller unknown` without both |
 | Every listing | `No open listings.` |
 
 ### When an auction ends
 
 The page removes the listing by itself.
 A late bid can move the end, so at zero the countdown first changes to `May have ended` for 15 minutes, and Nick can still click it.
+An `uncertain` box goes away at that moment, because the text now says it.
 15 minutes is a chosen margin, not a Yahoo rule.
 A listing extended by more disappears, and comes back when a read finds its new end time.
 
@@ -216,6 +218,7 @@ The server starts it as a child process, so it always uses the current code and 
   Otherwise the answer is 403.
 - Another website could still open the page itself, whose script would then ask for an update.
   So when the browser says that the visit came from another site (`Sec-Fetch-Site`), the page is shown without starting one.
+- When the listings cannot be read, for example from a locked database, the answer is 503 with `The listings could not be read.`
 - The page cannot be put in a frame, and its security policy allows only its own style, script, and requests, and images from Yahoo's photo host.
 - The referrer policy is `same-origin`, so Yahoo is told nothing and the `Origin` check still works.
 - Everything from Yahoo is HTML-escaped.
