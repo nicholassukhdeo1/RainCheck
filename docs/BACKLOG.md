@@ -410,3 +410,5 @@ The project is locked to Region `us-east-2`.
 - **Touches:** see docs/specs/RC-34-website.md; `src/schema.sql`, `src/db.py`, `src/watch_run.py`, `src/local_runner.py`, new `src/watch/website.py` and `src/website_server.py`, tests
 - **Why:** The email shows each listing once, and nothing shows what is still open now.
 - **Scope:** A page on the user's Mac with each open listing's photo, price, countdown, and seller rating, whose prices update when it is opened (D109 to D116).
+- **RC-34d:** bid counts, an order menu, and each seller's username and number of reviews, in two pull requests (`docs/specs/RC-34d-bids-order-sellers.md`).
+  RC-34d1 is schema version 9, the bid count, and the menu; RC-34d2 is the seller lookup.

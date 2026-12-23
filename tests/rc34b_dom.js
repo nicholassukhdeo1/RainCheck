@@ -1,5 +1,8 @@
 // A small fake DOM and fake clock for the RC-34b page's own script. No packages, no network.
-// stdin: {html, now, steps, brokenImages}; stdout: [{html: the visible page, requests: [...]}] for the start and each step.
+// stdin: {html, now, steps, brokenImages, storage}; stdout: [{html: the visible page, requests: [...]}] for the start and each step.
+// storage (RC-34d) is what localStorage holds at the start, "blocked" (every use of it throws, as in a browser that
+// blocks site data), or "full" (nothing can be written). A step or a live command may also be {choose: an option's words}
+// for the page's <select>, {scrollTo: y}, or {storage: {...}} for what another tab has written meanwhile.
 // With the argument "live" (RC-34c): the first line of stdin is that object plus live: {port, host}, and fetch really
 // asks that server. Each further line is one command, and every line is answered by one line with the page as it is then.
 "use strict";
@@ -113,6 +116,7 @@ class Element extends Target {
   get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === documentElement; }
   insertBefore(node, ref) {
     if (node.localName === "#fragment") { node.childNodes.slice().forEach(n => this.insertBefore(n, ref)); return node; }
+    if (ref === node) ref = node.nextSibling;
     detach(node);
     node.parentNode = this;
     this.childNodes.splice(ref ? this.childNodes.indexOf(ref) : this.childNodes.length, 0, node);
@@ -184,20 +188,54 @@ Object.defineProperty(Element.prototype, "hidden", {
   set(v) { this.toggleAttribute("hidden", !!v); },
 });
 
-for (const name of ["value", "max"]) {
-  Object.defineProperty(Element.prototype, name, {
-    get() { return Number(this.getAttribute(name) ?? (name === "max" ? 1 : 0)); },
-    set(v) { this.setAttribute(name, v); },
-  });
+// ---- form values: a <select> and its options behave as in a browser; a progress bar has numbers
+const optionsOf = select => select.descendants().filter(e => e.localName === "option");
+const wordsOf = option => option.textContent.replace(/\s+/g, " ").trim();
+function selectedOption(select) {
+  const options = optionsOf(select);
+  if (select.picked !== undefined) return options.includes(select.picked) ? select.picked : null;
+  return options.filter(o => o.hasAttribute("selected")).pop() || options[0] || null;
 }
+Object.defineProperty(Element.prototype, "max", {
+  get() { return Number(this.getAttribute("max") ?? 1); },
+  set(v) { this.setAttribute("max", v); },
+});
+Object.defineProperty(Element.prototype, "value", {
+  get() {
+    if (this.localName === "select") { const o = selectedOption(this); return o ? o.value : ""; }
+    if (this.localName === "option") return this.getAttribute("value") ?? wordsOf(this);
+    return Number(this.getAttribute("value") ?? 0);
+  },
+  set(v) {
+    // an unknown value leaves a browser's select with nothing chosen
+    if (this.localName === "select") this.picked = optionsOf(this).find(o => o.value === String(v)) || null;
+    else this.setAttribute("value", v);
+  },
+});
+Object.defineProperty(Element.prototype, "options", { get() { return this.localName === "select" ? optionsOf(this) : undefined; } });
+Object.defineProperty(Element.prototype, "selectedOptions", { get() { const o = selectedOption(this); return o ? [o] : []; } });
+Object.defineProperty(Element.prototype, "selectedIndex", {
+  get() { return optionsOf(this).indexOf(selectedOption(this)); },
+  set(i) { this.picked = optionsOf(this)[i] || null; },
+});
+Object.defineProperty(Element.prototype, "text", {
+  get() { return this.textContent; },
+  set(v) { this.textContent = v; },
+});
+Object.defineProperty(Element.prototype, "selected", {
+  get() { const select = this.closest("select"); return !!select && selectedOption(select) === this; },
+  set(on) { const select = this.closest("select"); if (select) select.picked = on ? this : null; },
+});
 
 // ---- a one-column layout: every listing is 400 high, a line of text 30
 let scrollY = 0;
 const isListing = e => e.localName === "div" && e.children.some(c => c.localName === "a" && c.classList.contains("photo"));
+const orderOf = n => (n.nodeType === 1 ? Number(n.style.order) || 0 : 0);
+const laidOut = nodes => [...nodes].sort((a, b) => orderOf(a) - orderOf(b));
 function heightOf(e) {
   if (["script", "style", "head", "template"].includes(e.localName) || isHidden(e)) return 0;
   if (isListing(e)) return 400;
-  if (["p", "section", "label", "progress"].includes(e.localName)) return 30;
+  if (["p", "section", "label", "progress", "select"].includes(e.localName)) return 30;
   return e.children.reduce((sum, child) => sum + heightOf(child), 0);
 }
 function offsetOf(element) {
@@ -206,7 +244,7 @@ function offsetOf(element) {
   if (!isListing(at)) at = element;
   let top = 0;
   for (; at.parentNode; at = at.parentNode)
-    for (const before of at.parentNode.children) { if (before === at) break; top += heightOf(before); }
+    for (const before of laidOut(at.parentNode.children)) { if (before === at) break; top += heightOf(before); }
   return top;
 }
 function scrollTo(x, y) { scrollY = Math.max(0, typeof x === "object" ? (x.top ?? scrollY) : y); }
@@ -229,6 +267,7 @@ function matchSimple(element, compound) {
       return operator === "=" ? actual === value : operator === "^=" ? actual.startsWith(value)
         : operator === "$=" ? actual.endsWith(value) : actual.includes(value);
     }
+    if (part === ":checked") return element.localName === "option" && element.selected;
     if (part[0] === ":") return false; // :hover and the like never apply here
     return element.localName === part;
   });
@@ -286,7 +325,8 @@ function serialize(node, visibleOnly) {
   const attrs = [...node.attrs].map(([k, v]) => ` ${k}="${escape(v)}"`).join("");
   const open = `<${node.localName}${attrs}>`;
   if (VOID.has(node.localName)) return open;
-  return open + node.childNodes.map(c => serialize(c, visibleOnly)).join("") + `</${node.localName}>`;
+  const children = visibleOnly ? laidOut(node.childNodes) : node.childNodes;
+  return open + children.map(c => serialize(c, visibleOnly)).join("") + `</${node.localName}>`;
 }
 
 // ---- the fake clock
@@ -387,8 +427,25 @@ async function settle() {
     quiet = pending ? 0 : quiet + 1;
   }
 }
+const errors = [];
+const record = (...parts) => errors.push(parts.map(String).join(" "));
+const stored = new Map(Object.entries(typeof input.storage === "object" && input.storage ? input.storage : {}));
+const refuse = () => { throw Object.assign(new Error("storage is not available"), { name: "SecurityError" }); };
+const storageMethods = {
+  getItem: key => (stored.has(String(key)) ? stored.get(String(key)) : null),
+  setItem: (key, value) => { if (input.storage === "full") refuse(); stored.set(String(key), String(value)); },
+  removeItem: key => { stored.delete(String(key)); },
+  clear: () => stored.clear(),
+  key: i => [...stored.keys()][i] ?? null,
+};
+const localStorage = new Proxy(storageMethods, {
+  get: (methods, k) => (k in methods ? methods[k] : k === "length" ? stored.size : stored.get(k)),
+  set: (methods, k, v) => { methods.setItem(k, v); return true; },
+  deleteProperty: (methods, k) => { methods.removeItem(k); return true; },
+});
 const sandbox = {
-  document, Date: FakeDate, console, URL, URLSearchParams,
+  document, Date: FakeDate, URL, URLSearchParams,
+  console: { log: console.error, info: console.error, debug: console.error, warn: record, error: record },
   setTimeout: (fn, d, ...a) => addTimer(fn, d, false, a),
   setInterval: (fn, d, ...a) => addTimer(fn, d, true, a),
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
@@ -407,7 +464,7 @@ const sandbox = {
     }
   },
   location: { href: "http://127.0.0.1:8734/", pathname: "/", reload() { requests.push({ url: "/", method: "RELOAD" }); } },
-  navigator: {}, history: {}, scrollX: 0, scrollTo, scrollBy, scroll: scrollTo, innerHeight: 800, innerWidth: 375,
+  navigator: { sendBeacon: url => { requests.push({ url: String(url), method: "POST" }); return true; } }, history: {}, scrollX: 0, scrollTo, scrollBy, scroll: scrollTo, innerHeight: 800, innerWidth: 375,
   MutationObserver: class { observe() {} disconnect() {} },
   IntersectionObserver: class { observe() {} disconnect() {} },
   Event: class { constructor(type) { this.type = type; } },
@@ -415,6 +472,9 @@ const sandbox = {
   removeEventListener: (...a) => windowTarget.removeEventListener(...a),
 };
 if (live) sandbox.fetch = liveFetch;
+Object.defineProperty(sandbox, "localStorage", {
+  get: () => (input.storage === "blocked" ? refuse() : localStorage), enumerable: true,
+});
 for (const name of ["scrollY", "pageYOffset"]) Object.defineProperty(sandbox, name, { get: () => scrollY, enumerable: true });
 sandbox.window = sandbox.self = sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
@@ -422,7 +482,7 @@ vm.createContext(sandbox);
 const event = (type, target) => ({ type, target, preventDefault() {}, stopPropagation() {} });
 for (const script of documentElement.querySelectorAll("script")) {
   const type = script.getAttribute("type");
-  if (!type || /javascript|module/.test(type)) vm.runInContext(script.textContent, sandbox, { timeout: 2000 });
+  if (!type || /javascript|module/.test(type)) vm.runInContext(script.textContent, sandbox, { timeout: 30000 });
 }
 document.readyState = "interactive";
 document.fire(event("DOMContentLoaded", document));
@@ -432,8 +492,40 @@ windowTarget.fire(event("load", sandbox));
 if (typeof sandbox.onload === "function") sandbox.onload(event("load", sandbox));
 advance(0);
 
+// what a person does with the page's one menu; a browser says "input" and "change" only when the choice changes
+function dispatch(target, type) {
+  const path = [];
+  for (let node = target; node; node = node.parentNode) path.push(node);
+  path.push(document, windowTarget);
+  const e = { ...event(type, target), bubbles: true };
+  for (const node of path.slice(1).reverse()) node.fire(e, "capture");
+  target.fire(e);
+  for (const node of path.slice(1)) node.fire(e, "bubble");
+}
+function choose(words) {
+  const select = documentElement.querySelector("select");
+  if (!select) throw new Error("the page has no <select>");
+  const option = optionsOf(select).find(o => wordsOf(o) === words);
+  if (!option) throw new Error("the menu has no choice " + words);
+  if (selectedOption(select) !== option) {
+    select.picked = option;
+    dispatch(select, "input");
+    dispatch(select, "change");
+  }
+  advance(0);
+}
+function act(step) {
+  if (step.storage) for (const [k, v] of Object.entries(step.storage)) stored.set(k, v);
+  if (step.scrollTo !== undefined) scrollTo(0, step.scrollTo);
+  if (step.choose !== undefined) choose(step.choose);
+}
+const menus = () => documentElement.querySelectorAll("select").map(select => ({
+  options: optionsOf(select).map(wordsOf), chosen: selectedOption(select) ? wordsOf(selectedOption(select)) : null,
+}));
+
 const snapshot = () => ({
   html: serialize(documentElement, true), requests: requests.slice(), scrollY,
+  menus: menus(), storage: Object.fromEntries(stored), errors: errors.slice(),
   tops: documentElement.querySelectorAll("a.photo").map(a => [(a.getAttribute("href") || "").split("/").pop(), a.getBoundingClientRect().top]),
 });
 function failImages() {
@@ -451,6 +543,7 @@ if (!live) {
   const out = [snapshot()];
   for (const step of input.steps) {
     if (step.advance !== undefined) advance(step.advance);
+    act(step);
     if (step.failImages) failImages();
     out.push(snapshot());
   }
@@ -464,7 +557,7 @@ for (;;) {
   if (next.done) return;
   const command = JSON.parse(next.value);
   for (let left = command.advance || 0; left > 0; left -= 250) { advance(Math.min(left, 250)); await settle(); }
-  if (command.scrollTo !== undefined) scrollTo(0, command.scrollTo);
+  act(command);
   if (command.failImages) failImages();
   if (command.comeBack) {
     for (const state of ["hidden", "visible"]) {

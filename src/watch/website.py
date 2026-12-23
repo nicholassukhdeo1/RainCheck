@@ -4,6 +4,7 @@ The website's rules (RC-34): which rows it keeps, which box each listing gets, a
 Rules only: the callers read the clock and pass in the address checks, and db.py runs the SQL.
 """
 
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from html import escape
@@ -38,6 +39,7 @@ class WebsiteRow:
     seller_id: str | None
     seller_rating: str | None
     read_at: str
+    bid_count: int | None
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,7 @@ def _row(brand_id: str, listing: Listing, read_at: datetime) -> WebsiteRow:
         seller_id=listing.seller_id,
         seller_rating=listing.seller_rating,
         read_at=read_at.isoformat(),
+        bid_count=listing.bid_count,
     )
 
 
@@ -130,6 +133,29 @@ def plan_changes(stored, *, reads, configured_brand_ids, now: datetime) -> RowCh
     return RowChanges(tuple(save), tuple(missing), tuple(sorted(delete)))
 
 
+def most_wanted(listings) -> list:
+    """
+    Listings that are high in price and in bids first (RC-34d). listings are by ending soonest.
+
+    Each side is a rank among the listings with a known bid count, so one huge number does not
+    squash the rest. The two are multiplied, so being strong on only one side is not enough.
+    """
+    known = [row for row in listings if row["bid_count"] is not None]
+    prices = sorted(row["price_yen"] for row in known)
+    bids = sorted(row["bid_count"] for row in known)
+
+    def rank(ordered, value):
+        # 2 x lower + equal, itself included: the share of lower values with ties as half, kept whole
+        return bisect_left(ordered, value) + bisect_right(ordered, value)
+
+    # the square root of the two shares' product orders the same as this product, so equal stays equal.
+    # sorted keeps equal ones by ending soonest, also with reverse
+    scored = sorted(
+        known, key=lambda row: rank(prices, row["price_yen"]) * rank(bids, row["bid_count"]), reverse=True
+    )
+    return scored + [row for row in listings if row["bid_count"] is None]
+
+
 # ---- The page (RC-34b) -----------------------------------------------------------------------------
 
 SELLER_URL = "https://auctions.yahoo.co.jp/seller/"
@@ -156,8 +182,9 @@ a:hover{text-decoration:underline}
 a:not([href]){color:inherit;text-decoration:none}
 .price{font-size:18px;font-weight:bold;line-height:1.3}
 .time{display:flex;align-items:center;gap:4px}
-.time svg{color:#6c6a69}
+.time svg{flex:none;color:#6c6a69}
 .left{color:#e9173d;font-variant-numeric:tabular-nums}
+select{font:inherit;color:inherit;margin-left:6px;padding:3px 26px 3px 8px;border:1px solid #ccc;border-radius:3px;appearance:none;background:linear-gradient(45deg,transparent 50%,#6c6a69 50%) right 13px center/5px 5px no-repeat,linear-gradient(135deg,#6c6a69 50%,transparent 50%) right 8px center/5px 5px no-repeat #fff}
 """
 
 # The countdown follows the browser's clock. 900000 ms is EXPIRY_GRACE: a late bid can move the end.
@@ -165,6 +192,35 @@ SCRIPT = """
 const box = document.getElementById("update");
 const label = box.querySelector("label");
 const bar = box.querySelector("progress");
+const menu = document.querySelector("select");
+const menuLine = menu.closest("p");
+// for each choice of the menu, the number on a listing to sort by, and which way
+const ORDERS = {
+  wanted: ["wanted", 1], ending: ["ending", 1], highest: ["price", -1], lowest: ["price", 1],
+  most: ["bids", -1], fewest: ["bids", 1],
+};
+function arrange() {
+  const [name, way] = ORDERS[menu.value];
+  // unknown bids go last either way; equal listings stay by ending soonest
+  const key = listing => name in listing.dataset ? way * listing.dataset[name] : Number.MAX_VALUE;
+  const listings = [...document.querySelectorAll("div")];
+  listings.sort((a, b) => key(a) - key(b) || a.dataset.ending - b.dataset.ending);
+  // before the script, which never moves, so this works whatever order they are in now
+  document.querySelector("script").before(...listings);
+}
+// the browser may block its storage; the menu then works, and a reload starts with Ending soonest
+let stored = null;
+try { stored = localStorage.getItem("raincheck-order"); } catch (error) {}
+menu.value = stored;
+// an unknown value leaves nothing chosen
+if (!menu.value) menu.value = "ending";
+arrange();
+// only moves what is on the page, so it asks the server, and Yahoo, for nothing
+menu.addEventListener("change", () => {
+  try { localStorage.setItem("raincheck-order", menu.value); } catch (error) {}
+  arrange();
+  scrollTo(0, 0);
+});
 const two = n => String(n).padStart(2, "0");
 function noPhoto(img) {
   const words = document.createElement("span");
@@ -227,8 +283,11 @@ function replaceListings(html, state) {
     .filter(([href, place]) => href && place.bottom > 0);
   const fresh = document.createElement("template");
   fresh.innerHTML = html;
-  for (const old of [...document.body.children]) if (old !== box && old.localName !== "script") old.remove();
+  const kept = old => old === menuLine || old === box || old.localName === "script";
+  for (const old of [...document.body.children]) if (!kept(old)) old.remove();
   box.after(fresh.content);
+  // before the window's place is restored below, which looks at where each listing now is
+  arrange();
   show(state);
   tick();
   // the first of them that is still there
@@ -272,6 +331,19 @@ CLOCK = (
 )
 
 
+# the script sorts by the value; "ending" is the order the listings are sent in
+MENU = (
+    '<p><label>Order <select autocomplete="off">'
+    '<option value="wanted">Most wanted</option>'
+    '<option value="ending" selected>Ending soonest</option>'
+    '<option value="highest">Highest price</option>'
+    '<option value="lowest">Lowest price</option>'
+    '<option value="most">Most bids</option>'
+    '<option value="fewest">Fewest bids</option>'
+    "</select></label></p>"
+)
+
+
 def page_html(content: str, *, start_update: bool) -> str:
     """The whole page around the listings, or around one line that replaces them.
 
@@ -286,13 +358,13 @@ def page_html(content: str, *, start_update: bool) -> str:
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width">\n<title>RainCheck</title>\n'
-        f"<style>{STYLE}</style>\n</head>\n<body>\n{update}\n{content}\n<script>{SCRIPT}</script>\n</body>\n</html>\n"
+        f"<style>{STYLE}</style>\n</head>\n<body>\n{MENU}\n{update}\n{content}\n<script>{SCRIPT}</script>\n</body>\n</html>\n"
     )
 
 
 def listings_html(stored, *, now: datetime, safe_listing_url, safe_image_url) -> str:
     """
-    Every open listing, the one ending soonest first.
+    Every open listing, the one ending soonest first. Each carries its numbers for the other orders.
 
     stored holds the rows of db.get_website_rows. The two checks return a safe address or None.
     """
@@ -308,8 +380,11 @@ def listings_html(stored, *, now: datetime, safe_listing_url, safe_image_url) ->
             shown.append(((end is None, 0 if end is None else end.timestamp(), row["auction_id"]), end, row))
     shown.sort(key=lambda entry: entry[0])
 
+    # worked out here rather than in the browser, where the rule would be harder to test
+    wanted = {row["auction_id"]: place for place, row in enumerate(most_wanted([row for _, _, row in shown]))}
     return "\n".join(
-        _listing_html(row, end, now, safe_listing_url, safe_image_url) for _, end, row in shown
+        _listing_html(row, end, now, safe_listing_url, safe_image_url, ending=place, wanted=wanted[row["auction_id"]])
+        for place, (_, end, row) in enumerate(shown)
     ) or "<p>No open listings.</p>"
 
 
@@ -344,7 +419,13 @@ def _seller_html(row) -> str:
     return escape(words) if rating else "Seller unknown"
 
 
-def _listing_html(row, end, now, safe_listing_url, safe_image_url) -> str:
+def _bids(count: int | None) -> str:
+    if count is None:
+        return "Bids unavailable"  # stored before the upgrade, until a read finds it again
+    return f"{count:,} bid{'' if count == 1 else 's'}"
+
+
+def _listing_html(row, end, now, safe_listing_url, safe_image_url, *, ending: int, wanted: int) -> str:
     image_url = safe_image_url(row["image_url"])
     if image_url is None:
         photo = '<span class="none">Photo unavailable</span>'
@@ -358,10 +439,15 @@ def _listing_html(row, end, now, safe_listing_url, safe_image_url) -> str:
     else:
         # the script writes the countdown from this, in milliseconds as JavaScript counts
         time_left = f'<span class="left" data-end="{int(end.timestamp() * 1000)}"></span>'
+    # what the order menu sorts by; all whole numbers
+    numbers = f'data-ending="{ending}" data-wanted="{wanted}" data-price="{row["price_yen"]}"'
+    if row["bid_count"] is not None:
+        numbers += f' data-bids="{row["bid_count"]}"'
     return (
-        "<div>\n"
+        f"<div {numbers}>\n"
         f'{_link(safe_listing_url(row["url"]), frame, "photo")}\n'
         f'<p class="price" title="{read}">¥{row["price_yen"]:,}</p>\n'
+        f"<p>{_bids(row['bid_count'])}</p>\n"
         f'<p class="time">{CLOCK}{time_left}</p>\n'
         f"<p>{_seller_html(row)}</p>\n"
         "</div>"

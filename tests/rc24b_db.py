@@ -14,7 +14,7 @@ SCHEMA_V5_PATH = ROOT / "tests" / "fixtures" / "db" / "schema_v5.sql"
 
 OLD_TABLES = ("brands", "items", "item_keywords", "listings", "listing_matches", "ebay_listing_prices")
 WATCH_TABLES = ("watch_runs", "watch_run_listings", "watch_gate_results", "watch_emailed_listings")
-WEBSITE_TABLES = ("website_listings", "website_first_added", "website_state")  # version 8 (RC-34a)
+WEBSITE_TABLES = ("website_listings", "website_first_added", "website_state", "website_sellers")  # versions 8 and 9 (RC-34)
 ALL_TABLES = OLD_TABLES + WATCH_TABLES + WEBSITE_TABLES
 
 AUCTION = "https://auctions.yahoo.co.jp/jp/auction/"

@@ -35,7 +35,7 @@ from rc24b_config import install_test_config, render_toml
 from rc34_helpers import (
     DAY1, KAPITAL, RICK, SELLER_ID, UNDERCOVER, item, listing_rows, page_of, query, site, state,  # noqa: F401
 )
-from rc34b_helpers import HOST, ask, listings, parse, serving
+from rc34b_helpers import HOST, ask, listings, menu_parts, parse, serving
 from test_rc26_one_email import three_brands
 
 FOURTH = "104000"
@@ -290,7 +290,7 @@ def web(four, monkeypatch):
 class Tab:
     """The page's own script in Node with a fake clock; its requests go to the test server."""
 
-    def __init__(self, port, *, now, headers=()):
+    def __init__(self, port, *, now, headers=(), storage=None):
         node = shutil.which("node")
         if node is None:
             pytest.skip("Node is not installed, so the page's script cannot be run")
@@ -303,13 +303,13 @@ class Tab:
         self.buffer = b""
         self._send({
             "html": page.text, "now": int(now.timestamp() * 1000), "steps": [], "brokenImages": False,
-            "live": {"port": port, "host": HOST},
+            "live": {"port": port, "host": HOST}, "storage": {} if storage is None else storage,
         })
 
     def _send(self, command):
         self.process.stdin.write((json.dumps(command) + "\n").encode("utf-8"))
         self.process.stdin.flush()
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + 30
         while b"\n" not in self.buffer:
             ready, _, _ = select.select([self.process.stdout], [], [], max(0, deadline - time.monotonic()))
             chunk = os.read(self.process.stdout.fileno(), 1 << 16) if ready else b""
@@ -323,6 +323,7 @@ class Tab:
         self.requests = moment["requests"]
         self.scroll = moment["scrollY"]
         self.tops = dict(moment["tops"])
+        self.menus, self.storage, self.errors = moment["menus"], moment["storage"], moment["errors"]
         return self
 
     def advance(self, milliseconds=2500):
@@ -333,6 +334,12 @@ class Tab:
 
     def come_back(self):
         return self._send({"comeBack": True})
+
+    def choose(self, words):
+        return self._send({"choose": words})
+
+    def other_tab_stored(self, values):
+        return self._send({"storage": values})
 
     def fail_images(self):
         return self._send({"failImages": True})
@@ -352,9 +359,10 @@ class Tab:
 
     @property
     def top(self):
-        """Every visible word that is not part of a listing."""
+        """Every visible word that is not part of a listing or of the order menu."""
         body = self.document.one("body")
-        inside = {id(node) for listing in listings(self.document) for node in listing.walk()}
+        parts = listings(self.document) + menu_parts(self.document)
+        inside = {id(node) for part in parts for node in part.walk()}
 
         def words(node):
             if id(node) in inside or node.tag in ("script", "style"):

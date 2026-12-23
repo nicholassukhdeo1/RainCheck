@@ -19,10 +19,14 @@ def countdown(document, auction_id):
 
 
 def test_rc34_c10_a_complete_listing_shows_photo_price_clock_countdown_and_seller_and_no_other_text(served):
-    served.store(row("a1", price=34990, end=timedelta(days=4, hours=2, minutes=11, seconds=5)))
+    served.store(row("a1", price=34990, end=timedelta(days=4, hours=2, minutes=11, seconds=5), bid_count=37))
     document = shown(served.page())
 
-    assert squeezed(body_of(document)) == "¥34,9904d02:11:05Seller99.8%"
+    # RC-34d1: the bids have their own line, and the order menu's words are the only others
+    assert page_words(document) == "¥34,99037bids4d02:11:05Seller99.8%"
+    assert [node.text for node in document.all("option")] == [
+        "Most wanted", "Ending soonest", "Highest price", "Lowest price", "Most bids", "Fewest bids",
+    ]
     (item,) = listings(document)
     photo, price, left, seller = item.one("a", "photo"), item.one("p", "price"), item.one("span", "left"), seller_link(item)
     order = list(item.walk())
@@ -71,6 +75,7 @@ def test_rc34_c10_the_page_fits_a_phone_and_has_no_heading_button_or_update_line
     assert answer.header("content-type").replace(" ", "").lower() == "text/html;charset=utf-8"
     for tag in ("h1", "h2", "h3", "header", "footer", "nav", "button", "form", "input"):
         assert answer.document.all(tag) == [], tag
+    assert len(answer.document.all("select")) == 1  # RC-34d1: the order menu, and no other control
     # RC-34c put the bar and its words in the page, hidden until an update runs
     document = shown(answer)
     assert document.all("progress") == []
@@ -178,7 +183,7 @@ def test_rc34_c12_a_missing_end_time_says_end_time_unavailable(served):
     (_, _), (document, _) = run_script(served.page().text, steps=[{"advance": 2000}])
     assert auction_ids(document) == ["a2", "a1"]
     item = by_id(document, "a1")
-    assert squeezed(item) == "¥9,000EndtimeunavailableSeller99.8%"
+    assert squeezed(item) == "¥9,000BidsunavailableEndtimeunavailableSeller99.8%"
 
 
 @pytest.mark.parametrize("rating", [None, "", "101%", "-1%", "good", "99.8", "NaN%", "<b>99%</b>"])
@@ -207,12 +212,12 @@ def test_rc34_c12_without_a_seller_id_there_is_no_link(served, rating, text):
 @pytest.mark.parametrize("rows", [(), (row("a1", end=-timedelta(hours=2)),)], ids=["none", "all ended"])
 def test_rc34_c12_without_any_open_listing_the_page_says_no_open_listings(served, rows):
     served.store(*rows)
-    assert squeezed(body_of(shown(served.page()))) == "Noopenlistings."
+    assert page_words(shown(served.page())) == "Noopenlistings."
 
 
 def test_rc34_c12_before_the_first_check_the_page_says_no_open_listings(served):
     # the database has the tables and nothing in them, not even website_state
-    assert squeezed(body_of(shown(served.page()))) == "Noopenlistings."
+    assert page_words(shown(served.page())) == "Noopenlistings."
 
 
 def test_rc34_c12_a_flea_market_listing_links_to_the_item_and_has_no_seller_link(served):
@@ -323,7 +328,7 @@ def test_rc34_c15_after_the_last_listing_goes_the_page_says_no_open_listings(ser
     served.store(row("a1", end=timedelta(seconds=1)))
     (first, _), (last, requests) = run_script(served.page().text, steps=[{"advance": (15 * 60 + 2) * 1000}])
     assert "Noopenlistings." not in squeezed(body_of(first))
-    assert squeezed(body_of(last)) == "Noopenlistings."
+    assert page_words(last) == "Noopenlistings."
     # RC-34c: loading the page asks for an update once; a listing that ends asks for nothing
     assert len([request for request in requests if request["method"] == "POST"]) <= 1
 

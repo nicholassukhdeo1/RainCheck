@@ -151,16 +151,18 @@ def broken_file(path, monkeypatch):
 
 @contextlib.contextmanager
 def older_version(path, monkeypatch):
+    import db
+
     def set_version(number):
         conn = sqlite3.connect(path)
         conn.execute(f"PRAGMA user_version = {number}")
         conn.close()
 
-    set_version(7)
+    set_version(db.SCHEMA_VERSION - 1)
     try:
         yield
     finally:
-        set_version(8)
+        set_version(db.SCHEMA_VERSION)
 
 
 @pytest.mark.parametrize("fault", [missing_database, locked_database, broken_file, older_version])
@@ -171,8 +173,8 @@ def test_rc34_c17_an_unreadable_database_gives_an_error_line_and_the_server_goes
     for answer in answers:
         assert answer.status == 503
         assert answer.header("content-type").startswith("text/html")
-        body = (answer.document.all("body") or [answer.document])[0]
-        assert body.text == "The listings could not be read."
+        # RC-34d1: the whole page keeps its order menu around the line
+        assert page_words(answer.document) == "Thelistingscouldnotberead."
         assert listings(answer.document) == []
         for private in ("Traceback", str(tmp_path), SECRET, "4,321", "sqlite3."):
             assert private not in answer.everything

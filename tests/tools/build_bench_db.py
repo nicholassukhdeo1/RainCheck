@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "src" / "schema.sql"
 REAL_DB_PATH = ROOT / "src" / "raincheck.db"
 SEED = 20261110
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 BRANDS = 5
 ITEMS = 200
