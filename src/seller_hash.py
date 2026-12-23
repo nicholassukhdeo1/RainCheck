@@ -16,7 +16,10 @@ _ADDRESS = re.compile(r"https://auctions\.yahoo\.co\.jp/seller/([A-Za-z0-9]{20,}
 def main(argv=None) -> int:
     try:
         text = input("Seller page address: ")
-    except EOFError:
+    except KeyboardInterrupt:
+        print("\nCancelled.")
+        return 1
+    except (EOFError, UnicodeDecodeError):
         text = ""
     match = _ADDRESS.fullmatch(text.strip())
     if match is None:

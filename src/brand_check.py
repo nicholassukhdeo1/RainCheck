@@ -18,7 +18,7 @@ import time
 
 import requests
 
-from watch.config import BrandConfig, load_watch_config
+from watch.config import BrandConfig, WatchConfigError, load_watch_config
 from watch.gates import looks_womens
 from watch.keywords import compact_text, normalize_text
 from watch.pipeline import build_shared_gates, run_shared_stage
@@ -218,6 +218,9 @@ def main(argv=None) -> int:
         return 1
     try:
         check_brand(args.brand_id, args.name, args.spelling)
+    except WatchConfigError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
     except CheckStopped as error:
         print(f"Stopped: {error}. Yahoo may be limiting this Mac, so do not retry now; wait an hour.", file=sys.stderr)
         return 1

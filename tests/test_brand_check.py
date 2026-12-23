@@ -141,3 +141,24 @@ def test_it_stays_away_from_the_daily_run(run, hour, allowed):
 def test_spellings_need_a_name(run):
     with pytest.raises(SystemExit):
         run(KAPITAL, "--spelling", "kapital")
+
+
+def test_a_config_mistake_is_one_line_without_the_pasted_text(monkeypatch, capsys, tmp_path):
+    from datetime import datetime
+
+    import brand_check
+    import watch.config
+
+    pasted = "Zq7PastedMadeUpSellerId123456"
+    path = tmp_path / "watches.toml"
+    path.write_text(
+        watch.config.CONFIG_PATH.read_text(encoding="utf-8")
+        + f'\n[[banned_sellers]]\nid_sha256 = "{pasted}"\nnote = "made up"\nadded = 2026-12-23\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(watch.config, "CONFIG_PATH", path)
+    monkeypatch.setattr(brand_check, "_now", lambda: datetime(2026, 12, 23, 10))
+    assert brand_check.main(["106095"]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("Error: ") and "banned_sellers[0].id_sha256" in captured.err
+    assert pasted not in captured.out + captured.err

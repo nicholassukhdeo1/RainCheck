@@ -16,6 +16,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import traceback
 from datetime import timedelta
 from pathlib import Path
 
@@ -249,6 +250,20 @@ def test_rc30a_c4_the_wrapper_turns_a_trusted_failure_into_a_pass_of_the_same_ga
     assert wrapped().name == "fixed"
 
 
+def test_rc30a_c6_the_wrapper_keeps_an_error_result_as_a_failure():
+    from watch.gates import GateResult, TrustedSellerGate
+
+    failed = GateResult("fixed", False, "error: ValueError", error=True)
+
+    class ReturnsAnError:
+        name = "fixed"
+
+        def check(self, item):
+            return failed
+
+    assert TrustedSellerGate(ReturnsAnError(), frozenset({digest(TRUSTED)})).check(listing(TRUSTED)) == failed
+
+
 def test_rc30a_c4_the_wrapper_leaves_a_trusted_pass_as_it_is():
     result = wrapped(reason="fine already").check(listing(TRUSTED))
     assert (result.passed, result.reason) == (True, "fine already")
@@ -373,6 +388,35 @@ def test_rc30a_c8_a_bad_entry_is_rejected(tmp_path, name, which):
 def test_rc30a_c8_an_id_pasted_into_an_entry_is_rejected_without_being_echoed(tmp_path, field):
     message = assert_rejected(tmp_path, data_with(banned=[{**GOOD, field: BANNED}]), "banned_sellers")
     assert BANNED not in message
+
+
+ENTRY = f'[[banned_sellers]]\nid_sha256 = "{"a" * 64}"\nnote = "made up"\nadded = 2026-12-23\n'
+
+
+@pytest.mark.parametrize("before, after", [
+    ("", ENTRY.replace("a" * 64, BANNED)),
+    ("", ENTRY.replace("made up", BANNED)),
+    ("", ENTRY.replace("2026-12-23", f'"{BANNED}"')),
+    (f'banned_sellers = ["{BANNED}"]\n', ""),
+    ("", ENTRY + f'{BANNED} = "x"\n'),
+    (f'{BANNED} = "x"\n', ""),
+    ("", f'[brands.{BANNED}]\nname = "x"\n'),
+    ("", f"[{BANNED}]\n[{BANNED}]\n"),
+    ("", ENTRY.replace(f'"{"a" * 64}"', BANNED)),
+], ids=["hash", "note", "added", "bare-list", "entry-key", "top-key", "brand-key", "table-twice", "no-quotes"])
+def test_rc30a_c8_a_pasted_id_is_in_neither_the_error_nor_its_traceback(tmp_path, before, after):
+    from watch.config import WatchConfigError, load_watch_config
+
+    path = write_config(tmp_path / "w.toml", before + render_toml(config_data()) + "\n" + after)
+    with pytest.raises(WatchConfigError) as caught:
+        load_watch_config(path)
+    # what Python prints when nothing catches the error, chained errors included
+    assert BANNED not in "".join(traceback.format_exception(caught.value))
+
+
+def test_rc30a_c8_an_ordinary_typo_is_still_named(tmp_path):
+    message = assert_rejected(tmp_path, data_with(banned=[{**GOOD, "ntoe": "x"}]), "banned_sellers")
+    assert "banned_sellers[0].ntoe" in message
 
 
 @pytest.mark.parametrize("data, where", [
@@ -571,6 +615,15 @@ def test_rc30a_c12_the_review_page_shows_banned_and_unknown_sellers_and_no_trust
         assert card_part(card, "img")["attrs"]["src"] == f"https://img.example.test/{auction_id}.jpg"
 
 
+def test_rc30a_c12_a_page_with_only_a_banned_seller_does_not_say_that_nothing_was_removed(tmp_path):
+    from watch.review_page import render_review_page
+
+    gates = gates_for(tmp_path, data_with(banned=BAN_ENTRIES))
+    for seller_id, nothing in ((BANNED, False), (NORMAL, True)):
+        page = render_review_page(run_stage(gates, listing(seller_id)), yahoo_brand_id=RICK, started_at=NOW)
+        assert ("Nothing was removed" in page) is nothing
+
+
 def test_rc30a_c12_a_run_writes_the_seller_cards_to_its_review_page(run_env):
     import watch.review_page as review_page
 
@@ -640,7 +693,8 @@ def test_rc30a_c22_a_ban_gate_that_raises_is_counted_as_an_error_not_a_removal(r
 
 def test_rc30a_c22_a_trusted_listing_with_a_gate_error_is_counted_as_neither_removed_nor_passed(run_env, monkeypatch):
     run_env.install(data_with(trusted={"rick_owens": [entry(TRUSTED)]}, kapital=False))
-    run_env.pages[RICK] = [record("tru1", TRUSTED)]
+    # 風 makes one gate skip while another raises
+    run_env.pages[RICK] = [record("tru1", TRUSTED, title="title 風 tru1")]
     break_gate(monkeypatch, "NotWomensGate")
     run_env.run(ALL_BRANDS)
     (sent,) = run_env.sender.calls

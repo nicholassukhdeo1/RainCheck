@@ -273,18 +273,29 @@ class LoadedWatchConfig:
     path: Path
 
 
+def _hide_ids(text: str) -> str:
+    """Blank out anything as long as a seller ID, which must never reach a log or the screen (RC-30)."""
+    return re.sub(r"[A-Za-z0-9]{20,}", "(hidden)", text)
+
+
 def _location(loc: tuple) -> str:
     text = ""
     for part in loc:
         if isinstance(part, int):
             text += f"[{part}]"
         else:
-            text += f".{part}" if text else str(part)
+            # an unknown key's name is whatever was typed, so it can be a pasted seller ID
+            name = _hide_ids(str(part))
+            text += f".{name}" if text else name
     return text
 
 
 def load_watch_config(path=None) -> LoadedWatchConfig:
-    """Read, hash, parse, and validate the config; every failure is a WatchConfigError."""
+    """Read, hash, parse, and validate the config; every failure is a WatchConfigError.
+
+    Errors about the file's content are raised "from None": a traceback would print the original error too,
+    and that one quotes the text that was typed.
+    """
     path = Path(CONFIG_PATH if path is None else path)
     try:
         raw = path.read_bytes()
@@ -300,12 +311,12 @@ def load_watch_config(path=None) -> LoadedWatchConfig:
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
-        raise WatchConfigError(f"Watch config at {path} is not valid TOML: {error}") from error
+        raise WatchConfigError(f"Watch config at {path} is not valid TOML: {_hide_ids(str(error))}") from None
 
     try:
         config = WatchConfig.model_validate(data)
     except ValidationError as error:
         # Only each problem's location and message: the input is left out so no keyword text is echoed.
         lines = [f"- {_location(problem['loc'])}: {problem['msg']}" for problem in error.errors(include_input=False)]
-        raise WatchConfigError(f"Watch config at {path} is invalid:\n" + "\n".join(lines)) from error
+        raise WatchConfigError(f"Watch config at {path} is invalid:\n" + "\n".join(lines)) from None
     return LoadedWatchConfig(config, hashlib.sha256(raw).hexdigest(), path)

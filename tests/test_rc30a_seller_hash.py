@@ -123,3 +123,18 @@ def test_rc30a_c10_an_empty_line_exits_1(monkeypatch, capsys):
     code, out, _ = run(monkeypatch, capsys, "")
     assert code == 1
     assert "id_sha256 =" not in out
+
+
+@pytest.mark.parametrize("error", [
+    EOFError(), KeyboardInterrupt(), UnicodeDecodeError("utf-8", SELLER.encode() + b"\xff", 29, 30, "invalid start byte"),
+], ids=["end-of-input", "ctrl-c", "not-utf-8"])
+def test_rc30a_c10_input_that_cannot_be_read_exits_1_without_a_traceback(monkeypatch, capsys, error):
+    import seller_hash
+
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(builtins, "input", fail)
+    assert seller_hash.main([]) == 1
+    captured = capsys.readouterr()
+    assert "id_sha256 =" not in captured.out and SELLER not in captured.out + captured.err
