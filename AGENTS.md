@@ -146,7 +146,8 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-27 (`docs/specs/RC-27-name-search.md`), merged in [PR #54](https://github.com/nicholassukhdeo1/RainCheck/pull/54), adds a whole-site search for a brand's name to its brand page (D91, D92, D93).
      RC-28 (`docs/specs/RC-28-several-searches.md`), merged in [PR #55](https://github.com/nicholassukhdeo1/RainCheck/pull/55), allows several name searches per brand, and gives each listing one row in the email, whichever brands find it (D94).
      Every brand gets its three most common spellings as name searches (D95).
-     RC-29 (`docs/specs/RC-29-name-filter.md`) keeps a listing without the brand's Yahoo tag only if it is in a clothing section and names the brand in its title; it is loose on purpose (D96).
+     RC-29 (`docs/specs/RC-29-name-filter.md`), merged in [PR #57](https://github.com/nicholassukhdeo1/RainCheck/pull/57), keeps a listing without the brand's Yahoo tag only if it is in a clothing section and names the brand in its title; it is loose on purpose (D96).
+     To add a brand or change its name searches, follow `.claude/skills/add-brand/SKILL.md`; its check, `src/brand_check.py`, decides which spellings need quotation marks.
      The next feature is RC-24c2 (the type classifier, routing, and per-watch gates): its draft spec is on branch `rc-24c2-types-skip-lists`, and nothing is built before the user approves it.
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.

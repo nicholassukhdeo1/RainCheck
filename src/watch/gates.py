@@ -80,7 +80,7 @@ def apply_bids_prefilter(listings: Iterable[Listing]) -> PrefilterResult:
     return PrefilterResult(tuple(kept), zero_bid_count)
 
 
-def _looks_womens(name: str) -> bool:
+def looks_womens(name: str) -> bool:
     text = unicodedata.normalize("NFKC", name).strip()
     return text == "女性用" or text.startswith("レディース") or text.startswith("女性")
 
@@ -107,7 +107,7 @@ class NotWomensGate:
             entries.append(listing.category)
 
         for entry in entries:
-            if entry.id not in self._ids and entry.id not in self._warned_ids and _looks_womens(entry.name):
+            if entry.id not in self._ids and entry.id not in self._warned_ids and looks_womens(entry.name):
                 self._warned_ids.add(entry.id)
                 # Only the ID is logged: never a title, auction ID, or category name.
                 logger.warning(

@@ -120,6 +120,7 @@ Yahoo also matches similar words, so put a text in quotation marks when that fin
 A listing without the brand's Yahoo tag is kept only if it is in one of the `[clothing] section_ids` and its title contains the brand's name or one of its `name_searches` (RC-29, D96).
 Case, spaces, punctuation, and accents do not matter, and a listing with no category data skips the section check.
 `[clothing]` is required as soon as one brand has name searches.
+Use `src/brand_check.py` to choose a new brand's texts: it counts the spellings and tests which ones need quotation marks (see `.claude/skills/add-brand/SKILL.md`).
 This filter is loose on purpose, so a listing that only mentions the brand can still get through; remove unwanted ones with negative keywords.
 An invalid file stops the run before anything is fetched, and the error lists every problem at once.
 List changes are proposed in a pull request, and nothing edits the file automatically.
