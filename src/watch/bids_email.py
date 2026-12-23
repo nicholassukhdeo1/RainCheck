@@ -266,6 +266,7 @@ def _compose(
     nag_subject: str | None,
     nag_line: str | None,
     preview: bool,
+    retry: bool = False,
 ) -> BidsEmail:
     """The subject and both bodies. Each row is (brand name to show or None, listing), already in order."""
     if created_at.utcoffset() is None:
@@ -275,7 +276,8 @@ def _compose(
     name = [_one_line(brand_name)] if brand_name is not None else []
     # The nag goes first so a phone does not cut it off (D42).
     parts = ([nag_subject] if nag_subject else []) + [headline] + name + [run_date.isoformat()]
-    subject = ("RainCheck PREVIEW: " if preview else "RainCheck: ") + " - ".join(parts)
+    prefix = "RainCheck PREVIEW: " if preview else "RainCheck RETRY: " if retry else "RainCheck: "
+    subject = prefix + " - ".join(parts)
 
     notices = []
     if preview:
@@ -327,6 +329,11 @@ def _compose(
     return BidsEmail(subject=subject, html=html_body, text=text, inline_images=inline_images)
 
 
+def _and_list(names: Sequence[str]) -> str:
+    *others, last = names
+    return f"{', '.join(others)} and {last}" if others else last
+
+
 def build_bids_email(
     listings: Sequence[Listing],
     photos: Mapping[str, object],
@@ -376,10 +383,14 @@ def build_daily_email(
     nag_subject: str | None,
     nag_line: str | None,
     preview: bool = False,
+    retried_brands: Sequence[str] = (),
+    will_retry: bool = False,
 ) -> BidsEmail:
     """One email for every brand (D88): one list, most bids first, with the brand name on each row (D89).
 
     A listing that several brands found has one row, which names them all (D94).
+    retried_brands makes it a retry email (RC-31): `brands` then holds only the brands tried again.
+    will_retry promises another try for the failed brands, so pass it only when one is really coming.
     """
     found = {}  # auction ID -> (the first brand's copy of the listing, the names of every brand that found it)
     for brand in brands:
@@ -389,21 +400,27 @@ def build_daily_email(
     # sort() is stable, so equal bid counts keep the config order, then the page order
     rows.sort(key=lambda row: -row[1].bid_count)
     problems = []
+    if retried_brands:
+        problems.append(f"These brands could not be checked in today's first run: {_and_list(retried_brands)}.")
     if failed_brands:
-        *others, last = failed_brands
-        names = f"{', '.join(others)} and {last}" if others else last
-        problems.append(f"{names} could not be checked today.")
+        if retried_brands:
+            problems.append(f"{_and_list(failed_brands)} still could not be checked.")
+        else:
+            promise = " RainCheck will try again within the next hours." if will_retry else ""
+            problems.append(f"{_and_list(failed_brands)} could not be checked today.{promise}")
     return _compose(
         rows,
         photos,
         [_brand_footer_line(brand.name, brand.summary) for brand in brands],
         # each brand's line wraps on a phone, so a gap keeps the brands apart
         footer_gap=8,
-        brand_name=None,
+        # a retry names its brands in the subject, where the one-brand email has its name
+        brand_name=", ".join(retried_brands) or None,
         problems=problems,
         run_date=run_date,
         created_at=created_at,
         nag_subject=nag_subject,
         nag_line=nag_line,
         preview=preview,
+        retry=bool(retried_brands),
     )

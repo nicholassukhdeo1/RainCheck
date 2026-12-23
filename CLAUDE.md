@@ -4,7 +4,7 @@ RainCheck scrapes Yahoo Auctions Japan for new listings of tracked items and ema
 It benchmarks each listing against a market price computed from active eBay listings.
 It is written in Python with a SQLite database.
 
-RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, and RC-30 are merged.
+RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, RC-30, and RC-31 are merged.
 The AWS Lambda run is paused while the AWS account is suspended, so the daily run moves to the user's Mac through `src/local_runner.py`.
 
 ## Current handoff (2026-12-23)
@@ -22,8 +22,9 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - RC-30 (`docs/specs/RC-30-chrome-hearts.md`), merged in [PR #60](https://github.com/nicholassukhdeo1/RainCheck/pull/60), [PR #61](https://github.com/nicholassukhdeo1/RainCheck/pull/61), and [PR #63](https://github.com/nicholassukhdeo1/RainCheck/pull/63), adds Chrome Hearts under its own rules: men's clothing only, over ¥35,000 with a bid or over ¥10,000 with more than 5 bids (D97, D98, D99).
   Five sellers are banned for every brand, and one trusted store's Chrome Hearts listings need only a bid; both lists hold hashes, because the repository is public, so never write a seller ID here.
 - To add a brand or change its name searches, follow `.claude/skills/add-brand/SKILL.md`; its check, `src/brand_check.py`, decides which spellings need quotation marks.
-- The next feature is RC-31 (retry only the brand that failed, D100, D101), whose approved spec is on branch `rc-31-retry-failed-brand`.
-- After that comes RC-24c2 (the type classifier, routing, and per-watch gates), whose draft spec is on branch `rc-24c2-types-skip-lists` and waits for the user's approval.
+- RC-31 (`docs/specs/RC-31-retry-failed-brand.md`), merged in [PR #64](https://github.com/nicholassukhdeo1/RainCheck/pull/64), tries a brand that could not be checked again at the next hourly starts, at most 3 times (D100, D101).
+  What a retry finds comes in a second email whose subject starts with `RainCheck RETRY:`.
+- The next feature is RC-24c2 (the type classifier, routing, and per-watch gates), whose draft spec is on branch `rc-24c2-types-skip-lists` and waits for the user's approval.
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 7" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
   Never upload a local database over the production one.
 - Settled decisions are on the Notion page "Design Decisions"; do not reopen them unless new facts come up.
