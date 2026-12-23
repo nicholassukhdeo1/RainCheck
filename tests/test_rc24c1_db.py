@@ -12,7 +12,7 @@ import pytest
 import db
 from conftest import assert_db_is_temp
 from dbhelpers import rows, user_version
-from rc24b_db import ALL_TABLES, OLD_TABLES, build_v5_database, dump_tables, table_names, table_shape
+from rc24b_db import ALL_TABLES, OLD_TABLES, WEBSITE_TABLES, build_v5_database, dump_tables, table_names, table_shape
 from rc24c1_helpers import build_v6_database, db_rows
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -72,13 +72,13 @@ def fk_connection(path):
 # ---------------------------------------------------------------- criterion 10
 
 
-def test_rc24c1_c10_schema_version_constant_is_7():
-    assert db.SCHEMA_VERSION == 7
+def test_rc24c1_c10_schema_version_constant_is_8():
+    assert db.SCHEMA_VERSION == 8
 
 
-def test_rc24c1_c10_schema_sql_header_says_version_7():
+def test_rc24c1_c10_schema_sql_header_says_version_8():
     first_line = (ROOT / "src" / "schema.sql").read_text(encoding="utf-8").splitlines()[0]
-    assert first_line == "-- Schema version 7 (PRAGMA user_version = 7)."
+    assert first_line == "-- Schema version 8 (PRAGMA user_version = 8)."
 
 
 def test_rc24c1_c10_the_frozen_version_6_copy_is_a_version_6_schema_without_the_new_table():
@@ -88,7 +88,7 @@ def test_rc24c1_c10_the_frozen_version_6_copy_is_a_version_6_schema_without_the_
 
 
 def test_rc24c1_c10_migration_7_is_the_single_matching_create_table_statement():
-    assert sorted(db.MIGRATIONS) == [1, 2, 3, 4, 5, 6, 7]
+    assert sorted(db.MIGRATIONS) == [1, 2, 3, 4, 5, 6, 7, 8]
     statements = db.MIGRATIONS[7]
     assert isinstance(statements, tuple) and len(statements) == 1
     assert statements[0].startswith("CREATE TABLE")
@@ -171,26 +171,26 @@ def test_rc24c1_c11_a_version_6_database_with_runs_keeps_every_row_and_gets_an_e
 
     db.init_db()
 
-    assert f"Migrated database at {db_path} from schema version 6 to 7." in capsys.readouterr().out
-    assert user_version(db_path) == 7
+    assert f"Migrated database at {db_path} from schema version 6 to 8." in capsys.readouterr().out
+    assert user_version(db_path) == 8
     assert dump_tables(db_path, V6_TABLES) == before
-    assert table_names(db_path) == set(V6_TABLES) | {TABLE}
+    assert table_names(db_path) == set(V6_TABLES) | {TABLE} | set(WEBSITE_TABLES)
     assert rows(db_path, f"SELECT COUNT(*) FROM {TABLE}") == [(0,)]
     assert rows(db_path, "PRAGMA integrity_check") == [("ok",)]
     assert rows(db_path, "PRAGMA foreign_key_check") == []
 
 
-def test_rc24c1_c11_a_version_5_database_reaches_7_in_one_run(db_path, capsys):
+def test_rc24c1_c11_a_version_5_database_reaches_8_in_one_run(db_path, capsys):
     build_v5_database(db_path)
     before = dump_tables(db_path, OLD_TABLES)
     capsys.readouterr()
 
     db.init_db()
 
-    assert "from schema version 5 to 7." in capsys.readouterr().out
-    assert user_version(db_path) == 7
+    assert "from schema version 5 to 8." in capsys.readouterr().out
+    assert user_version(db_path) == 8
     assert dump_tables(db_path, OLD_TABLES) == before
-    assert table_names(db_path) == set(V6_TABLES) | {TABLE}
+    assert table_names(db_path) == set(V6_TABLES) | {TABLE} | set(WEBSITE_TABLES)
     assert rows(db_path, f"SELECT COUNT(*) FROM {TABLE}") == [(0,)]
 
 
@@ -210,7 +210,7 @@ def test_rc24c1_c11_a_failing_migration_7_leaves_version_6_untouched(db_path, mo
 
 def test_rc24c1_c11_the_new_code_refuses_a_version_6_database_until_it_is_migrated(db_path):
     build_v6_database(db_path)
-    with pytest.raises(db.SchemaVersionError, match="expects version 7"):
+    with pytest.raises(db.SchemaVersionError, match="expects version 8"):
         # close() only matters when the refusal is missing: the test must fail without leaking a connection
         db.get_connection().close()
     assert user_version(db_path) == 6

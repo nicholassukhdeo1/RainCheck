@@ -99,6 +99,15 @@ def two_brand_text(second_id="777777"):
     return render_toml(data)
 
 
+def without_website_day(argv, day):
+    """The arguments without `--website-day <day>` (RC-34a), which must be there exactly once."""
+    argv = [str(part) for part in argv]
+    assert argv.count("--website-day") == 1, argv
+    index = argv.index("--website-day")
+    assert argv[index + 1] == day, argv
+    return argv[:index] + argv[index + 2:]
+
+
 class FakeExecutor:
     """Scripted executor.  `script` maps a job name to a list of results used one per call.
 

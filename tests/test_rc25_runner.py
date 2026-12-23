@@ -88,7 +88,8 @@ def test_rc25_c11_jobs_run_in_fixed_order_with_the_right_commands(lr, settings, 
     attempt(lr, settings, dec20(19, 0), executor)
     src = settings.repo_root / "src"
     assert executor.names == ALL
-    assert [list(job.argv) for job in executor.calls] == [
+    watch = executor.calls[2]
+    assert [list(job.argv) for job in executor.calls[:2]] + [without_website_day(watch.argv, DAY)] == [
         [sys.executable, str(src / "ebay_pricing.py")],
         [sys.executable, str(src / "yahoo_scrape.py")],
         [sys.executable, str(src / "watch_run.py"), "--all-brands", "--email",
