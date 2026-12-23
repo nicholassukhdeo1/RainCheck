@@ -65,6 +65,7 @@ def test_visvim_keeps_the_categories_yahoo_has_under_it():
         (None, (23288, "レディースファッション")),
         ((2084012466, "靴下"), (42187, "女性用")),
         ((2, "帽子"), (42188, "女性用")),
+        ((23140, "アクセサリー、時計"), (2084005359, "レディースアクセサリー")),
     ],
 )
 def test_a_general_womens_category_is_dropped_for_every_brand(section, womens):
