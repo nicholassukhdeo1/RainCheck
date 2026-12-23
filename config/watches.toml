@@ -23,6 +23,33 @@ section_ids = [
     24802,  # アウトドアウエア, under sports: some sellers file jackets and gloves here
 ]
 
+# Sellers whose listings are dropped for every brand (D97, D99).
+# The repository is public, so only a hash of each seller's ID is here; make one with src/seller_hash.py.
+[[banned_sellers]]
+id_sha256 = "19f94c2102352c401cec6c0720bc64d9184fa6a2c70099367e24379b13165ffc"
+note = "replica seller 1"
+added = 2026-12-23
+
+[[banned_sellers]]
+id_sha256 = "4c882f9286c5f56d60d10ef4927aac8ed8c4f82b423e346120547ee516d8b8b1"
+note = "replica seller 2"
+added = 2026-12-23
+
+[[banned_sellers]]
+id_sha256 = "62c59d6d87f0f91b90ce98e4b4f81bc9035b92fb7ed5a85707664b39175b7379"
+note = "replica seller 3"
+added = 2026-12-23
+
+[[banned_sellers]]
+id_sha256 = "5b0775164193dbc65de46d45260ad7693fc6512697dcd1e8a5efeec7e770d44b"
+note = "replica seller 4"
+added = 2026-12-23
+
+[[banned_sellers]]
+id_sha256 = "02d96b743623434ad204eddfaac460c55778f6b3295d03cc867dd4ae4b99dcfa"
+note = "replica seller 5"
+added = 2026-12-23
+
 [brands.rick_owens]
 name = "Rick Owens"
 yahoo_brand_id = "103538"
@@ -86,3 +113,33 @@ name_searches = ["visvim", "ビズビム", "ヴィズヴィム"]
 name = "Vetements"
 yahoo_brand_id = "164094"
 name_searches = ["ヴェトモン", "vetements", "ヴェットモン"]
+
+# Many Chrome Hearts listings with bids are fakes, so it has stricter rules than the other brands (D97).
+[brands.chrome_hearts]
+name = "Chrome Hearts"
+yahoo_brand_id = "100710"
+category_page_id = 2084237910  # 男性用 under クロムハーツ: read this page instead of the Fashion brand page
+only_category_ids = [2084237910, 23176]  # men's clothing only: the section above, and メンズファッション
+name_searches = ["クロムハーツ", "chrome hearts", "matty boy"]  # Matty Boy is a line of the brand
+strict_everywhere = true  # these rules also apply when another brand's search finds a Chrome Hearts listing
+
+# A listing must fit one of these two rules by its current price, and both limits are strict.
+[[brands.chrome_hearts.price_bid_rules]]
+price_above_yen = 35000
+bids_above = 0
+
+[[brands.chrome_hearts.price_bid_rules]]
+price_above_yen = 10000
+bids_above = 5
+
+[[brands.chrome_hearts.negative_keywords]]
+keyword = "風"
+unless = ["風合い", "防風"]  # 風合い = texture, 防風 = windproof
+reason = "-style: marks a lookalike, and many Chrome Hearts replicas are listed (D99)"
+added = 2026-12-23
+
+# This store's Chrome Hearts listings need only a bid (D99).
+[[brands.chrome_hearts.trusted_sellers]]
+id_sha256 = "9b4c2d9bf777531290dfd7a385738e0066c3324290e6c21aa0741c5b1ef2ae9c"
+note = "trusted store 1"
+added = 2026-12-23

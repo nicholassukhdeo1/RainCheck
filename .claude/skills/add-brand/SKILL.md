@@ -13,8 +13,9 @@ It reads Yahoo slowly, changes nothing, and sends nothing.
 - **The brand page:** the number after `brand_id=` in its Yahoo address.
 - **A minimum price,** if they want one.
   Never guess it, and never reuse another brand's (D87).
-- **Known trouble:** fakes (why Chrome Hearts waits, D84), unwanted collabs, or trusted sellers only (Supreme, D86).
-  Never put a seller ID in this repository, because it is public.
+- **Known trouble:** fakes, unwanted collabs, or trusted sellers only (Supreme, D86).
+  A brand with many fakes can have a category limit, price and bid rules, and banned or trusted sellers, as Chrome Hearts has (RC-30).
+  Never put a seller ID in this repository, because it is public; `src/seller_hash.py` turns a seller's page address into the lines for the config.
 
 ## 2. Find the spellings
 
