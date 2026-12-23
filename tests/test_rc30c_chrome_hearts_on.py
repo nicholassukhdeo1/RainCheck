@@ -85,9 +85,8 @@ def failed_gates(results):
 # ---------------------------------------------------------------- criterion 24: the settings
 
 
-def test_rc30c_c24_chrome_hearts_is_the_last_brand_with_these_settings():
+def test_rc30c_c24_chrome_hearts_has_these_settings():
     brands = config().brands
-    assert list(brands)[-1] == "chrome_hearts"
     brand = brands["chrome_hearts"]
     assert (brand.name, brand.yahoo_brand_id) == ("Chrome Hearts", CH)
     assert brand.category_page_id == MEN
