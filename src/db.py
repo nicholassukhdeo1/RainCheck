@@ -1691,6 +1691,31 @@ def get_website_rows() -> list[dict]:
     return [dict(row) for row in rows]
 
 
+def get_sold_page(brand_id: str | None, offset: int, limit: int) -> tuple[list[dict], dict]:
+    """
+    One page of sales, the latest first, and brand ID -> (name, number of sales) of every brand (RC-35b).
+
+    brand_id None is every brand. Both come from one read, so a sale stored meanwhile cannot make them disagree.
+    The connection is closed before this returns, because an open read can block a save.
+    """
+    with closing(get_read_only_connection()) as conn:
+        conn.execute("BEGIN")  # without it, each SELECT would see the database of its own moment
+        rows = conn.execute(
+            "SELECT auction_id, yahoo_brand_id, brand_name, title, image_url, price_yen, bid_count, sold_at, page_size "
+            "FROM website_sold WHERE ? IS NULL OR yahoo_brand_id = ? "
+            "ORDER BY sold_at DESC, auction_id LIMIT ? OFFSET ?",
+            (brand_id, brand_id, limit, offset),
+        ).fetchall()
+        # with one MAX, SQLite takes brand_name from that row, so a renamed brand shows its latest name
+        counts = conn.execute(
+            "SELECT yahoo_brand_id, brand_name, COUNT(*) AS sales, MAX(sold_at) FROM website_sold GROUP BY yahoo_brand_id"
+        ).fetchall()
+    return (
+        [dict(row) for row in rows],
+        {row["yahoo_brand_id"]: (row["brand_name"], row["sales"]) for row in counts},
+    )
+
+
 def get_website_seller_rows() -> list[dict]:
     """Every listing with a seller ID, and when that seller was last looked up, or None (RC-34d)."""
     with closing(get_read_only_connection()) as conn:

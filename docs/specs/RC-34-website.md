@@ -58,6 +58,8 @@ body>p{grid-column:1/-1}
 img{max-width:122px;max-height:122px}
 .new{position:absolute;top:0;right:0;padding:2.5px 4px;background:#fff;color:#ccc;border-left:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;font:13px/1.2 "Courier New",Courier,monospace}
 .uncertain{background:#e9173d;color:#fff;border:0}
+.sold{background:#2f2c2b;color:#fff;border:0}
+.choices>*{display:inline-block;margin-right:7px}
 #update{grid-column:1/-1}
 #update[hidden]{display:none}
 progress{display:block;width:240px;height:8px;margin-top:4px;accent-color:#e9173d}

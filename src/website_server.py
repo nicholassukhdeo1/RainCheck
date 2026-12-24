@@ -1,7 +1,7 @@
-"""The local website (RC-34b): serves the page of everything still open, on this Mac only.
+"""The local website (RC-34b): serves the page of everything still open, and of what sold, on this Mac only.
 
 launchd keeps it running (the second agent, com.raincheck.website).  It only reads the database.
-Opening the page asks it to update the prices (RC-34c): it runs watch_run.py as a child process, which does the writing.
+Opening the page of open listings asks it to update the prices (RC-34c): it runs watch_run.py as a child process, which does the writing.
 After a pull changes a Python file under src/ it waits for a running update and exits, and launchd starts the new code.
 
 Commands:
@@ -87,14 +87,15 @@ AGENT = local_runner.Agent(
 
 
 def _source_hash(text):
-    """How the security policy names the one style and the one script the page may use."""
+    """How the security policy names the one style and the scripts that the pages may use."""
     return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii") + "'"
 
 
 HEADERS = (
     (
         "Content-Security-Policy",
-        f"default-src 'none'; style-src {_source_hash(website.STYLE)}; script-src {_source_hash(website.SCRIPT)}; "
+        f"default-src 'none'; style-src {_source_hash(website.STYLE)}; "
+        f"script-src {_source_hash(website.SCRIPT)} {_source_hash(website.PHOTO_SCRIPT)}; "
         f"img-src https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     ),
     # Yahoo is told nothing about where a click or a photo request came from
@@ -229,7 +230,10 @@ class _Handler(BaseHTTPRequestHandler):
             return {}
 
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
+        path, _, query = self.path.partition("?")
+        if path == "/sold":
+            self._send_sold(query)
+            return
         if path == "/status":
             self._send_status(self.server.updater.status)
             return
@@ -254,6 +258,36 @@ class _Handler(BaseHTTPRequestHandler):
             # another website can open this page; it is shown, but does not make this Mac ask Yahoo
             sites = self.headers.get_all("Sec-Fetch-Site") or []
             content = website.page_html(content, start_update=not {"cross-site", "same-site"} & set(sites))
+        self._send(status, content)
+
+    def _send_sold(self, query):
+        """The page of sold listings (RC-35b). It only reads: no update starts, and Yahoo is asked for nothing."""
+        address = website.sold_address(query)
+        if address is None:
+            self.send_error(404)
+            return
+        brand_id, page = address
+        try:
+            # get_sold_page has closed the database by the time it returns
+            rows, counts = db.get_sold_page(brand_id, (page - 1) * website.SOLD_PER_PAGE, website.SOLD_PER_PAGE)
+            brands = self._configured_brands()
+            watched = {brand.yahoo_brand_id for brand in brands.values()}
+            if brand_id is not None and brand_id not in counts and brand_id not in watched:
+                self.send_error(404)
+                return
+            status, content = 200, website.sold_page_html(
+                rows,
+                counts,
+                brand_id=brand_id,
+                page=page,
+                brands=brands,
+                safe_listing_url=listing_images.safe_listing_url,
+                safe_image_url=listing_images.safe_image_url,
+            )
+        except Exception as error:
+            # the class name only: a message can carry paths or stored values
+            self.server.log(f"could not read the sold listings ({type(error).__name__})")
+            status, content = 503, website.sold_shell("<p>The sold listings could not be read.</p>")
         self._send(status, content)
 
     def do_POST(self):

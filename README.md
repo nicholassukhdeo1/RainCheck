@@ -535,6 +535,7 @@ A photo may carry one box in its top right corner:
 
 When a countdown reaches zero it says `May have ended`, because a late bid can move the end, and the listing leaves the page 15 minutes later.
 It stays in the database until the nightly lookup has learned how it ended (see "Sold listings").
+A link named `Sold listings` beside the `Order` menu opens the page of what sold (RC-35b).
 
 ### Seller names and reviews (RC-34d2)
 
@@ -570,10 +571,21 @@ A failed lookup sends no email and changes nothing else; it is only in `runner.l
 `read`, `skipped`, and `left` count pages, `sizes` counts the pages of that night that gave a size, and `sold` counts the sales stored that night.
 The result is `ok`, `stopped` (60 pages or 10 minutes), `yahoo_error`, `busy`, `not_ready`, or `failed` (the database or `yahoo.lock`).
 
-### Sold listings (RC-35a)
+### Sold listings (RC-35)
 
 Every listing of the website that ends with a sale is stored with its final price and the time it sold.
-No page shows them yet; that is RC-35b.
+They have a page of their own, http://127.0.0.1:8734/sold, which the `Sold listings` link on the normal page opens (RC-35b).
+Its `Open listings` link leads back, which loads the normal page again and so may start a price update.
+
+- It shows 100 sales at a time, the latest first, with `Newer` and `Older` when there are more.
+- The brands at the top filter the page to one brand: each brand with a sale is listed with its number of sales, and `All` has the total.
+  Each choice has its own address, so it can be bookmarked.
+- Each listing shows its photo with a `sold` box, the short title, the size, the final price, the number of bids, and the date it sold on this Mac's calendar.
+  Holding the pointer over the date shows the time.
+- The photo opens the auction on Yahoo, which may be gone one day.
+  Yahoo can also take down old photos, which then show `Photo unavailable`; the rest of the listing stays.
+- A brand that has left the config keeps its sales, with the brand's name as their title.
+- Opening the page changes nothing, starts no price update, and asks Yahoo for no auction data; your browser loads the photos from Yahoo.
 
 The nightly lookup learns this from the auction's own page.
 A listing is sold when the page says that the auction is closed and lists a highest bidder, which is when Yahoo shows its `SOLD` banner, also if it ended early by "buy it now".

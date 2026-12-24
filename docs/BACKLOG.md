@@ -427,4 +427,4 @@ The project is locked to Region `us-east-2`.
 - **RC-35a:** ended listings wait for their page, the nightly lookup stores each sale, and it may open 60 pages a night instead of 40 (schema version 11).
   It is merged in PR #79 and live on the Mac since 2026-12-24.
 - **RC-35b:** the sold page, its brand filter, and the link to it; no database upgrade.
-  It is not built.
+  It is built and not merged.
