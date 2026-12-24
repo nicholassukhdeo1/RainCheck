@@ -1,9 +1,11 @@
-"""The seller lookup (RC-34d): learns each new seller's username and number of reviews for the website.
+"""The nightly lookup: each new seller's username and reviews (RC-34d), and missing sizes (RC-34e).
 
-The daily runner starts it after the day's email.  It opens one auction page per seller, a few each night,
-and stops at the first answer from Yahoo that it does not expect.
+The daily runner starts it after the day's email.  It opens a few auction pages each night, first for the
+listings whose title gives no size and then for sellers, and one page answers both.
+It stops at the first answer from Yahoo that it does not expect.
 
-It prints no seller ID, username, or auction address, and an error only by its class name.
+It prints no seller ID, username, title, description, size, or auction address,
+and an error only by its class name.
 
 Command:
     python src/seller_lookup.py
@@ -21,8 +23,9 @@ from dotenv import load_dotenv
 import db
 import local_runner
 import sendemail
-from watch import website
-from watch.yahoo_source import SellerPageError, fetch_seller
+from watch import short_title, website
+from watch import config as watch_config
+from watch.yahoo_source import SellerPageError, fetch_auction_page
 
 MAX_PAGES = 40
 PAGE_PAUSE_SECONDS = 5
@@ -37,9 +40,9 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _end(result: str, code: int, *, read: int = 0, skipped: int = 0, left: int = 0) -> int:
+def _end(result: str, code: int, *, read: int = 0, skipped: int = 0, left: int = 0, sizes: int = 0) -> int:
     """The last line, which runner.log keeps."""
-    print(f"sellers read={read} skipped={skipped} left={left} result={result}", flush=True)
+    print(f"sellers read={read} skipped={skipped} left={left} sizes={sizes} result={result}", flush=True)
     return code
 
 
@@ -56,13 +59,34 @@ def _may_ask(settings) -> bool:
     return state is not None and state["problem"] is None
 
 
-def _read_sellers() -> int:
+def _brands():
+    """The watched brands. Without them no title's size is known, but sellers can still be read."""
+    try:
+        return watch_config.load_watch_config().config.brands
+    except Exception as error:
+        _error("could not read the watch config", error)
+        return {}
+
+
+def _page_size(page, is_bag: bool) -> str | None:
+    try:
+        return short_title.page_size(page.description, page.size_field, page.category_name, is_bag)
+    except Exception as error:
+        # a stranger's text that the rules cannot read is a page without a size, and the seller is still saved
+        _error("could not read a size", error)
+        return None
+
+
+def _read_auction_pages() -> int:
     started = _utc_now()
-    todo = website.sellers_to_read(db.get_website_seller_rows(), started)
-    read = skipped = unusable = asked = 0
+    brands = _brands()
+    listings = db.get_website_rows()
+    todo = website.pages_to_read(listings, db.get_website_seller_rows(), started, brands=brands)
+    bags = website.bag_auction_ids(listings, brands)
+    read = skipped = unusable = asked = sizes = 0
     result = "ok"
     try:
-        for seller_id, url in todo:
+        for url, auction_id, seller_id in todo:
             if asked == MAX_PAGES:
                 result = "stopped"
                 break
@@ -74,21 +98,30 @@ def _read_sellers() -> int:
                 break
             asked += 1
             try:
-                details = fetch_seller(url, seller_id)
+                page = fetch_auction_page(url, auction_id, seller_id)
             except SellerPageError:
+                page = None
+            except Exception as error:
+                _error("could not read an auction page", error)
+                result = "yahoo_error"
+                break
+            # saved one by one, so stopping early keeps what was already read.
+            # without the brands we cannot tell a bag, so nothing is stored that would stop a later read
+            if page is not None and brands:
+                size = _page_size(page, auction_id in bags)
+                db.save_website_size(auction_id, size, _utc_now())
+                sizes += size is not None
+            # unusable: no page, or no usable details of a seller that we expected
+            if page is None or (seller_id is not None and page.seller is None):
                 skipped += 1
                 unusable += 1
                 if unusable == MAX_UNUSABLE_IN_A_ROW:
                     result = "yahoo_error"
                     break
                 continue
-            except Exception as error:
-                _error("could not read an auction page", error)
-                result = "yahoo_error"
-                break
             unusable = 0
-            # saved one by one, so stopping early keeps the sellers already read
-            db.save_website_seller(seller_id, details.name, details.review_count, _utc_now())
+            if page.seller is not None:
+                db.save_website_seller(seller_id, page.seller.name, page.seller.review_count, _utc_now())
             read += 1
     except Exception as error:
         _error("the lookup failed", error)
@@ -109,7 +142,7 @@ def _read_sellers() -> int:
             result = "failed"
 
     code = 0 if result in ("ok", "stopped") else 1
-    return _end(result, code, read=read, skipped=skipped, left=len(todo) - read - skipped)
+    return _end(result, code, read=read, skipped=skipped, left=len(todo) - read - skipped, sizes=sizes)
 
 
 def main() -> int:
@@ -127,7 +160,7 @@ def main() -> int:
         try:
             if not _may_ask(settings):
                 return _end("not_ready", 0)
-            return _read_sellers()
+            return _read_auction_pages()
         finally:
             os.close(lock_fd)
     except Exception as error:

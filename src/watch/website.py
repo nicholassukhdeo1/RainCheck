@@ -199,6 +199,76 @@ def sellers_to_read(rows, now: datetime) -> list[tuple[str, str]]:
     return [(seller_id, url) for _, seller_id, url in sorted(due)]
 
 
+# ---- Which auction pages to open (RC-34e) ----------------------------------------------------------
+
+
+def _shown_rows(stored) -> dict:
+    """auction ID -> its one row: a brand that found it beats one that did not, then the later read wins."""
+    ordered = sorted(stored, key=lambda row: (not row["missing"], datetime.fromisoformat(row["read_at"])))
+    return {row["auction_id"]: row for row in ordered}
+
+
+def _rows_with_brands(listing_rows, brands):
+    """(row, brand config) for each listing that the page shows with a title and a size."""
+    brands_by_id = {brand.yahoo_brand_id: brand for brand in brands.values()}
+    for row in _shown_rows(listing_rows).values():
+        if brand := brands_by_id.get(row["yahoo_brand_id"]):
+            yield row, brand
+
+
+def bag_auction_ids(listing_rows, brands) -> set[str]:
+    """The listings that are bags, whose measurements on the auction page are their size."""
+    found = set()
+    for row, brand in _rows_with_brands(listing_rows, brands):
+        try:
+            if short_title.is_bag(row["title"], brand):
+                found.add(row["auction_id"])
+        except Exception:
+            pass  # one strange title must not end the lookup; it is read as no bag
+    return found
+
+
+def _needs_a_size(listing_rows, now: datetime, brands) -> list:
+    """Open listings whose title gives no size and whose page was not read yet, the one ending soonest first."""
+    needing = []
+    for row, brand in _rows_with_brands(listing_rows, brands):
+        end = None if row["end_time"] is None else datetime.fromisoformat(row["end_time"])
+        if row["missing"] or (end is not None and end <= now) or not row["url"].startswith(AUCTION_PAGE_URL):
+            continue
+        if row["size_read_at"] is not None:
+            continue
+        try:
+            if short_title.title_size(row["title"], brand) is not None:
+                continue
+        except Exception:
+            continue  # the page shows no size line for such a title, so there is nothing to look up
+        # no end time sorts last
+        needing.append(((end is None, 0 if end is None else end.timestamp(), row["auction_id"]), row))
+    return [row for _, row in sorted(needing, key=lambda entry: entry[0])]
+
+
+def pages_to_read(listing_rows, seller_rows, now: datetime, *, brands) -> list[tuple[str, str, str | None]]:
+    """
+    (address, auction ID, seller ID or None) of every auction page of one night, in order.
+
+    Sizes come first, because a listing is gone in a few days while a seller's name can come a day later.
+    Then the due sellers that no size page covers. listing_rows holds db.get_website_rows(), and
+    seller_rows db.get_website_seller_rows(). The caller caps how many it reads.
+    """
+    pages = [
+        (row["url"], row["auction_id"], row["seller_id"] if _is_linkable_id(row["seller_id"]) else None)
+        for row in _needs_a_size(listing_rows, now, brands)
+    ]
+    covered = {seller_id for _, _, seller_id in pages}
+    auction_ids = {row["url"]: row["auction_id"] for row in listing_rows}
+    pages += [
+        (url, auction_ids[url], seller_id)
+        for seller_id, url in sellers_to_read(seller_rows, now)
+        if seller_id not in covered
+    ]
+    return pages
+
+
 # ---- The page (RC-34b) -----------------------------------------------------------------------------
 
 SELLER_URL = "https://auctions.yahoo.co.jp/seller/"
@@ -415,9 +485,7 @@ def listings_html(stored, *, now: datetime, brands, safe_listing_url, safe_image
     stored holds the rows of db.get_website_rows, and brands the watch config's brands; a row of a brand
     that is not in them shows no title and size. The two checks return a safe address or None.
     """
-    # one row per listing: a brand that found it beats one that did not, then the later read wins
-    ordered = sorted(stored, key=lambda row: (not row["missing"], datetime.fromisoformat(row["read_at"])))
-    listings = {row["auction_id"]: row for row in ordered}
+    listings = _shown_rows(stored)
 
     shown = []
     for row in listings.values():
@@ -484,7 +552,8 @@ def _title_lines(row, brand, partners) -> str:
         return ""  # the config could not be read, or the brand is no longer watched
     try:
         title = short_title.short_title(row["title"], brand, partners)
-        size = short_title.title_size(row["title"], brand)
+        # the title's size is the brand's own, in the seller's words; the auction page's comes second
+        size = short_title.title_size(row["title"], brand) or row["page_size"]
         if size is None and short_title.takes_a_size(row["title"], brand):
             size = "unknown"
     except Exception:

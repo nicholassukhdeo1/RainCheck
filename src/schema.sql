@@ -1,4 +1,4 @@
--- Schema version 9 (PRAGMA user_version = 9).
+-- Schema version 10 (PRAGMA user_version = 10).
 -- This file always describes the LATEST version, and it is only used to create
 -- a brand new database. An existing database is upgraded by MIGRATIONS in
 -- db.py instead, because CREATE TABLE IF NOT EXISTS cannot add a column to a
@@ -201,4 +201,12 @@ CREATE TABLE IF NOT EXISTS website_sellers (
     name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
     review_count  INTEGER NOT NULL CHECK (review_count >= 0),
     read_at       TEXT NOT NULL
+);
+
+-- website_sizes: what an auction's page said about its size (RC-34e). NULL means read, but no size found.
+-- A row is deleted with the listing's last row in website_listings.
+CREATE TABLE IF NOT EXISTS website_sizes (
+    auction_id  TEXT PRIMARY KEY NOT NULL,
+    size        TEXT CHECK (size IS NULL OR length(size) BETWEEN 1 AND 30),
+    read_at     TEXT NOT NULL
 );

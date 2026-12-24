@@ -63,7 +63,7 @@ They require an initialized, current-version database.
   Do not run the local-file steps above against production.
 - Schema version 6 (RC-24b2) adds the `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables, which store each watch run and a snapshot of its listings with bids.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 5 database until it is upgraded.
-  Follow the backup-first steps in [Upgrading a database to schema version 9](../README.md#upgrading-a-database-to-schema-version-9), including the separate production procedure.
+  Follow the backup-first steps in [Upgrading a database to schema version 10](../README.md#upgrading-a-database-to-schema-version-10), including the separate production procedure.
 - Schema version 7 (RC-24c1) adds the `watch_emailed_listings` table, which remembers which listings the bids email already sent, so each listing is emailed once, whichever brand finds it.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 6 database until it is upgraded.
   A version 5 database reaches 7 in one run of `src/db.py`.
@@ -79,6 +79,11 @@ They require an initialized, current-version database.
   `website_listings` and `website_sellers` are the only places for seller IDs.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 8 database until it is upgraded.
   Git ignores the database and no job uploads it, but a backup of it does contain seller IDs.
+- Schema version 10 (RC-34e2) adds the `website_sizes` table.
+  It holds, per auction, the size that the seller lookup found on the auction page, or nothing when the page was read and gave none.
+  Only a size of at most 30 characters is stored, never the description.
+  A row is deleted with the listing's last row in `website_listings`.
+  Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 9 database until it is upgraded.
 - To back it up safely, run `sqlite3 src/raincheck.db ".backup '<destination>'"`.
   This makes a consistent copy even if another process is writing, so store it outside the repository.
 - Warning: checking out a commit from before this change (before the RC-02 merge) replaces your local database with the old committed copy without asking.
