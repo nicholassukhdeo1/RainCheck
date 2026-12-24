@@ -4,7 +4,7 @@ RainCheck scrapes Yahoo Auctions Japan for new listings of tracked items and ema
 It benchmarks each listing against a market price computed from active eBay listings.
 It is written in Python with a SQLite database.
 
-RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, RC-30, RC-31, RC-32, RC-24c2a, RC-24c2b, RC-34a, RC-34b, and RC-34c are merged.
+RC-01 through RC-23a, RC-24a, RC-24b, RC-24c1, RC-25, RC-26, RC-27, RC-28, RC-29, RC-30, RC-31, RC-32, RC-24c2a, RC-24c2b, RC-34a, RC-34b, RC-34c, RC-34d1, and RC-34d2 are merged.
 The AWS Lambda run is paused while the AWS account is suspended, so the daily run moves to the user's Mac through `src/local_runner.py`.
 
 ## Current handoff (2026-12-23)
@@ -37,8 +37,12 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   RC-34d (`docs/specs/RC-34d-bids-order-sellers.md`, approved on 2026-12-23) is built in two pieces.
   RC-34d1, schema version 9, the bid count, and the order menu, is merged in [PR #74](https://github.com/nicholassukhdeo1/RainCheck/pull/74).
   The Mac's database has been at schema version 9 since 2026-12-23.
-  RC-34d2, the seller lookup (`src/seller_lookup.py`), is built, not merged, and needs no database upgrade.
+  RC-34d2, the seller lookup (`src/seller_lookup.py`), is merged in [PR #75](https://github.com/nicholassukhdeo1/RainCheck/pull/75) and live on the Mac since 2026-12-23.
   After the daily email the runner opens one auction page per new seller, at most 40 a night and 5 seconds apart, so names appear after the next daily check (README, "Seller names and reviews").
+  RC-34e (`docs/specs/RC-34e-short-titles-and-size.md`, approved on 2026-12-23), a short title and a size under each photo, is built in two pieces.
+  RC-34e1, the title and the size that the title gives, is built, not merged, and needs no database upgrade.
+  RC-34e2, sizes from auction pages, comes later.
+  To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
 - Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 9" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
   Never upload a local database over the production one.
@@ -53,6 +57,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   After a good day's watch job it starts `src/seller_lookup.py`, which learns seller usernames and review counts for the website (RC-34d2).
   `src/state_files.py` holds the small JSON files that it shares with the watch job (RC-31).
 - `src/website_server.py` serves the local website of everything still open, on `127.0.0.1:8734` (RC-34b); its box rules, order menu, and page are in `src/watch/website.py`.
+- `src/watch/short_title.py` makes the page's short title and the size from the seller's title, with the word lists in `src/watch/title_words.py` (RC-34e1).
 - `src/ebay_pricing.py` computes each item's market price from the eBay Browse API and stores it.
 - `src/catalog.json` is seed input; jobs read tracked items from the database.
 - `docs/BACKLOG.md` is the prioritized feature list; `docs/specs/` holds one approved spec per feature.

@@ -291,7 +291,9 @@ def test_rc34d_c9_after_an_update_the_order_and_menu_stay_and_new_listings_are_i
     tab, _ = updated(web, tabs, new_pages(), choice)
     assert auction_ids(tab.document) == AFTER[choice]
     assert tab.menus == [{"options": CHOICES, "chosen": choice}]
-    assert by_id(tab.document, "r2").all("p")[1].text == "60 bids"
+    r2 = by_id(tab.document, "r2")
+    lines = r2.all("p")  # RC-34e1: the title and the size stand above the price, so the bids are found from it
+    assert lines[lines.index(r2.one("p", "price")) + 1].text == "60 bids"
     assert tab.scroll == 0, "a window that is not scrolled stays at the top"
     assert tab.errors == []
     assert tab.methods("RELOAD") == []

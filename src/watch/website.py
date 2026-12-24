@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from html import escape
 import re
 
+from watch import short_title
 from watch.listing import Listing, is_rating
 
 # A late bid can move an auction's end, so a row stays a little after it. A chosen margin, not a Yahoo rule.
@@ -204,6 +205,7 @@ SELLER_URL = "https://auctions.yahoo.co.jp/seller/"
 FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 
 # The look Nick approved in the mockup. A missing photo's words get their own size, because .frame has 0.
+# A title takes at most 4 lines, and a long word breaks instead of touching the next column (RC-34e).
 # A photo without a safe address is an <a> without href, which must not look like a link.
 STYLE = """
 body{font:14px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;color:#2f2c2b;max-width:920px;margin:8px auto;padding:0 8px;display:grid;grid-template-columns:repeat(auto-fill,122px);justify-content:center;gap:24px 11px}
@@ -219,6 +221,7 @@ img{max-width:122px;max-height:122px}
 progress{display:block;width:240px;height:8px;margin-top:4px;accent-color:#e9173d}
 progress[hidden]{display:none}
 p{margin:4px 0}
+.title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere;line-height:1.35}
 a{color:#0f55e8;text-decoration:none}
 a:hover{text-decoration:underline}
 a:not([href]){color:inherit;text-decoration:none}
@@ -405,11 +408,12 @@ def page_html(content: str, *, start_update: bool) -> str:
     )
 
 
-def listings_html(stored, *, now: datetime, safe_listing_url, safe_image_url) -> str:
+def listings_html(stored, *, now: datetime, brands, safe_listing_url, safe_image_url) -> str:
     """
     Every open listing, the one ending soonest first. Each carries its numbers for the other orders.
 
-    stored holds the rows of db.get_website_rows. The two checks return a safe address or None.
+    stored holds the rows of db.get_website_rows, and brands the watch config's brands; a row of a brand
+    that is not in them shows no title and size. The two checks return a safe address or None.
     """
     # one row per listing: a brand that found it beats one that did not, then the later read wins
     ordered = sorted(stored, key=lambda row: (not row["missing"], datetime.fromisoformat(row["read_at"])))
@@ -425,8 +429,12 @@ def listings_html(stored, *, now: datetime, safe_listing_url, safe_image_url) ->
 
     # worked out here rather than in the browser, where the rule would be harder to test
     wanted = {row["auction_id"]: place for place, row in enumerate(most_wanted([row for _, _, row in shown]))}
+    brands_by_id = {brand.yahoo_brand_id: brand for brand in brands.values()}
     return "\n".join(
-        _listing_html(row, end, now, safe_listing_url, safe_image_url, ending=place, wanted=wanted[row["auction_id"]])
+        _listing_html(
+            row, end, now, safe_listing_url, safe_image_url, ending=place, wanted=wanted[row["auction_id"]],
+            title_lines=_title_lines(row, brands_by_id.get(row["yahoo_brand_id"]), brands.values()),
+        )
         for place, (_, end, row) in enumerate(shown)
     ) or "<p>No open listings.</p>"
 
@@ -470,7 +478,28 @@ def _bids(count: int | None) -> str:
     return f"{count:,} bid{'' if count == 1 else 's'}"
 
 
-def _listing_html(row, end, now, safe_listing_url, safe_image_url, *, ending: int, wanted: int) -> str:
+def _title_lines(row, brand, partners) -> str:
+    """The short title and the size (RC-34e), worked out now so that a corrected word fixes every listing."""
+    if brand is None:
+        return ""  # the config could not be read, or the brand is no longer watched
+    try:
+        title = short_title.short_title(row["title"], brand, partners)
+        size = short_title.title_size(row["title"], brand)
+        if size is None and short_title.takes_a_size(row["title"], brand):
+            size = "unknown"
+    except Exception:
+        # one strange title must not take the page down; nothing is logged, because the text is a stranger's
+        title, size = brand.name, None
+    # both titles are a seller's text, so both are escaped; the full one shows while the pointer is over it
+    lines = f'<p class="title" title="{escape(row["title"])}">{escape(title)}</p>\n'
+    if size is not None:
+        lines += f"<p>Size {escape(size)}</p>\n"
+    return lines
+
+
+def _listing_html(
+    row, end, now, safe_listing_url, safe_image_url, *, ending: int, wanted: int, title_lines: str
+) -> str:
     image_url = safe_image_url(row["image_url"])
     if image_url is None:
         photo = '<span class="none">Photo unavailable</span>'
@@ -491,6 +520,7 @@ def _listing_html(row, end, now, safe_listing_url, safe_image_url, *, ending: in
     return (
         f"<div {numbers}>\n"
         f'{_link(safe_listing_url(row["url"]), frame, "photo")}\n'
+        f"{title_lines}"
         f'<p class="price" title="{read}">¥{row["price_yen"]:,}</p>\n'
         f"<p>{_bids(row['bid_count'])}</p>\n"
         f'<p class="time">{CLOCK}{time_left}</p>\n'

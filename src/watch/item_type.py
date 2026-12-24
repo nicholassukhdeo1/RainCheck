@@ -89,7 +89,8 @@ class TypeRule:
     def __init__(self, brand_words: Mapping[str, tuple[str, ...]]):
         self._brand_words = dict(brand_words)
 
-    def _title_types(self, title: str) -> set[str]:
+    def title_types(self, title: str) -> set[str]:
+        """Every type that the title's words point to. The website's short titles use this too (RC-34e)."""
         text = normalize_text(title)
         found = {item_type for item_type, pattern in _TITLE_PATTERNS.items() if pattern.search(text)}
         # a brand's words match by the skip list's rules, so "bela" does not match inside "belair"
@@ -104,7 +105,7 @@ class TypeRule:
 
     def classify(self, listing: Listing) -> TypeAnswer:
         from_category = _category_type(listing)
-        from_title = self._title_types(listing.title)
+        from_title = self.title_types(listing.title)
         if from_category is not None:
             if from_title <= {from_category}:
                 return TypeAnswer(from_category, "category")
