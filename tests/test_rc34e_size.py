@@ -326,3 +326,52 @@ def test_rc34e_c12_the_real_titles_keep_their_sizes():
         if size(title, brand_id) != expected
     ]
     assert changed == []
+
+
+# ---- the second review: a label between the size and another number, and what else it found ----
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Supreme パーカー Lサイズ 1円スタート", "L"),
+        ("Supreme パーカー Lサイズ 1万円スタート", "L"),
+        ("Supreme パーカー Mサイズ 10,000円", "M"),
+        ("Supreme パーカー M size 1円スタート", "M"),
+        ("Supreme Tシャツ Lサイズ 3枚セット", "L"),
+        ("Supreme Tシャツ M size 3枚セット", "M"),
+        ("Supreme Tシャツ Mサイズ 2点セット", "M"),
+        ("Supreme ジャケット XLサイズ 5ポケット", "XL"),
+        ("Supreme Tシャツ Mサイズ 48時間以内発送", "M"),
+        ("Supreme Tシャツ Lサイズ 30周年", "L"),
+        ("Supreme デニム 32サイズ 5ポケット", "32"),
+        ("Supreme パーカー Lサイズ Sランク", "L"),
+        ("Supreme パーカー サイズ 1円スタート", None),
+        ("Supreme パーカー サイズ2日本製", "2"),
+        ("Supreme スニーカー サイズ27cm", "27 cm"),
+    ],
+)
+def test_rc34e_second_review_a_number_after_the_label_is_not_always_the_size(title, expected):
+    assert size(title, SUPREME) == expected
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Rick Owens ランクS レザージャケット", None),
+        ("RICK OWENS Sランク 美品 ウールコート 48", "48"),
+        ("Rick Owens 状態S ブーツ 42", "42"),
+        ("Rick Owens S級 レザー コート", None),
+        ("Rick Owens 良い状態 Sサイズ コート", "S"),
+        ("Rick Owens Tシャツ M様専用", None),
+        ("Rick Owens トートバッグ 小サイズ 47x37cm ロゴ", None),
+        ("Rick Owens ブーツ 25-26cm", None),
+        # of two numbers that stand as sizes, the last one counts
+        ("Rick Owens パンツ 2 ブラック 48", "48"),
+        ("Rick Owens パンツ 黒 5 ポケット", None),
+        ("Rick Owens ブーツ 41½", "41 1/2"),
+        ("Rick Owens コート US 38 サイズ48", "48"),
+    ],
+)
+def test_rc34e_second_review_ranks_buyers_and_dimensions_are_no_size(title, expected):
+    assert size(title, RICK) == expected

@@ -300,28 +300,38 @@ _NEVER_A_SIZE = (
         r"(?:肩幅|身幅|着丈|袖丈|総丈|股下|股上|ウエスト|裾|渡り|長さ|全長|ヒール|高さ|幅|マチ|丈|縦|横|胸囲)"
         r"(?:幅|約|は| |:|】)*\d+(?:\.\d+)?(?: ?cm)?"
     ),
+    # "47x37cm", "47×37×12 cm": the sides of a bag
+    _ignoring_case(r"\d+(?:\.\d+)?(?: ?cm)?(?: ?x ?\d+(?:\.\d+)?)+ ?cm"),
+    # "¥9,800", "1円スタート", "1万円": a price
+    re.compile(r"¥ ?\d[\d,]*|(?<![\d,])\d[\d,]* ?[万千]? ?円"),
+    # "ランクs", "状態s", "sランク", "s級": how good the condition is
+    _ignoring_case(r"(?:ランク|状態|評価) ?:? ?s(?![a-z]| ?(?:サイズ|size))|(?<![a-z0-9])s ?(?:ランク|級)"),
     # "11号帆布": how heavy the canvas is
     re.compile(r"\d+号(?=帆布|キャンバス)"),
     # "1サイズ大きめ": how much bigger it fits
     _ignoring_case(r"\d ?サイズ(?:大き|小さ|アップ|ダウン|up|down)"),
     # "m/l", "s〜m", "42~44": a range names no one size
     _ignoring_case(rf"(?<![a-z0-9/])(?:{_LETTERS}) ?[/~〜\-] ?(?:{_LETTERS})(?![a-z])|\d+ ?[~〜] ?\d+"),
+    # "25-26cm": the same with a plain dash, which without "cm" can be a product code
+    _ignoring_case(r"(?<![\d.])\d+(?:\.\d)? ?- ?\d+(?:\.\d)? ?cm"),
     # "実寸m", "実寸lサイズ": what it measures like
     _ignoring_case(rf"実寸 ?:?(?:サイズ)? ?(?:{_LETTERS}|\d\d?)(?:サイズ)?(?:相当)?"),
     # "m相当", "lサイズ相当", "mより大きめ": what it fits like
     _ignoring_case(rf"{_ANY_SIZE} ?(?:サイズ)? ?(?:相当|程度|くらい|ぐらい|位|より)"),
-    # "l字ファスナー", "sロゴ", "s logo": the shape of a letter
-    _ignoring_case(r"(?<![a-z0-9])[sml](?: ?[字型]|ロゴ|(?<!サイズ.)(?<!size .) logo)"),
+    # "l字ファスナー", "sロゴ", "s logo": the shape of a letter; "m様": a buyer called M
+    _ignoring_case(r"(?<![a-z0-9])[sml](?: ?[字型様]|ロゴ|(?<!サイズ.)(?<!size .) logo)"),
     # "1/2 zip": a fraction without a whole number before it
     re.compile(rf"(?<![0-9] )(?<![0-9]){_FRACTION}(?![0-9])"),
 )
 
+# "lサイズ", "32サイズ": glued to its label, so a number after the label is something else ("lサイズ 3枚")
+_GLUED_TO_LABEL = _ignoring_case(rf"(?<![a-z0-9.\-])(?P<size>{_VALUE})サイズ")
 # "サイズ2", "size:50", "size us 9", "サイズ表記48", "表記m"
 _AFTER_LABEL = _ignoring_case(
     rf"(?:サイズ表記|表記サイズ|表記|サイズ|(?<![a-z])size)[ :】\]]*"
     rf"(?:(?P<region>us|uk|eu|it|jp) ?)?(?P<size>{_VALUE})(?![a-wyz0-9.])"
 )
-# "mサイズ", "4サイズ", "2xl size"
+# "m サイズ", "2xl size"
 _BEFORE_LABEL = _ignoring_case(rf"(?<![a-z0-9.\-])(?P<size>{_VALUE}) ?(?:サイズ|size(?![a-z]))")
 # Read with capitals kept: "US 9" is a size and "us" is a word.
 _REGION_FORM = re.compile(
@@ -345,10 +355,9 @@ _NOT_PART_OF_MORE_BEFORE = r"(?<![A-Za-z0-9.\-#第])(?<!\d,)"
 _NOT_PART_OF_MORE_AFTER = r"(?![A-Za-z0-9\-])(?![.,]\d)"
 _NUMBER_ALONE = re.compile(_NOT_PART_OF_MORE_BEFORE + _SIZE_NUMBER + _NOT_PART_OF_MORE_AFTER)
 
-# numbers that belong to something else: a price, a model's name, or the sides of a bag
+# Numbers that belong to a model's name or to two sides. Blanked after the label forms: "サイズ4×32" is a 4.
 _NUMBER_OF_SOMETHING_ELSE = _ignoring_case(
-    r"¥ ?\d[\d,]*|(?<![\d,])\d[\d,]* ?[万千]? ?円"
-    r"|(?:jordan|ジョーダン|air force|エアフォース|air max|エアマックス|ナンバー|number|no\.) ?\d+"
+    r"(?:jordan|ジョーダン|air force|エアフォース|air max|エアマックス|ナンバー|number|no\.) ?\d+"
     r"|(?<![\d.])\d+(?:\.\d+)?(?: ?cm)? ?x ?\d+(?:\.\d+)?"
 )
 
@@ -378,6 +387,12 @@ def _stands_as_size(before: str, after: str) -> bool:
     return at_the_end or following.startswith(_DIVIDERS) or bool(_COLOR_PRECEDES.search(before[-12:]))
 
 
+def _is_counted(match: re.Match, text: str) -> bool:
+    """Whether a counted thing is glued to a labeled number: "size 3枚". "サイズ2日本製" is a size."""
+    after = text[match.end() :]
+    return bool(match["size"][-1].isdigit() and _SOMETHING_COUNTED.match(after) and not _SIZE_FOLLOWS.match(after))
+
+
 def _size_text(match: re.Match) -> str:
     size = match["size"].upper()
     if match.re is _CENTIMETERS:
@@ -402,9 +417,10 @@ def _without_what_only_looks_like_a_size(title: str, brand) -> str:
 def title_size(title: str, brand) -> str | None:
     """The size that the seller's title gives, as the seller wrote it, or None."""
     text = _without_what_only_looks_like_a_size(title, brand)
-    for form in (_AFTER_LABEL, _BEFORE_LABEL, _REGION_FORM):
-        if match := form.search(text):
-            return _size_text(match)
+    for form in (_GLUED_TO_LABEL, _AFTER_LABEL, _BEFORE_LABEL, _REGION_FORM):
+        for match in form.finditer(text):
+            if not _is_counted(match, text):
+                return _size_text(match)
 
     text = _NUMBER_OF_SOMETHING_ELSE.sub(" ", text)
     for form in (_CENTIMETERS, _JAPANESE_NUMBER, _HALF_SIZE):

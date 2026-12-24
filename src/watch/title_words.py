@@ -14,7 +14,7 @@ Every list is a tuple, not a dict or a set, so that a word entered twice is seen
 # Sellers' filler. A Japanese word that is in no list is dropped anyway, so most of these are English.
 FILLER = (
     "archive", "vintage", "rare", "japan", "label", "online", "collection", "genuine", "authentic", "new", "used",
-    "mint", "size", "color", "lnv", "invoice", "brother", "the", "of", "and", "with", "by", "standard",
+    "mint", "size", "sizes", "color", "lnv", "invoice", "brother", "the", "of", "and", "with", "by", "standard",
     "superfine", "dmgd", "inc", "brand", "made", "men", "mens", "men's", "limited", "edition", "free", "shipping",
     "inch",
     # size words, which the size line shows
@@ -67,7 +67,7 @@ TYPES = (
     (r"ブレスレット|bracelet", "Bracelet", "bracelet", "accessories"),
     (r"グローブ|手袋|gloves?\b", "Gloves", "gloves", "accessories"),
     (r"マフラー|ストール|\bscarf\b", "Scarf", "scarf", "accessories"),
-    (r"ベルト|\bbelt\b", "Belt", "belt", "accessories"),
+    (r"ベルト(?!ループ)|\bbelt\b", "Belt", "belt", "accessories"),
     (r"ウォレットチェーン|wallet chain", "Wallet Chain", "wallet chain", "accessories"),
     (r"財布|ウォレット|\bwallet\b", "Wallet", "wallet", "accessories"),
     (r"ピアス|\bearrings?\b", "Earring", "earring", "accessories"),

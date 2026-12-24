@@ -452,3 +452,14 @@ def test_rc34e_mistake8_a_time_limit_is_not_a_collections_name(limit):
 )
 def test_rc34e_mistake9_spring_is_not_autumn(written, shown):
     assert short(f"UNDERCOVER {written} ジャケット", UNDERCOVER) == f"Undercover Jacket {shown}"
+
+
+@pytest.mark.parametrize(
+    ("brand_id", "title", "unwanted"),
+    [
+        (KAPITAL, "キャピタル ベルトループ デニム パンツ", "Belt"),
+        (RICK, "国内正規 Rick Owens 羊革レザージャケット sizeS ライダース", "Sizes"),
+    ],
+)
+def test_rc34e_second_review_no_belt_from_a_belt_loop_and_no_size_word(brand_id, title, unwanted):
+    assert unwanted not in short(title, brand_id)
