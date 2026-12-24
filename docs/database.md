@@ -74,7 +74,8 @@ They require an initialized, current-version database.
   A seller ID in `website_listings` is deleted with its row.
 - Schema version 9 (RC-34d1) adds `bid_count` to `website_listings` and adds the `website_sellers` table.
   `bid_count` is empty on rows stored before the upgrade, until the next good read finds them.
-  `website_sellers` is for each seller's username and number of reviews, keyed by seller ID, and it stays empty until RC-34d2 adds the lookup.
+  `website_sellers` holds each seller's username and number of reviews, keyed by seller ID, and the seller lookup fills it (RC-34d2).
+  A seller's row is deleted with their last listing in `website_listings`, and RC-34d2 needs no upgrade.
   `website_listings` and `website_sellers` are the only places for seller IDs.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 8 database until it is upgraded.
   Git ignores the database and no job uploads it, but a backup of it does contain seller IDs.

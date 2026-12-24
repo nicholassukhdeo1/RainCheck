@@ -275,7 +275,7 @@ The command checks one Yahoo brand ID per run, or every configured brand with `-
 RC-24b2 moved the database from schema version 5 to 6 by adding three tables, `watch_runs`, `watch_run_listings`, and `watch_gate_results`.
 RC-24c1 moves it from 6 to 7 by adding one more, `watch_emailed_listings`, which remembers which listings the bids email already sent.
 RC-34a moves it from 7 to 8 by adding `website_listings`, `website_first_added`, and `website_state`, which hold what the local website shows.
-RC-34d1 moves it from 8 to 9 by adding the `bid_count` column to `website_listings` and the `website_sellers` table, which stays empty until RC-34d2.
+RC-34d1 moves it from 8 to 9 by adding the `bid_count` column to `website_listings` and the `website_sellers` table, which the seller lookup fills (RC-34d2).
 Nothing else in the database changes.
 Version 9 code refuses an older database and older code refuses version 9, so a mismatch fails loudly instead of corrupting anything.
 A version 5 database reaches 9 in one run of `src/db.py`, and a version 8 database (your Mac) needs only the last step.
@@ -316,7 +316,7 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-Your Mac has been at version 8 since 2026-12-23, so these steps take it from 8 to 9.
+Your Mac was upgraded from version 8 to 9 on 2026-12-23 with these steps, so they are done.
 Do them once, and not between 18:30 (19:30 in summer) and the end of that day's check.
 The hourly runner and the website both use the main checkout, so pulling the new code first would make every start of the runner fail its database check and send an email, and the website could not read the listings.
 Run these in order:
@@ -497,7 +497,7 @@ A name that does not exist is reported by email and nothing runs until you fix i
 
 ## The website on your Mac (RC-34b)
 
-A bare page of every listing that passed the checks and is still open for bidding: its photo, price, number of bids, countdown, and seller rating.
+A bare page of every listing that passed the checks and is still open for bidding: its photo, price, number of bids, countdown, and seller.
 A menu named `Order` at the top sorts the page (RC-34d1):
 
 | Choice | First |
@@ -522,6 +522,31 @@ A photo may carry one box in its top right corner:
 - `uncertain`: the latest good read of its brand did not find the listing, and its end time has not come.
 
 When a countdown reaches zero it says `May have ended`, because a late bid can move the end, and the listing leaves the page 15 minutes later.
+
+### Seller names and reviews (RC-34d2)
+
+Under each listing are the seller's username, then the number of reviews and the score, such as `(1,250) 99.8%`.
+Both lines link to the seller's Yahoo page.
+A long username is cut with `…`, and holding the pointer over it shows the whole name.
+A seller who has not been looked up shows only the score, as do flea market listings.
+Yahoo masks the name of a seller without a nickname on every page, so that seller stays as `abc********`.
+
+Names appear after the next daily check; no database upgrade is needed beyond version 9.
+An open page shows them after a reload or after its next price update.
+
+The daily runner starts `src/seller_lookup.py` after the watch job, only when the day's email left, no brand waits for a retry, and `RAINCHECK_DRY_RUN` is off.
+It also asks Yahoo for nothing if a brand failed in the latest read, if the daily check is due, or while something else is reading Yahoo.
+So there is no lookup on a day that gives a brand up, and a run of `watch_run.py` by hand starts none.
+
+- It opens one auction page per seller, 5 seconds apart, at most 40 a night, and starts none after 10 minutes, so many new sellers take several nights.
+- New sellers come first, then those read at least 6.5 days ago.
+- A page that is gone or cannot be used skips that seller, and the third such page in a row ends the lookup.
+- Any other error ends it at once, with no second try.
+- The next price update waits 30 minutes after a lookup, or one hour if Yahoo's answers ended it.
+
+A seller is forgotten when their last listing leaves the page.
+A failed lookup sends no email and changes nothing else; it is only in `runner.log`, between `start sellers` and `end sellers`, with a last line such as `sellers read=12 skipped=1 left=0 result=ok`.
+The result is `ok`, `stopped` (40 pages or 10 minutes), `yahoo_error`, `busy`, `not_ready`, or `failed` (the database or `yahoo.lock`).
 
 ### Updating the prices (RC-34c)
 
@@ -622,6 +647,7 @@ src/
   lambda_handler.py                # scheduled AWS entry point
   local_runner.py                  # local daily runner started by macOS launchd
   website_server.py                # local website of everything still open, also kept running by launchd
+  seller_lookup.py                 # usernames and review counts for the website, after the daily email
   watch/                           # watch pipeline rules, including the website's rows and page
   state_files.py                   # small JSON files the runner and its jobs keep
                                    # (the locks, including yahoo.lock, are in local_runner.py)

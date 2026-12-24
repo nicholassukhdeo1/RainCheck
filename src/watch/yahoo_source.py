@@ -7,11 +7,13 @@ from functools import partial
 import json
 import logging
 import time
+import unicodedata
 from typing import Annotated, TypeVar
 from urllib.parse import quote
 
 from bs4 import BeautifulSoup
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, WrapValidator
+import requests
 
 import http_retry
 from watch.listing import AuctionId, Category, Listing, NonBlankText, NonNegativeInt, PositiveInt, Title, is_rating
@@ -36,12 +38,25 @@ MAX_PAGES = 5
 YAHOO_TIMEOUT_SECONDS = 30
 PAGE_PAUSE_SECONDS = 1.0
 LISTING_PATH = ("props", "pageProps", "initialState", "search", "items", "listing", "items")
+# An auction's own page has its seller's username and reviews, which the lists mask or leave out (RC-34d).
+SELLER_PATH = ("props", "pageProps", "initialState", "item", "detail", "item", "seller")
+USERNAME_MAX_CHARS = 100
 AUCTION_URL_PREFIX = "https://auctions.yahoo.co.jp/jp/auction/"
 FLEAMARKET_URL_PREFIX = "https://paypayfleamarket.yahoo.co.jp/item/"
 
 
 class YahooSourceError(Exception):
     """Yahoo did not return a page this source understands."""
+
+
+class SellerPageError(YahooSourceError):
+    """One auction page has no usable details of its seller, so the lookup skips that seller."""
+
+
+@dataclass(frozen=True)
+class SellerDetails:
+    name: str
+    review_count: int
 
 
 @dataclass(frozen=True)
@@ -253,16 +268,20 @@ def _warn_if_sort_metadata_changed(parent: dict) -> None:
         logger.warning("Yahoo page metadata sort is not bid count descending")
 
 
-def _parse_page(html: str) -> tuple[ParsedPage, bool]:
+def _next_data(html: str):
+    """The data Yahoo embeds in a page for its own scripts."""
     soup = BeautifulSoup(html, "html.parser")
     script = soup.find("script", id="__NEXT_DATA__")
     if script is None or script.string is None or not script.string.strip():
         raise YahooSourceError("Yahoo page has no __NEXT_DATA__ script; the layout may have changed")
     try:
-        data = json.loads(script.string)
+        return json.loads(script.string)
     except json.JSONDecodeError as error:
         raise YahooSourceError("Yahoo __NEXT_DATA__ is not valid JSON") from error
 
+
+def _parse_page(html: str) -> tuple[ParsedPage, bool]:
+    data = _next_data(html)
     dotted_path = ".".join(LISTING_PATH)
     node = data
     parent = None
@@ -338,6 +357,59 @@ def _parse_page(html: str) -> tuple[ParsedPage, bool]:
 
 def parse_page(html: str) -> ParsedPage:
     return _parse_page(html)[0]
+
+
+def _clean_username(raw: str) -> str:
+    """A username is a stranger's text: keep only what can be seen, on one line, and not too much of it."""
+    kept = []
+    for character in raw:
+        kind = unicodedata.category(character)
+        if kind in ("Cc", "Zl", "Zp"):
+            kept.append(" ")
+        # direction marks, zero-width characters, and others that are invisible or invalid
+        elif kind not in ("Cf", "Cs", "Co", "Cn"):
+            kept.append(character)
+    return " ".join("".join(kept).split())[:USERNAME_MAX_CHARS]
+
+
+def _is_count(value: object) -> bool:
+    return type(value) is int and value >= 0  # type(), because True is an int too
+
+
+def _seller_details(html: str, seller_id: str) -> SellerDetails:
+    try:
+        node = _next_data(html)
+    except YahooSourceError:
+        raise SellerPageError("no page data") from None
+    for key in SELLER_PATH:
+        node = node.get(key) if isinstance(node, dict) else None
+    # the page must be about the seller we asked for, or a name would be stored under the wrong ID
+    if not isinstance(node, dict) or node.get("aucUserId") != seller_id:
+        raise SellerPageError("no seller data")
+    rating = node.get("rating")
+    points = rating.get("ult") if isinstance(rating, dict) else None
+    good, bad = (points.get("goodPoint"), points.get("badPoint")) if isinstance(points, dict) else (None, None)
+    raw_name = node.get("displayName")
+    name = _clean_username(raw_name) if isinstance(raw_name, str) else ""
+    if not (name and _is_count(good) and _is_count(bad)):
+        raise SellerPageError("unusable seller data")
+    # good plus bad is the number of reviews; Yahoo's other totals are good minus bad
+    return SellerDetails(name, good + bad)
+
+
+def fetch_seller(url: str, seller_id: str) -> SellerDetails:
+    """One request for one auction page (RC-34d).
+
+    No http_retry, which would ask up to three times: when Yahoo does not answer, the lookup stops.
+    Raises SellerPageError for a page to skip; every other error means the lookup should end.
+    """
+    response = requests.get(url, timeout=YAHOO_TIMEOUT_SECONDS, allow_redirects=False)
+    if response.status_code in (404, 410):
+        raise SellerPageError("the auction page is gone")
+    # raise_for_status would let a redirect or an empty 204 through
+    if response.status_code != 200:
+        raise YahooSourceError("Yahoo did not return the auction page")
+    return _seller_details(response.content.decode("utf-8", errors="replace"), seller_id)
 
 
 def _read_pages(build_url, max_pages: int, sleep) -> SourceResult:

@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS watch_emailed_listings (
 );
 
 -- website_listings: what the local website shows (RC-34), one row per brand and listing.
--- A seller ID here is deleted with its row and never printed.
+-- A seller ID here is deleted with its row and never printed; website_sellers holds seller IDs too.
 -- missing = 1 means the brand's latest good read did not find the listing.
 CREATE TABLE IF NOT EXISTS website_listings (
     yahoo_brand_id  TEXT NOT NULL,
@@ -195,7 +195,7 @@ CREATE TABLE IF NOT EXISTS website_state (
 );
 
 -- website_sellers: names and review counts for the website (RC-34d). Seller IDs; never printed.
--- Empty until the seller lookup (RC-34d2), which also deletes a seller with their last listing.
+-- Filled by src/seller_lookup.py. A row is deleted with the seller's last row in website_listings.
 CREATE TABLE IF NOT EXISTS website_sellers (
     seller_id     TEXT PRIMARY KEY NOT NULL,
     name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),

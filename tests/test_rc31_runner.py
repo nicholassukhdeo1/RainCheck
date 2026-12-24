@@ -85,11 +85,16 @@ class InProcessWatch:
     def __init__(self, lr):
         self.lr = lr
         self.jobs = []
+        self.lookups = []  # the seller lookup's starts (RC-34d2), kept apart from the watch jobs
         self.outputs = []
 
     def __call__(self, job):
         import watch_run
 
+        if str(job.argv[1]).endswith("seller_lookup.py"):
+            # test_rc34d2_runner.py runs the real lookup; here it only has to be the last thing of a good day
+            self.lookups.append(job)
+            return self.lr.JobResult(exit_code=0, timed_out=False, output_tail="")
         self.jobs.append(job)
         argv = [str(part) for part in job.argv]
         assert argv[0] == sys.executable and argv[1].endswith("watch_run.py"), argv
@@ -176,6 +181,7 @@ def test_rc31_c3_c4_c6_the_next_start_recovers_the_lost_brand_and_emails_it_as_a
     assert read_json(failed_path(settings)) == {"yahoo_brand_ids": [RICK]}
     assert not retry_stamp(settings).exists()
     assert len(world.execute.jobs) == 1  # the retry never starts in the same attempt
+    assert world.execute.lookups == []  # no seller lookup while a brand waits (RC-34d2)
 
     world.recover(RICK)
     mark = len(world.yahoo.calls)
@@ -188,11 +194,13 @@ def test_rc31_c3_c4_c6_the_next_start_recovers_the_lost_brand_and_emails_it_as_a
     assert sentence in html_facts(retry.html).text
     assert ids_in(retry.text) == ["r1", "r2", "r3", "r4"]
     assert retry_stamp(settings).exists() and not failed_path(settings).exists()
+    assert len(world.execute.lookups) == 1  # after the retry that read the last brand (RC-34d2)
 
     mark = len(world.yahoo.calls)
     assert world.start(dec22(21, 0)) == 0
     assert world.requests_since(mark) == []
     assert len(world.listing_emails) == 2
+    assert len(world.execute.lookups) == 1
 
 
 def test_rc31_c5_a_listing_emailed_in_the_first_run_is_not_in_the_retry_even_when_both_brands_find_it(world):

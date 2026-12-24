@@ -9,6 +9,7 @@ It opens the file read-only and runs one SQL file per question from `src/sql/`.
 The agents wrote those queries and they were reviewed, as recorded in Amendment 1 of the RC-22 spec.
 It honors `RAINCHECK_DB_PATH` like the jobs, and it needs a schema version 9 database.
 An older database must be upgraded first; see [Upgrading a database to schema version 9](../README.md#upgrading-a-database-to-schema-version-9).
+No report reads the website tables, so no seller ID or username appears in one.
 
 ```bash
 python3 src/reports.py report --min-deals 2 --since 2026-10-01

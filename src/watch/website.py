@@ -14,6 +14,8 @@ from watch.listing import Listing, is_rating
 
 # A late bid can move an auction's end, so a row stays a little after it. A chosen margin, not a Yahoo rule.
 EXPIRY_GRACE = timedelta(minutes=15)
+# A seller is looked up about once a week: half a day less, because the check does not end at the same minute each day.
+SELLER_REFRESH_AFTER = timedelta(days=6, hours=12)
 
 
 @dataclass(frozen=True)
@@ -156,6 +158,46 @@ def most_wanted(listings) -> list:
     return scored + [row for row in listings if row["bid_count"] is None]
 
 
+# ---- Which sellers to look up (RC-34d) -------------------------------------------------------------
+
+AUCTION_PAGE_URL = "https://auctions.yahoo.co.jp/jp/auction/"
+
+
+def _is_linkable_id(seller_id: str | None) -> bool:
+    # ASCII letters and digits only, so the ID cannot change what an address means
+    return seller_id is not None and re.fullmatch(r"[A-Za-z0-9]+", seller_id) is not None
+
+
+def sellers_to_read(rows, now: datetime) -> list[tuple[str, str]]:
+    """
+    (seller ID, address of one auction of theirs) for every seller who is due, in the order to read them.
+
+    rows holds db.get_website_seller_rows(). The caller caps how many it reads.
+    """
+    latest = {}  # seller ID -> (how late the listing ends, its row)
+    for row in rows:
+        end = None if row["end_time"] is None else datetime.fromisoformat(row["end_time"])
+        # only an auction that is open and that the latest read found; a flea market page is another kind
+        if row["missing"] or (end is not None and end <= now) or not row["url"].startswith(AUCTION_PAGE_URL):
+            continue
+        if not _is_linkable_id(row["seller_id"]):
+            continue
+        # the listing that ends last is the least likely to be gone; one without an end time is used last
+        key = (end is not None, 0 if end is None else end.timestamp(), row["url"])
+        if row["seller_id"] not in latest or key > latest[row["seller_id"]][0]:
+            latest[row["seller_id"]] = (key, row)
+
+    due = []
+    for seller_id, (key, row) in latest.items():
+        read_at = None if row["read_at"] is None else datetime.fromisoformat(row["read_at"])
+        if read_at is None:
+            # among new sellers, latest ending first, because those pages are the least likely to be gone
+            due.append(((0, -key[1], seller_id), seller_id, row["url"]))
+        elif now - read_at >= SELLER_REFRESH_AFTER:
+            due.append(((1, read_at.timestamp(), seller_id), seller_id, row["url"]))
+    return [(seller_id, url) for _, seller_id, url in sorted(due)]
+
+
 # ---- The page (RC-34b) -----------------------------------------------------------------------------
 
 SELLER_URL = "https://auctions.yahoo.co.jp/seller/"
@@ -184,6 +226,7 @@ a:not([href]){color:inherit;text-decoration:none}
 .time{display:flex;align-items:center;gap:4px}
 .time svg{flex:none;color:#6c6a69}
 .left{color:#e9173d;font-variant-numeric:tabular-nums}
+.seller span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 select{font:inherit;color:inherit;margin-left:6px;padding:3px 26px 3px 8px;border:1px solid #ccc;border-radius:3px;appearance:none;background:linear-gradient(45deg,transparent 50%,#6c6a69 50%) right 13px center/5px 5px no-repeat,linear-gradient(135deg,#6c6a69 50%,transparent 50%) right 8px center/5px 5px no-repeat #fff}
 """
 
@@ -405,18 +448,20 @@ def _box(row, end: datetime | None, now: datetime) -> str:
 
 
 def _seller_html(row) -> str:
+    """The seller's paragraph: two lines once the username is known (RC-34d), otherwise one."""
     rating = row["seller_rating"] if row["seller_rating"] and is_rating(row["seller_rating"]) else None
     seller_id = row["seller_id"]
-    # ASCII letters and digits only, so the ID cannot change what the address means
-    linked = (
-        seller_id is not None
-        and re.fullmatch(r"[A-Za-z0-9]+", seller_id) is not None
-        and not row["url"].startswith(FLEA_MARKET_URL)
-    )
+    linked = _is_linkable_id(seller_id) and not row["url"].startswith(FLEA_MARKET_URL)
+    if linked and row["seller_name"] is not None:
+        name = escape(row["seller_name"])
+        numbers = f"({row['review_count']:,})" + (f" {escape(rating)}" if rating else "")
+        # a span, not a div, because the script treats every div as a listing. title shows a cut name in full
+        content = f'<span title="{name}">{name}</span>{numbers}'
+        return f'<p class="seller">{_link(SELLER_URL + seller_id, content)}</p>'
     words = f"Seller {rating}" if rating else "Seller"
     if linked:
-        return _link(SELLER_URL + seller_id, escape(words))
-    return escape(words) if rating else "Seller unknown"
+        return f"<p>{_link(SELLER_URL + seller_id, escape(words))}</p>"
+    return f"<p>{escape(words) if rating else 'Seller unknown'}</p>"
 
 
 def _bids(count: int | None) -> str:
@@ -449,6 +494,6 @@ def _listing_html(row, end, now, safe_listing_url, safe_image_url, *, ending: in
         f'<p class="price" title="{read}">¥{row["price_yen"]:,}</p>\n'
         f"<p>{_bids(row['bid_count'])}</p>\n"
         f'<p class="time">{CLOCK}{time_left}</p>\n'
-        f"<p>{_seller_html(row)}</p>\n"
+        f"{_seller_html(row)}\n"
         "</div>"
     )
