@@ -1,6 +1,6 @@
 # RC-35: Sold listings with their final price
 
-**Status:** Draft, all questions answered, waits for Nick's approval
+**Status:** Approved by Nick on 2026-12-24
 **Backlog item:** RC-35, which `docs/BACKLOG.md` gets with the first pull request
 
 ## Summary
