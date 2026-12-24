@@ -1691,6 +1691,59 @@ def get_website_rows() -> list[dict]:
     return [dict(row) for row in rows]
 
 
+# what the sold page shows of a sale; fixed text, never from outside
+_SOLD_PAGE_COLUMNS = (
+    "auction_id, yahoo_brand_id, brand_name, title, image_url, price_yen, bid_count, sold_at, page_size"
+)
+
+
+def get_sold_page(
+    brand_id: str | None, order: str, offset: int, limit: int, *, most_wanted
+) -> tuple[list[dict], dict]:
+    """
+    One page of sales in the chosen order, and brand ID -> (name, number of sales) of every brand (RC-35b).
+
+    brand_id None is every brand. order is a choice of the sold page's menu; most_wanted is the rule for "wanted"
+    (watch.website.most_wanted). Every order sorts all of the brand's sales before the page is cut.
+    It all comes from one read, so a sale stored meanwhile cannot make the parts disagree.
+    The connection is closed before this returns, because an open read can block a save.
+    """
+    with closing(get_read_only_connection()) as conn:
+        conn.execute("BEGIN")  # without it, each SELECT would see the database of its own moment
+        if order == "wanted":
+            # the rule ranks every sale against the others, so it gets them all, but only the columns it needs.
+            # they come latest first, which is how it leaves equal ones
+            every = conn.execute(
+                "SELECT auction_id, price_yen, bid_count FROM website_sold WHERE ? IS NULL OR yahoo_brand_id = ? "
+                "ORDER BY sold_at DESC, auction_id",
+                (brand_id, brand_id),
+            ).fetchall()
+            rows = [
+                conn.execute(
+                    f"SELECT {_SOLD_PAGE_COLUMNS} FROM website_sold WHERE auction_id = ?",
+                    (row["auction_id"],),
+                ).fetchone()
+                for row in most_wanted(every)[offset:offset + limit]
+            ]
+        else:
+            # the orders are fixed here and the value only picks one. "recent" picks none, so the time decides
+            rows = conn.execute(
+                f"SELECT {_SOLD_PAGE_COLUMNS} FROM website_sold WHERE ? IS NULL OR yahoo_brand_id = ? "
+                "ORDER BY CASE ? WHEN 'highest' THEN -price_yen WHEN 'lowest' THEN price_yen "
+                "WHEN 'most' THEN -bid_count WHEN 'fewest' THEN bid_count END, sold_at DESC, auction_id "
+                "LIMIT ? OFFSET ?",
+                (brand_id, brand_id, order, limit, offset),
+            ).fetchall()
+        # with one MAX, SQLite takes brand_name from that row, so a renamed brand shows its latest name
+        counts = conn.execute(
+            "SELECT yahoo_brand_id, brand_name, COUNT(*) AS sales, MAX(sold_at) FROM website_sold GROUP BY yahoo_brand_id"
+        ).fetchall()
+    return (
+        [dict(row) for row in rows],
+        {row["yahoo_brand_id"]: (row["brand_name"], row["sales"]) for row in counts},
+    )
+
+
 def get_website_seller_rows() -> list[dict]:
     """Every listing with a seller ID, and when that seller was last looked up, or None (RC-34d)."""
     with closing(get_read_only_connection()) as conn:

@@ -16,8 +16,8 @@ import pytest
 
 from rc34b_helpers import NOW, ROOT, auction_ids, parse, row
 
-ENDING, WANTED = "Ending soonest", "Most wanted"
-HIGHEST, LOWEST, MOST, FEWEST = "Highest price", "Lowest price", "Most bids", "Fewest bids"
+ENDING, WANTED = "ending soonest", "most wanted"  # lowercase since D124 (RC-35b)
+HIGHEST, LOWEST, MOST, FEWEST = "highest price", "lowest price", "most bids", "fewest bids"
 CHOICES = [WANTED, ENDING, HIGHEST, LOWEST, MOST, FEWEST]  # as the menu lists them
 KEY = "raincheck-order"
 
@@ -48,7 +48,7 @@ def mixed_rows():
     return [listing(name, *values) for name, values in MIXED.items()]
 
 
-def moments(html, *steps, storage=None, now=NOW, broken_images=False):
+def moments(html, *steps, storage=None, now=NOW, broken_images=False, url=None):
     """The page's script in Node: one moment after loading, then one after each step (see rc34b_dom.js)."""
     node = shutil.which("node")
     if node is None:
@@ -57,7 +57,7 @@ def moments(html, *steps, storage=None, now=NOW, broken_images=False):
         [node, str(ROOT / "tests" / "rc34b_dom.js")],
         input=json.dumps({
             "html": html, "now": int(now.timestamp() * 1000), "steps": list(steps),
-            "brokenImages": broken_images, "storage": {} if storage is None else storage,
+            "brokenImages": broken_images, "storage": {} if storage is None else storage, "url": url,
         }),
         capture_output=True, text=True, timeout=60,
     )
