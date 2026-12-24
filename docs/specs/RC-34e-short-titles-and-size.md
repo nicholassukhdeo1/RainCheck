@@ -1,6 +1,6 @@
 # RC-34e: Short titles and sizes on the website
 
-**Status:** Waiting for Nick's approval
+**Status:** Approved by Nick on 2026-12-23
 **Backlog item:** RC-34 in `docs/BACKLOG.md`, which gets a line for this piece
 
 ## Summary
