@@ -1,6 +1,6 @@
 # RC-35: Sold listings with their final price
 
-**Status:** Draft, waits for Nick's approval and the answers under "Open questions"
+**Status:** Draft, waits for Nick's approval and the answer under "Open questions"
 **Backlog item:** RC-35, which `docs/BACKLOG.md` gets with the first pull request
 
 ## Summary
@@ -21,7 +21,8 @@ Listings that end normally are lost too: `plan_changes` in `src/watch/website.py
 | D123 | Sold listings have a "sold" box and are seen only through a "Sold listings" filter; the normal page shows only what is open |
 | D123 | Every sold listing goes in, also one that ends at its normal time, and it is kept forever |
 | D123 | A listing that ends without a bid is not sold |
-| D118 | Auction pages are opened only after the daily check, never by a price update (see Open question 2) |
+| D123 | A listing is sold when Yahoo shows its `SOLD` banner, also when it ended early |
+| D118 | Auction pages are opened only after the daily check, never by a price update (see the open question) |
 
 Nick accepted these costs: one extra page per ended listing, a list of over 1,000 within a couple of months, and old photos that Yahoo may take down.
 
@@ -54,8 +55,8 @@ RC-34e2 must be merged before it.
 | --- | --- |
 | Fields of a closed page: `status`, `price`, `taxinPrice`, `bids`, `endTime`, `bidorbuy` | Seen on **one** page, a "buy it now" sale |
 | The lists' `price` includes tax | Known: `docs/specs/RC-07-yahoo-parsing.md` found it 1.1 times the price before tax wherever the seller charges tax |
-| How a closed page without bids, or a cancelled auction, looks in this data | **Not known** |
-| Whether a closed page names a winner | Not known; `docs/specs/RC-18-auction-completion-feasibility.md` found no visible label |
+| When Yahoo draws its red `SOLD` banner | Known: read from the public code of Yahoo's page, see below |
+| How a closed page without bids, or a cancelled auction, looks in this data | Known only from that code; no such page has been seen |
 | How long a closed page stays | Yahoo's guide, as recorded in RC-18: up to five years with a buyer, 120 days without one, and possibly shorter |
 | An auction ID is never reused after a sale | Yahoo's guide, as recorded in RC-18: only a relisting without bidders keeps its ID |
 
@@ -66,8 +67,15 @@ They were not tested by RainCheck, so the design also survives a page that is go
 
 1. `endTime` is text with a time zone, such as `2026-12-24T14:07:28+09:00`.
 2. `price` equals `bidorbuy` (91500) for the "buy it now" sale.
-3. No field names a sale or a cancellation outright.
-   `highestBidders` lists one bidder there, but whether a cancelled auction empties it is not known.
+3. The page's data says what Yahoo's `SOLD` banner says, as Nick suggested.
+
+**Yahoo's own rule for the banner,** from the code of its auction page on 2026-12-24:
+
+- `status` is one of `open`, `closed`, `cancelled`, and `inspected`.
+- An auction that is `closed` or `cancelled` gets the banner `SOLD` if `highestBidders.bidder` lists at least one bidder, and otherwise the banner `開催終了` (ended).
+
+RainCheck reads these two fields instead of the banner's picture, because the banner is drawn from them and a picture's label can change with any redesign.
+It differs in one point: a `cancelled` auction is never a sale here, even with a bidder, because nobody bought it.
 
 ## Design: how a listing ends (RC-35a)
 
@@ -88,17 +96,16 @@ If an ended listing is found open again, for example after a late bid extended i
 
 | The page | What happens |
 | --- | --- |
-| `closed` with at least 1 bid | **Sold:** stored, and its rows leave `website_listings` in the same transaction (for early ends see Open question 1) |
-| `closed` with 0 bids | Its rows are deleted and nothing is stored |
+| `closed` with a highest bidder, where Yahoo shows `SOLD` | **Sold:** stored, and its rows leave `website_listings` in the same transaction, however early it ended |
+| `closed` without a highest bidder, or `cancelled` | Its rows are deleted and nothing is stored |
 | `open` | Nothing changes: an `uncertain` listing stays `uncertain`, and an ended one is read again the next night |
 | Gone (404 or 410), about another auction, another `status`, or a needed value that is missing or malformed | Nothing changes, except that one failed try is counted |
 
-This rule is safe for the pages we have not seen: only the exact word `closed` with a proper bid count, price, and end time can create a sold row.
+This rule is safe for the pages we have not seen: only the exact word `closed` with a highest bidder and a proper bid count, price, and end time can create a sold row.
 A closed page that looks different is counted as a failed try and given up after 3, so it is never shown as sold.
-The one gap is a cancelled auction that still shows its bids, which is Open question 1.
 
 Every stored listing had at least 1 bid, because the gates require one.
-So nearly every ended listing should be sold, and 0 bids at the end means that the bids were withdrawn.
+So nearly every ended listing should be sold, and no highest bidder at the end means that the bids were withdrawn.
 
 ### The final price
 
@@ -288,9 +295,9 @@ From then on the database holds a history that cannot be read again later, so th
 
 ## Interfaces
 
-- `yahoo_source.AuctionPage` gets `sale`: `None` when the facts cannot be used, and otherwise a `SaleFacts` with `is_open`, `price_yen`, `bid_count`, `end_time`, and `at_buy_now_price`.
-  An open page needs only its `status`.
-- `website.sale_outcome(sale, planned_end) -> "open" | "sold" | "not_sold"` is the one place for the rule.
+- `yahoo_source.AuctionPage` gets `sale`: `None` when the facts cannot be used, and otherwise a `SaleFacts` with `is_open`, `has_buyer`, `price_yen`, `bid_count`, and `end_time`.
+  `has_buyer` is true for a closed page with a highest bidder; any page without a buyer needs only its `status`.
+- `website.sale_outcome(sale) -> "open" | "sold" | "not_sold"` is the one place for the rule.
 - `website.plan_changes` also gets each stored row's address and `page_tries`, and keeps ended rows as described.
 - `website.pages_to_read` keeps its form and returns the five steps in order, without the cap.
 - `website.sales_to_check(listing_rows, now, brands) -> set[str]` names the auctions of steps 1, 3, and 5, for which a page without usable sale facts counts as unusable.
@@ -323,16 +330,15 @@ All are tested offline with made-up pages, a fake clock, and a fake Yahoo.
 
 3. `price` 91500 with `taxinPrice` 100650 gives ¥100,650; with `taxinPrice` missing or null it gives ¥91,500.
 4. A `taxinPrice` of `"100650"`, 0, `true`, or 90000 with `price` 91500 makes the page unusable.
-5. A `status` that is missing, `"cancelled"`, `"Closed"`, or not text makes the page unusable, and so does a closed page whose `bids` is missing, negative, or not a whole number.
-6. A closed page with bids but without a proper price, or an end time without a time zone, is unusable; with 0 bids it needs neither.
+5. A `status` that is missing, `"inspected"`, `"Closed"`, or not text makes the page unusable, and so does a closed page whose `highestBidders` is missing or not an object with a list, or one with a buyer whose `bids` is missing, 0, negative, or not a whole number.
+6. A closed page with a buyer but without a proper price, or an end time without a time zone, is unusable; without a buyer it needs neither.
 
 **RC-35a: how a listing ends**
 
 7. An ended listing whose page is closed with 2 bids is stored with that page's price, bids, and end time, and with the title, photo, brand, and planned end of the row that the page showed.
 8. An `uncertain` listing sold before its planned end is stored the same way and is no longer on the normal page.
-9. A listing with bids that closed early at a price other than its "buy it now" price follows the answer to Open question 1.
-   An end is early when the page's end is more than 1 minute before the stored one, or when no end was stored.
-10. A closed page with 0 bids deletes the listing's rows and stores no sale.
+9. A listing with a buyer that closed early at a price other than its "buy it now" price is stored as sold too.
+10. A closed page without a highest bidder, and a cancelled page with or without one, delete the listing's rows and store no sale.
 11. An open page changes no listing: an `uncertain` one keeps its box, an ended one stays invisible, and both are read again the next night without a counted try.
 12. A 404, another auction's page, and an unusable page each leave the listing as it is and count one try.
     After the third, the page is not opened again; an ended row is deleted at the next save, and an `uncertain` one keeps its box until its end.
@@ -423,29 +429,7 @@ Approving the spec accepts these:
 
 ## Open questions
 
-### 1. Does every early end with bids count as sold?
-
-An auction can end early because someone bought it, because the seller accepted the highest bid, or because the seller cancelled it.
-From general knowledge of Yahoo, a seller can cancel even when there are bids; this was not checked, and we have not seen such a page.
-If it still shows its bids, it looks like a sale.
-
-**A. Every closed page with a bid is a sale.**
-
-- Strength: no real sale is lost, and the rule is one sentence.
-- Cost: a cancelled auction could enter the price history with a price that nobody paid.
-- Example: a Kapital coat at ¥12,000 with 3 bids is cancelled two days early and shows as sold for ¥12,000.
-  `planned_end_at` would let us find such rows later.
-
-**B. An early end counts only at the "buy it now" price.**
-
-- Strength: every early sale in the history is one that the page confirms.
-- Cost: a seller who accepts the highest bid early made a real sale, and it is not stored; the listing just leaves.
-- Example: the Visvim knit counts, if its page confirms the "buy it now" price, but a Number Nine shirt that its seller ended early at its highest bid of ¥30,000 would be missing for good.
-
-A fits if a complete history matters most, and B if every price in it must be real.
-Early ends seem rare, so the difference is probably a few listings a month, but that is a guess.
-
-### 2. How soon should an "uncertain" listing be settled?
+### How soon should an "uncertain" listing be settled?
 
 **A. Only by the nightly lookup, as D118 says.**
 
