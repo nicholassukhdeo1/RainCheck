@@ -428,3 +428,48 @@ The project is locked to Region `us-east-2`.
   It is merged in PR #79 and live on the Mac since 2026-12-24.
 - **RC-35b:** the sold page, its brand filter and order menu, and the link to it; both pages in lowercase (D124); no database upgrade.
   It is merged in PR #80 and live on the Mac since 2026-12-24.
+
+### RC-36: Sizes from photos, with a model that we fine-tune
+
+- **Size:** L, to be split by the planner
+- **Status:** on hold, chosen on 2026-12-24 (D125, D126, D127); there is no spec yet
+- **Waits for:** the end of CARC's maintenance, permission to use CARC for a personal project, and the AWS account.
+  Steps 1 to 3 need none of them, but the user wants to start when everything is available.
+- **Touches:** decided in the spec; probably `src/schema.sql`, `src/db.py`, `src/seller_lookup.py`, `src/watch/website.py`, `template.yaml`, and new code for the photos, the training, and the Lambda function
+- **Why:** Some listings give no size in the title or on the page, but show it on a tag in a photo.
+- **Measured on 2026-12-24:** 12 of the 92 open listings that should have a size had none, and the size was readable in the photos of 6 of them.
+  Of the other 6, 3 were a charm, a snood, and a balaclava, and 3 showed no size.
+  The Mac's built-in text reader found 3 of the 6 at the first try, and 4 after the photos were turned and enlarged.
+  That is the score to beat.
+- **The model:** one small open vision-language model that looks at a whole photo and answers with a size or "none".
+  It was chosen over two tiny models (one finds the tag, one reads it) because RainCheck will support many brands and so many kinds of tags.
+- **Where it runs:** CARC, the university's GPU cluster, trains it; the finished file goes to S3; AWS Lambda reads the new photos each night, without a GPU.
+  CARC is not part of the nightly run.
+  An EC2 machine with a GPU that shuts itself down is the fallback, only if tests show that Lambda is too slow or that a smaller file costs accuracy.
+
+**Steps**
+
+1. Build a test set of about 100 listings, with every answer checked by the user, and many photos without a size.
+   Never train on them, and keep all photos of one listing on the same side.
+2. Collect photos of a few hundred listings of all brands, including listings without bids, slowly over several days.
+3. Let a bigger AI model label them, compare with the sizes that titles give, and let the user check the disagreements and a random sample.
+4. Score two or three small models on the test set before any training, and start from the best one.
+5. Fine-tune it on CARC with LoRA, which trains a small add-on instead of the whole model.
+6. Score it on two numbers: how many sizes it finds, and how often it is wrong.
+   Also leave one brand out of the training and test on it, to see how it does on a new brand.
+7. Compare the full and the compressed model on the same test set, and compress only if the score holds.
+8. Let it write its guesses to a log for a week or two before the website shows any.
+   A size is shown only if it is a real size and the photos of the listing agree.
+
+**Rules**
+
+- A wrong size is worse than "size unknown".
+- Photos, labels that name a listing, and seller data stay out of this repository, because it is public.
+- Read Yahoo gently: one page at a time, 5 seconds apart, and never close to the daily check.
+- For each new brand, test a small set of its photos first, and train again only if the score drops.
+
+**Estimates, not measured:** a normal night has about 20 photos, which takes 3 to 22 minutes on Lambda, after the daily email is sent.
+Lambda stops after 15 minutes, so a long night needs batches.
+A training run takes 1 to 3 hours on one A100, plus the wait in CARC's queue.
+
+**Still to decide or check in the spec:** the source of the photos (step 2) and the labeling (step 3), which the user has not confirmed one by one; which model; its license; current AWS prices and limits; and when the AWS credits expire.

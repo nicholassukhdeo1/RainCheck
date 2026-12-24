@@ -30,6 +30,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   Next is RC-24c2c (one daily page for listings without a type, D81, D103), which waits until the user has checked the types for a few days.
 - RC-32, merged in [PR #69](https://github.com/nicholassukhdeo1/RainCheck/pull/69), adds Supreme: ¥25,250 or more with a bid, or over ¥20,000 with more than 20 bids, from any seller who is not banned (D105, D106, which replaces D86).
   RC-33 in `docs/BACKLOG.md`, price checks in an auction's last minutes, needs the user's decisions and a price sample first.
+  RC-36 in `docs/BACKLOG.md`, sizes from photos with a fine-tuned model, is on hold until CARC and the AWS account are available (D125 to D127).
 - RC-34 (`docs/specs/RC-34-website.md`, a website of everything still open) is approved and built in pieces.
   RC-34a, merged in [PR #70](https://github.com/nicholassukhdeo1/RainCheck/pull/70), stores what the website shows.
   RC-34b, the server and the page (`src/website_server.py`), is merged in [PR #71](https://github.com/nicholassukhdeo1/RainCheck/pull/71) and was installed on the Mac on 2026-12-23.
