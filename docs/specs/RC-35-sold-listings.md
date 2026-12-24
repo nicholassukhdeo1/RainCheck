@@ -1,6 +1,6 @@
 # RC-35: Sold listings with their final price
 
-**Status:** Draft, waits for Nick's approval and the answer under "Open questions"
+**Status:** Draft, all questions answered, waits for Nick's approval
 **Backlog item:** RC-35, which `docs/BACKLOG.md` gets with the first pull request
 
 ## Summary
@@ -22,7 +22,7 @@ Listings that end normally are lost too: `plan_changes` in `src/watch/website.py
 | D123 | Every sold listing goes in, also one that ends at its normal time, and it is kept forever |
 | D123 | A listing that ends without a bid is not sold |
 | D123 | A listing is sold when Yahoo shows its `SOLD` banner, also when it ended early |
-| D118 | Auction pages are opened only after the daily check, never by a price update (see the open question) |
+| D118 | Auction pages are opened only after the daily check, never by a price update |
 
 Nick accepted these costs: one extra page per ended listing, a list of over 1,000 within a couple of months, and old photos that Yahoo may take down.
 
@@ -429,22 +429,9 @@ Approving the spec accepts these:
 
 ## Open questions
 
-### How soon should an "uncertain" listing be settled?
-
-**A. Only by the nightly lookup, as D118 says.**
-
-- Strength: opening the website never asks for auction pages, and no more code is needed.
-- Cost: a sold listing can stay on the page as `uncertain` for up to a day, or longer after a day with a failed brand.
-- Example: the knit is bought at 20:00, after the lookup, and stays `uncertain` until about 19:00 the next day.
-
-**B. Also at the end of a price update.**
-
-- Strength: opening the website settles it within minutes, when an update is allowed.
-- Cost: it changes D118, adds up to 3 pages and about 20 seconds to an update, and needs a small third pull request (RC-35c) with its own failure rules.
-- Example: Nick opens the page at 21:00, the update no longer finds the knit, opens its page, and moves it to the sold listings.
-
-A fits if `uncertain` stays as rare as now, with one in about 100 listings, and B if an outdated listing on the page is what bothers Nick most.
-The answer does not change RC-35a or RC-35b, so B can also be added later.
+None.
+Nick chose on 2026-12-24 that an `uncertain` listing is settled once a day, by the nightly lookup, so D118 stays as it is.
+Settling it during a price update can be added later without changing RC-35a or RC-35b.
 
 ## Rollback
 
