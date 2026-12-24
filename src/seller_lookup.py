@@ -68,9 +68,11 @@ def _brands():
         return {}
 
 
-def _page_size(page, is_bag: bool) -> str | None:
+def _page_size(page, is_bag: bool, may_be_shoes: bool) -> str | None:
     try:
-        return short_title.page_size(page.description, page.size_field, page.category_name, is_bag)
+        return short_title.page_size(
+            page.description, page.size_field, page.category_name, is_bag, may_be_shoes=may_be_shoes
+        )
     except Exception as error:
         # a stranger's text that the rules cannot read is a page without a size, and the seller is still saved
         _error("could not read a size", error)
@@ -82,7 +84,7 @@ def _read_auction_pages() -> int:
     brands = _brands()
     listings = db.get_website_rows()
     todo = website.pages_to_read(listings, db.get_website_seller_rows(), started, brands=brands)
-    bags = website.bag_auction_ids(listings, brands)
+    bags, shoes = website.title_facts(listings, brands)
     read = skipped = unusable = asked = sizes = 0
     result = "ok"
     try:
@@ -107,8 +109,9 @@ def _read_auction_pages() -> int:
                 break
             # saved one by one, so stopping early keeps what was already read.
             # without the brands we cannot tell a bag, so nothing is stored that would stop a later read
-            if page is not None and brands:
-                size = _page_size(page, auction_id in bags)
+            # a page with none of the three parts stores nothing either, so that it is opened again
+            if page is not None and brands and page.has_size_parts:
+                size = _page_size(page, auction_id in bags, auction_id in shoes)
                 db.save_website_size(auction_id, size, _utc_now())
                 sizes += size is not None
             # unusable: no page, or no usable details of a seller that we expected

@@ -278,6 +278,12 @@ def is_bag(title: str, brand) -> bool:
     return kinds == {"bags"}
 
 
+def may_be_shoes(title: str, brand) -> bool:
+    """False when the title's type is clearly something else than shoes, so centimeters are no size (RC-34e2)."""
+    _, kinds = _find_types(_plain_text(title), brand)
+    return not kinds or "shoes" in kinds
+
+
 def takes_a_size(title: str, brand) -> bool:
     """False for a bag, an accessory, or an object, which get no "Size unknown" line. Unclear counts as True."""
     _, kinds = _find_types(_plain_text(title), brand)

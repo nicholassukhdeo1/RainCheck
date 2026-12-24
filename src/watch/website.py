@@ -216,16 +216,22 @@ def _rows_with_brands(listing_rows, brands):
             yield row, brand
 
 
-def bag_auction_ids(listing_rows, brands) -> set[str]:
-    """The listings that are bags, whose measurements on the auction page are their size."""
-    found = set()
+def title_facts(listing_rows, brands) -> tuple[set[str], set[str]]:
+    """
+    The auction IDs of the bags, and of the listings that may be shoes, as the titles say.
+
+    The page's size rules need both: a bag's measurements are its size, and only a shoe's size is in centimeters.
+    """
+    bags, shoes = set(), set()
     for row, brand in _rows_with_brands(listing_rows, brands):
         try:
             if short_title.is_bag(row["title"], brand):
-                found.add(row["auction_id"])
+                bags.add(row["auction_id"])
+            if short_title.may_be_shoes(row["title"], brand):
+                shoes.add(row["auction_id"])
         except Exception:
-            pass  # one strange title must not end the lookup; it is read as no bag
-    return found
+            pass  # one strange title must not end the lookup; it is read as neither
+    return bags, shoes
 
 
 def _needs_a_size(listing_rows, now: datetime, brands) -> list:

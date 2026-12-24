@@ -1692,11 +1692,18 @@ def save_website_seller(seller_id: str, name: str, review_count: int, read_at: d
 
 
 def save_website_size(auction_id: str, size: str | None, read_at: datetime) -> None:
-    """Add or replace what one auction's page said about its size (RC-34e). None: read, but no size found."""
+    """
+    Store what one auction's page said about its size (RC-34e). None: read, but no size found.
+
+    None never replaces a stored size: a later read that finds nothing says less than the one that found it.
+    The rule is in the statement, so no caller can get it wrong.
+    """
     stamp = _aware_utc(read_at, "read_at").isoformat()
     with closing(get_connection()) as conn:
         conn.execute(
-            "INSERT OR REPLACE INTO website_sizes (auction_id, size, read_at) VALUES (?,?,?)",
+            "INSERT INTO website_sizes (auction_id, size, read_at) VALUES (?,?,?) "
+            "ON CONFLICT (auction_id) DO UPDATE SET size = excluded.size, read_at = excluded.read_at "
+            "WHERE excluded.size IS NOT NULL",
             (auction_id, size, stamp),
         )
         conn.commit()

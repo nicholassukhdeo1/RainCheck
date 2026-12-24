@@ -68,6 +68,7 @@ class AuctionPage:
     description: object
     size_field: object
     category_name: object
+    has_size_parts: bool  # False: description, itemSpec, and category are all missing
 
 
 @dataclass(frozen=True)
@@ -422,6 +423,7 @@ def _auction_page(html: str, auction_id: str, seller_id: str | None) -> AuctionP
         description=item.get("description"),
         size_field=_at(item, "itemSpec", "size"),
         category_name=_at(path[-1], "name") if isinstance(path, list) and path else None,
+        has_size_parts=any(item.get(part) is not None for part in ("description", "itemSpec", "category")),
     )
 
 

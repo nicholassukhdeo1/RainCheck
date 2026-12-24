@@ -546,6 +546,7 @@ So there is no lookup on a day that gives a brand up, and a run of `watch_run.py
 - One page answers both: it gives the size and the seller's name, so a seller of such a listing costs no second page.
 - A page that is gone, is about another auction, or lacks the expected seller is skipped, and the third such page in a row ends the lookup.
 - Any other error ends it at once, with no second try.
+- So a page that always answers with an error ends each night's lookup at that page until its listing ends.
 - The next price update waits 30 minutes after a lookup, or one hour if Yahoo's answers ended it.
 
 A seller is forgotten when their last listing leaves the page, and so is a size.
@@ -567,7 +568,9 @@ The rules shorten what a seller wrote and cannot tell whether it is true.
 
 The size is the one the seller wrote, never converted.
 The first source that gives one wins: the title, then the auction page's description, Yahoo's size field, the category, and for a bag its measurements, such as `58 x 32 x 20 cm`.
-A description is read strictly: two different sizes in it, as in a size chart, give none, and the size of a model, a parcel, or another listing is never read.
+A description is read strictly: two different sizes in it, as in a size chart, give none, and the size of a model, a mannequin, a parcel, or another listing is never read, nor is an estimate such as `参考サイズ`.
+Centimeters are a size only for shoes, or when the title's type is unclear.
+A page that was read without finding a size never replaces a size stored earlier.
 Only the size is stored from a page, never the description.
 A wrong size is worse than none, so a number of a measurement, a model, a feature, or a count is not read.
 A number on its own counts only where it stands as a size, such as at the end or before the brand, a color, or `メンズ`.
