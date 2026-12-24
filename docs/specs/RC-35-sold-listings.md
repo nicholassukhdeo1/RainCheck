@@ -238,6 +238,14 @@ It becomes a constant of its own, which both pages use, and the security policy 
 A malformed or repeated value, an unknown name, or a brand without a sale and outside the config gives 404.
 A page after the last one shows `No sold listings.` with its links.
 
+### Details settled while the tests were written (RC-35b)
+
+- A page after the last one has no `Older`, and its `Newer` leads to the last page that has sales.
+  A very large page number is only such a page.
+- If the watch config cannot be read, a brand without a sale gives 404, because it is unknown then.
+- The line such as `1-1 of 1` also shows when there is only one page.
+- The CSS block in `docs/specs/RC-34-website.md` gets the `.sold` rule, so that it describes both pages.
+
 ## The daily email
 
 It does not change.
