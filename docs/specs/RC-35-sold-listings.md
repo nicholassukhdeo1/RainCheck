@@ -92,6 +92,14 @@ Three rules stay as they are.
 A row is deleted when a read finds it and it no longer passes, or when its brand leaves the config, and a flea market row is deleted 15 minutes after its end.
 If an ended listing is found open again, for example after a late bid extended it, its row is replaced and it is open again.
 
+### Details settled while the tests were written
+
+- A listing counts as ended for the lookup from 15 minutes after its end, the same moment at which the page hides it, so a late extension is not read too early.
+- A row is kept up to and including 30 days after its end, and deleted by the first save after that.
+- Only the pages of steps 1, 3, and 5 count a failed try; a failed page that was opened for a size or a seller counts none.
+- A listing whose brand has left the config is never opened for a sale, because its rows leave at the next save anyway.
+- If tonight's page gives no size, the sale takes the size that an earlier night stored.
+
 ### What a page can say
 
 | The page | What happens |
