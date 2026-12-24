@@ -88,7 +88,7 @@ def test_rc34d_c5_the_menu_is_named_order(served):
         if label.tag == "label":
             own = [c for c in label.children if isinstance(c, str)]
             names.append(" ".join(" ".join(own).split()))
-    assert "Order" in names
+    assert "order" in names  # lowercase since D124
 
 
 def test_rc34d_c5_the_menu_is_above_everything_else_and_is_not_inside_a_div(served):
@@ -426,19 +426,20 @@ POLICY = (
 
 
 def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(served):
-    def hashed(document, tag):
-        (block,) = document.all(tag)
+    def hashed(block):
         content = "".join(c for c in block.children if isinstance(c, str))
         return "'sha256-" + base64.b64encode(hashlib.sha256(content.encode("utf-8")).digest()).decode() + "'"
 
     served.store(*mixed_rows())
     answer = served.page()
     policy = answer.header("content-security-policy")
-    # RC-35b: the script of the sold page, which only handles failed photos, is named too, in either order
-    scripts = [hashed(answer.document, "script"), hashed(served.get("/sold").document, "script")]
+    # RC-35b: the sold page's two scripts, for failed photos and for its menu, are named too, in any order
+    (script,), (style,) = answer.document.all("script"), answer.document.all("style")
+    scripts = [hashed(script), *map(hashed, served.get("/sold").document.all("script"))]
+    assert len(set(scripts)) == 3
     (named,) = re.findall(r"script-src ([^;]+);", policy)
     assert sorted(named.split()) == sorted(scripts)
-    assert policy == POLICY.format(style=hashed(answer.document, "style"), script=named)
+    assert policy == POLICY.format(style=hashed(style), script=named)
 
 
 def test_rc34d_c38_nothing_the_policy_would_block_is_on_the_page_in_any_order(served):

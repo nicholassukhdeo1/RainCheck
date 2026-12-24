@@ -25,7 +25,7 @@ def test_rc34_c10_a_complete_listing_shows_photo_price_clock_countdown_and_selle
     # RC-34d1: the bids have their own line, and the order menu's words are the only others
     assert page_words(document) == "¥34,99037bids4d02:11:05Seller99.8%"
     assert [node.text for node in document.all("option")] == [
-        "Most wanted", "Ending soonest", "Highest price", "Lowest price", "Most bids", "Fewest bids",
+        "most wanted", "ending soonest", "highest price", "lowest price", "most bids", "fewest bids",
     ]
     (item,) = listings(document)
     photo, price, left, seller = item.one("a", "photo"), item.one("p", "price"), item.one("span", "left"), seller_link(item)
