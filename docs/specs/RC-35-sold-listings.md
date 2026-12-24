@@ -99,7 +99,8 @@ If an ended listing is found open again, for example after a late bid extended i
 - Only the pages of steps 1, 3, and 5 count a failed try; a failed page that was opened for a size or a seller counts none.
 - An answer that ends the lookup, such as an error 500 or a timeout, counts a try for its page as well.
   Otherwise one page that always answers with an error would stay first in line, and the sales behind it would be lost after 30 days.
-  Only a failed connection counts none, because then Yahoo was never asked.
+  A failed connection counts too, because Yahoo can drop the connection for one page only.
+  An offline Mac then costs one listing one try a night, and that listing goes last, so no sale is lost.
 - A listing whose brand has left the config is never opened for a sale, because its rows leave at the next save anyway.
 - If tonight's page gives no size, the sale takes the size that an earlier night stored.
 
@@ -397,7 +398,7 @@ All are tested offline with made-up pages, a fake clock, and a fake Yahoo.
 
 - **Empty results:** without a page to read, no request is made, as today.
 - **`None` or missing values:** a listing without a stored end time is deleted when a read does not find it, as today, so it is stored as sold only if a page opened for another reason says so.
-- **Network failure:** the lookup ends as today, earlier sales stay, and one try is counted for the sale's page that failed, unless there was no connection at all.
+- **Network failure:** the lookup ends as today, earlier sales stay, and one try is counted for the sale's page that failed.
 - **Yahoo changes its page:** each night costs three requests and counts one try for each of three listings.
   Different listings come first each night, so a change that is fixed within a few weeks loses few or no sales.
 - **Duplicates:** a second reading of the same auction replaces the sale, so there is never more than one.

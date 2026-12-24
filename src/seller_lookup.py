@@ -19,7 +19,6 @@ import sys
 import time
 
 from dotenv import load_dotenv
-import requests
 
 import db
 import local_runner
@@ -132,8 +131,8 @@ def _read_auction_pages() -> int:
                 _error("could not read an auction page", error)
                 result = "yahoo_error"
                 # a page that always errs would otherwise stay first in line and hold up every sale behind it.
-                # without a connection Yahoo was never asked, so that says nothing about the page
-                if auction_id in sales and not isinstance(error, requests.ConnectionError):
+                # a failed connection counts too, because Yahoo can drop it for one page only
+                if auction_id in sales:
                     db.add_page_try(auction_id)
                 break
             # saved one by one, so stopping early keeps what was already read.

@@ -560,7 +560,7 @@ So there is no lookup on a day that gives a brand up, and a run of `watch_run.py
 - One page answers everything: it says whether the auction sold, and gives the size and the seller's name, so none of them costs a second page.
 - A page that is gone, is about another auction, or lacks what was needed from it (the expected seller, or how the auction stands) is skipped, and the third such page in a row ends the lookup.
 - Any other error ends it at once, with no second try.
-- An error also counts one failed try for an `uncertain` or ended listing's page, unless there was no connection at all.
+- An error also counts one failed try for an `uncertain` or ended listing's page, also when the connection failed.
   So such a page that always answers with an error goes last from the next night, and is given up after 3 tries.
 - A page opened only for a size or a seller counts no try, so one that always answers with an error ends each night's lookup there until its listing ends.
 - The next price update waits 30 minutes after a lookup, or one hour if Yahoo's answers ended it.
@@ -589,7 +589,7 @@ It does not include shipping.
 | Gone, about another auction, or something that RainCheck does not know | Nothing changes, except that one failed try is counted |
 
 A page is given up after 3 failed tries.
-An error that ends the lookup, such as an error 500 or a timeout, counts a try for its page too, but a failed connection does not.
+An error that ends the lookup, such as an error 500 or a timeout, counts a try for its page too, and so does a failed connection.
 An ended listing waits at most 30 days, for example when the Mac was off.
 Flea market pages do not say how a sale ended, so those listings leave 15 minutes after their end as before.
 

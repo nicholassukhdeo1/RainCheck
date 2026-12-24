@@ -274,25 +274,26 @@ def test_rc35a_c12_three_unusable_sale_pages_in_a_row_end_the_lookup(nightly):
     assert tries(nightly.db) == {"a0": 1, "a1": 1, "a2": 1, "a3": 0, "a4": 0}
 
 
-# without a connection the page was never asked, so only then no try is counted
-@pytest.mark.parametrize("answer, counted", [
-    (500, 1), (429, 1), (403, 1), (302, 1), (requests.ReadTimeout("made-up"), 1),
-    (requests.ConnectionError("made-up"), 0), (requests.ConnectTimeout("made-up"), 0),
+# also a failed connection: Yahoo can drop it for one page only, which would hold up the others
+@pytest.mark.parametrize("answer", [
+    500, 429, 403, 302, requests.ReadTimeout("made-up"), requests.ConnectionError("made-up"),
+    requests.ConnectTimeout("made-up"),
 ], ids=["500", "429", "403", "302", "read-timeout", "connection", "connect-timeout"])
-def test_rc35a_c25_an_error_ends_the_lookup_and_keeps_earlier_sales(nightly, answer, counted):
+def test_rc35a_c25_an_error_ends_the_lookup_and_keeps_earlier_sales(nightly, answer):
     nightly.store(*(ending(f"a{number}", number, after=-(20 - number) * HOUR) for number in range(3)))
     nightly.auctions.script = [sold_page(0), answer]
     done = nightly.run()
     assert asked(nightly) == ["a0", "a1"]
     assert (done.code, done.sold, done.result) == (1, 1, "yahoo_error")
     assert set(sold(nightly.db)) == {"a0"}
-    assert tries(nightly.db) == {"a1": counted, "a2": 0}
+    assert tries(nightly.db) == {"a1": 1, "a2": 0}
     assert instant(state_of(nightly.db)["next_update_at"]) == nightly.clock.now + timedelta(hours=1)
 
 
-def test_rc35a_c25_a_page_that_always_errs_does_not_hold_up_the_sales_behind_it(nightly):
+@pytest.mark.parametrize("answer", [500, requests.ConnectionError("made-up")], ids=["500", "dropped"])
+def test_rc35a_c25_a_page_that_always_errs_does_not_hold_up_the_sales_behind_it(nightly, answer):
     nightly.store(*(ending(f"a{number}", number, after=-(20 - number) * HOUR) for number in range(3)))
-    answer_with(nightly, "a0", 500)
+    answer_with(nightly, "a0", answer)
     for number in (1, 2):
         answer_with(nightly, f"a{number}", sold_page(number))
     assert nightly.run().sold == 0
