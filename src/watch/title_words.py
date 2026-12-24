@@ -15,7 +15,8 @@ Every list is a tuple, not a dict or a set, so that a word entered twice is seen
 FILLER = (
     "archive", "vintage", "rare", "japan", "label", "online", "collection", "genuine", "authentic", "new", "used",
     "mint", "size", "color", "lnv", "invoice", "brother", "the", "of", "and", "with", "by", "standard",
-    "superfine", "dmgd", "inc",
+    "superfine", "dmgd", "inc", "brand", "made", "men", "mens", "men's", "limited", "edition", "free", "shipping",
+    "inch",
     # size words, which the size line shows
     "xxxl", "xxl",
     "新品未使用", "新品同様", "新品", "未使用品", "未使用", "超激レア", "超レア", "激レア", "希少", "極美品", "美品",
@@ -26,6 +27,21 @@ COLORS = (
     "black", "white", "navy", "beige", "gray", "grey", "red", "blue", "green", "khaki", "olive", "brown", "cream",
     "silver", "gold", "yellow", "pink", "purple", "orange", "charcoal", "natural", "indigo",
     "mbk",  # matte black
+    # never shown anyway, but a number beside a color is a size ("黒 2")
+    "ブラック", "ホワイト", "ネイビー", "ベージュ", "グレー", "レッド", "ブルー", "グリーン", "カーキ", "オリーブ", "ブラウン",
+    "イエロー", "ピンク", "パープル", "オレンジ", "チャコール", "インディゴ", "黒", "白", "赤", "青", "紺", "緑", "灰", "茶",
+)
+
+# A number before one of these, or before the brand or a color, stands as a size ("2 メンズ").
+# The last three begin like a counter below (本 counts long things, 人 people), so they are looked for first.
+AFTER_A_SIZE = ("メンズ", "mens", "日本製", "古着", "中古", "美品", "新品", "本物", "本革", "人気")
+
+# A number before one of these counts something or names a feature, so it is no size ("5 Panel", "3枚").
+COUNTED = (
+    "円", "%", "点", "回", "年", "期", "着", "本", "枚", "個", "つ", "万", "千", "月", "日", "代", "色", "割", "倍", "件",
+    "時", "週", "目", "歳", "番", "人", "cm", "mm", "panel", "pocket", "button", "hole", "tone", "way", "owner", "set",
+    "pack", "layer", "line", "tuck", "pleat", "zip", "ポケット", "ボタン", "ホール", "トーン", "オーナー", "セット",
+    "タック", "ライン", "ジップ", "パネル", "ウェイ", "レイヤー",
 )
 
 # Brands that sellers write so that a search finds them. They are never shown, and mark a stuffed title.
@@ -43,14 +59,18 @@ TYPES = (
     (r"サングラス|sunglasses", "Sunglasses", "glasses", "accessories"),
     (r"眼鏡|メガネフレーム|アイウェア|glasses|eyewear", "Glasses", "glasses", "accessories"),
     (r"ペンダント|pendant", "Pendant", "pendant", "accessories"),
-    # not the リング inside ストリング (string) or ローリング (rolling)
-    (r"バンドリング|(?<!ロー)(?<!スト)リング(?!ス)|\bring\b", "Ring", "ring", "accessories"),
+    # リング is also inside スプリング (spring), シアリング (shearling), or イヤリング (earring), so it counts only as a
+    # word of its own, or after a word that names a kind of ring
+    (r"(?:(?<![ァ-ヶー])|(?<=バンド)|(?<=クロス)|(?<=シルバー)|(?<=ゴールド)|(?<=スカル)|(?<=ダガー)|(?<=ピンキー))"
+     r"リング(?![ァ-ヶー])|\bring\b", "Ring", "ring", "accessories"),
     (r"ネックレス|necklace", "Necklace", "necklace", "accessories"),
     (r"ブレスレット|bracelet", "Bracelet", "bracelet", "accessories"),
     (r"グローブ|手袋|gloves?\b", "Gloves", "gloves", "accessories"),
     (r"マフラー|ストール|\bscarf\b", "Scarf", "scarf", "accessories"),
     (r"ベルト|\bbelt\b", "Belt", "belt", "accessories"),
+    (r"ウォレットチェーン|wallet chain", "Wallet Chain", "wallet chain", "accessories"),
     (r"財布|ウォレット|\bwallet\b", "Wallet", "wallet", "accessories"),
+    (r"ピアス|\bearrings?\b", "Earring", "earring", "accessories"),
     (r"キャップ|\bcap\b", "Cap", "cap", "accessories"),
     (r"ビーニー|\bbeanie\b", "Beanie", "cap", "accessories"),
     (r"メッセンジャーバッグ", "Messenger Bag", "bag", "bags"),
@@ -59,6 +79,7 @@ TYPES = (
     (r"ショルダーバッグ|shoulder bag", "Shoulder Bag", "bag", "bags"),
     (r"トートバッグ|\btote\b", "Tote Bag", "bag", "bags"),
     (r"バッグ|\bbag\b", "Bag", "bag", "bags"),
+    (r"ポーチ|\bpouch\b", "Pouch", "bag", "bags"),
     (r"スニーカー|sneakers?\b|\bsneaks\b", "Sneakers", "sneakers", "shoes"),
     # "boot cut" is a shape of pants, not a boot
     (r"ブーツ(?!カット)|\bboots?\b(?! ?cut)", "Boots", "boots", "shoes"),
@@ -131,7 +152,7 @@ TIDY = (
     ("vintage sneaks", "Vintage Sneaks"), ("a clockwork orange", "A Clockwork Orange"),
     ("jkt", "Jacket"), ("glove", "Gloves"), ("pant", "Pants"), ("mule", "Mules"), ("jean", "Jeans"),
     ("p.f.d", "PFD"), ("pfd", "PFD"), ("gore-tex", "Gore-Tex"), ("rtg", "RTG"), ("sbt", "SBT"), ("lgma", "LGMA"),
-    ("usa", "USA"), ("sb", "SB"), ("up", "Up"),
+    ("usa", "USA"), ("sb", "SB"), ("up", "Up"), ("new era", "New Era"), ("tee", "T-Shirt"),
     # model names with a number, which would otherwise be dropped as product codes
     ("n-1", "N-1"), ("ma-1", "MA-1"), ("b-15", "B-15"), ("m-51", "M-51"),
 )
@@ -156,7 +177,7 @@ PARTNERS = (
 
 # (brand name in config/watches.toml, (more spellings than its name_searches))
 BRAND_SPELLINGS = (
-    ("Rick Owens", ("rick owens drkshdw", "リック・オウエンス", "リュックオーエン", "ダークシャドウ")),
+    ("Rick Owens", ("rick owens drkshdw", "リック・オウエンス", "リックオーエンス", "リュックオーエン", "ダークシャドウ")),
     ("Kapital", ("kapital kountry",)),
     ("Number Nine", ("n(n) by", "n(n)", "エヌエヌバイナンバーナイン", "takahiro miyashita", "宮下貴裕", "宮下", "soloist")),
     ("Undercover", ("under coverism", "アンダーカバイズム", "jonio")),

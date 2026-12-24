@@ -560,12 +560,14 @@ When a title cannot be shortened safely, for example because it names several ki
 The rules shorten what a seller wrote and cannot tell whether it is true.
 
 The size is the one the seller's title gives, never converted.
+A wrong size is worse than none, so a number of a measurement, a model, a feature, or a count is not read.
+A number on its own counts only where it stands as a size, such as at the end or before the brand, a color, or `メンズ`.
 `Size unknown` means that the title gives none; bags, accessories, and objects then have no size line.
 Sizes from auction pages come later (RC-34e2).
 A title is cut with `…` after 4 lines.
 
 **To change a word,** name the listing and the title you expected.
-The words are lists in `src/watch/title_words.py`: filler, colors, types, translations, partners, other brands, extra brand spellings, and tidied spellings.
+The words are lists in `src/watch/title_words.py`: filler, colors, types, translations, partners, other brands, extra brand spellings, tidied spellings, and the words that may or may not follow a size.
 Brand names and their usual spellings come from `config/watches.toml`, so a new brand works at once.
 These lists never remove a listing, so they are not skip lists, but they still change only through a pull request that you merge, and it shows each changed title before and after.
 The website restarts by itself after you pull the change.
