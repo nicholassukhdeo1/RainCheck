@@ -83,12 +83,19 @@ WRONG_BIDDERS = {
     "missing": ..., "null": None, "text": "example", "list": [], "number": 1, "empty-object": {},
     "no-list": {"totalHighestBidders": 1}, "bidder-null": {"bidder": None}, "bidder-object": {"bidder": {}},
     "bidder-text": {"bidder": "example"}, "bidder-number": {"bidder": 1},
+    "null-entry": {"bidder": [None]}, "text-entry": {"bidder": ["example"]},
+    "one-entry-wrong": {"bidder": [{"displayName": "made-up"}, None]},
 }
 
 
 @pytest.mark.parametrize("bidders", WRONG_BIDDERS.values(), ids=WRONG_BIDDERS.keys())
 def test_rc35a_c05_a_closed_page_without_a_list_of_bidders_is_unusable(monkeypatch, bidders):
     refused(monkeypatch, closed(highestBidders=bidders))
+
+
+@pytest.mark.parametrize("bids", [1, 2])
+def test_rc35a_c05_bids_without_a_listed_bidder_contradict_each_other_and_are_unusable(monkeypatch, bids):
+    refused(monkeypatch, no_buyer(bids=bids))
 
 
 @pytest.mark.parametrize("bids", [..., None, 0, -1, 1.5, "2", True],

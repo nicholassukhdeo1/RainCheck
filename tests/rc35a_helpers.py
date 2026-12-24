@@ -51,6 +51,7 @@ def closed(**changes):
 
 def no_buyer(**changes):
     changes.setdefault("highestBidders", {"totalHighestBidders": 0, "isMore": False, "bidder": []})
+    changes.setdefault("bids", 0)
     return closed(**changes)
 
 

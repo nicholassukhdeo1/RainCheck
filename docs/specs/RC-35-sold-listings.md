@@ -97,6 +97,9 @@ If an ended listing is found open again, for example after a late bid extended i
 - A listing counts as ended for the lookup from 15 minutes after its end, the same moment at which the page hides it, so a late extension is not read too early.
 - A row is kept up to and including 30 days after its end, and deleted by the first save after that.
 - Only the pages of steps 1, 3, and 5 count a failed try; a failed page that was opened for a size or a seller counts none.
+- An answer that ends the lookup, such as an error 500 or a timeout, counts a try for its page as well.
+  Otherwise one page that always answers with an error would stay first in line, and the sales behind it would be lost after 30 days.
+  Only a failed connection counts none, because then Yahoo was never asked.
 - A listing whose brand has left the config is never opened for a sale, because its rows leave at the next save anyway.
 - If tonight's page gives no size, the sale takes the size that an earlier night stored.
 
@@ -105,7 +108,7 @@ If an ended listing is found open again, for example after a late bid extended i
 | The page | What happens |
 | --- | --- |
 | `closed` with a highest bidder, where Yahoo shows `SOLD` | **Sold:** stored, and its rows leave `website_listings` in the same transaction, however early it ended |
-| `closed` without a highest bidder, or `cancelled` | Its rows are deleted and nothing is stored |
+| `closed` without a highest bidder and without bids, or `cancelled` | Its rows are deleted and nothing is stored |
 | `open` | Nothing changes: an `uncertain` listing stays `uncertain`, and an ended one is read again the next night |
 | Gone (404 or 410), about another auction, another `status`, or a needed value that is missing or malformed | Nothing changes, except that one failed try is counted |
 
@@ -338,7 +341,7 @@ All are tested offline with made-up pages, a fake clock, and a fake Yahoo.
 
 3. `price` 91500 with `taxinPrice` 100650 gives ¥100,650; with `taxinPrice` missing or null it gives ¥91,500.
 4. A `taxinPrice` of `"100650"`, 0, `true`, or 90000 with `price` 91500 makes the page unusable.
-5. A `status` that is missing, `"inspected"`, `"Closed"`, or not text makes the page unusable, and so does a closed page whose `highestBidders` is missing or not an object with a list, or one with a buyer whose `bids` is missing, 0, negative, or not a whole number.
+5. A `status` that is missing, `"inspected"`, `"Closed"`, or not text makes the page unusable, and so does a closed page whose `highestBidders` is missing or not an object with a list of objects, one with an empty list but at least 1 bid, or one with a buyer whose `bids` is missing, 0, negative, or not a whole number.
 6. A closed page with a buyer but without a proper price, or an end time without a time zone, is unusable; without a buyer it needs neither.
 
 **RC-35a: how a listing ends**
@@ -394,7 +397,7 @@ All are tested offline with made-up pages, a fake clock, and a fake Yahoo.
 
 - **Empty results:** without a page to read, no request is made, as today.
 - **`None` or missing values:** a listing without a stored end time is deleted when a read does not find it, as today, so it is stored as sold only if a page opened for another reason says so.
-- **Network failure:** the lookup ends as today, earlier sales stay, and no try is counted for the page that failed.
+- **Network failure:** the lookup ends as today, earlier sales stay, and one try is counted for the sale's page that failed, unless there was no connection at all.
 - **Yahoo changes its page:** each night costs three requests and counts one try for each of three listings.
   Different listings come first each night, so a change that is fixed within a few weeks loses few or no sales.
 - **Duplicates:** a second reading of the same auction replaces the sale, so there is never more than one.

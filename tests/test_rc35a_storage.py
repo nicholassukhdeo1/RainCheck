@@ -236,6 +236,19 @@ def test_rc35a_c20_the_five_steps_in_order_and_which_of_them_are_sales_to_check(
     assert checked == {"soonUncertain", "lateUncertain", "endedOld", "endedNew", "failEnded", "failUncertain"}
 
 
+@pytest.mark.parametrize("how", [ending, uncertain])
+def test_rc35a_c20_a_listing_is_read_as_ended_only_15_minutes_after_its_end(database, how):
+    store(
+        database, how("at14", 1, after=timedelta(minutes=-14)), how("at16", 2, after=timedelta(minutes=-16)),
+    )
+    assert chosen() == (["at16"], {"at16"})
+
+
+def test_rc35a_c20_a_page_that_failed_before_does_not_stand_in_for_its_seller(database):
+    store(database, ending("failed", 1, after=-3 * HOURS, page_tries=1), ending("open", 1, after=50 * HOURS))
+    assert chosen() == (["open", "failed"], {"failed"})
+
+
 def test_rc35a_c21_pages_to_read_has_no_cap(database):
     store(database, *(ending(f"a{number}", number, after=-(100 - number) * HOURS) for number in range(70)))
     pages, checked = chosen()

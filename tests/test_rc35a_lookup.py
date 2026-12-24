@@ -214,6 +214,7 @@ FAILING = {
     "no-bids": sold_page(sale=closed(bids=0)),
     "no-end-zone": sold_page(sale=closed(endTime="2026-11-28T18:07:28")),
     "no-bidders-object": sold_page(sale=closed(highestBidders=None)),
+    "bids-but-no-bidder": sold_page(sale=no_buyer(bids=3)),
 }
 
 
@@ -273,17 +274,42 @@ def test_rc35a_c12_three_unusable_sale_pages_in_a_row_end_the_lookup(nightly):
     assert tries(nightly.db) == {"a0": 1, "a1": 1, "a2": 1, "a3": 0, "a4": 0}
 
 
-@pytest.mark.parametrize("answer", [500, 429, 403, requests.Timeout("made-up"), requests.ConnectionError("made-up")],
-                         ids=["500", "429", "403", "timeout", "connection"])
-def test_rc35a_c25_a_network_failure_ends_the_lookup_keeps_earlier_sales_and_counts_no_try(nightly, answer):
+# without a connection the page was never asked, so only then no try is counted
+@pytest.mark.parametrize("answer, counted", [
+    (500, 1), (429, 1), (403, 1), (302, 1), (requests.ReadTimeout("made-up"), 1),
+    (requests.ConnectionError("made-up"), 0), (requests.ConnectTimeout("made-up"), 0),
+], ids=["500", "429", "403", "302", "read-timeout", "connection", "connect-timeout"])
+def test_rc35a_c25_an_error_ends_the_lookup_and_keeps_earlier_sales(nightly, answer, counted):
     nightly.store(*(ending(f"a{number}", number, after=-(20 - number) * HOUR) for number in range(3)))
     nightly.auctions.script = [sold_page(0), answer]
     done = nightly.run()
     assert asked(nightly) == ["a0", "a1"]
     assert (done.code, done.sold, done.result) == (1, 1, "yahoo_error")
     assert set(sold(nightly.db)) == {"a0"}
-    assert tries(nightly.db) == {"a1": 0, "a2": 0}
+    assert tries(nightly.db) == {"a1": counted, "a2": 0}
     assert instant(state_of(nightly.db)["next_update_at"]) == nightly.clock.now + timedelta(hours=1)
+
+
+def test_rc35a_c25_a_page_that_always_errs_does_not_hold_up_the_sales_behind_it(nightly):
+    nightly.store(*(ending(f"a{number}", number, after=-(20 - number) * HOUR) for number in range(3)))
+    answer_with(nightly, "a0", 500)
+    for number in (1, 2):
+        answer_with(nightly, f"a{number}", sold_page(number))
+    assert nightly.run().sold == 0
+    done = night(nightly)
+    assert asked(nightly) == ["a1", "a2", "a0"], "the failing page goes last"
+    assert done.sold == 2 and set(sold(nightly.db)) == {"a1", "a2"}
+    night(nightly)
+    assert tries(nightly.db) == {"a0": 3}
+    night(nightly)
+    assert asked(nightly) == [], "given up"
+
+
+def test_rc35a_c25_an_error_of_a_page_opened_for_a_size_counts_no_try(nightly):
+    nightly.store(ending("a1", after=timedelta(days=3), title=NO_SIZE_TITLE))
+    answer_with(nightly, "a1", 500)
+    assert nightly.run().result == "yahoo_error"
+    assert tries(nightly.db) == {"a1": 0}
 
 
 # ---------------------------------------------------------------- criteria 17 and 18
@@ -326,7 +352,7 @@ def test_rc35a_c18_when_one_part_of_settling_fails_nothing_changes(nightly, tabl
 
 def test_rc35a_c18_a_second_reading_of_the_same_auction_replaces_the_sale(nightly):
     nightly.store(ending("a1"))
-    add_sold(nightly.db, "a1", price_yen=5000)
+    add_sold(nightly.db, "a1", price_yen=5000, page_size="M")
     add_sold(nightly.db, "madeUpOther")
     answer_with(nightly, "a1", sold_page())
     done = nightly.run()
@@ -334,6 +360,7 @@ def test_rc35a_c18_a_second_reading_of_the_same_auction_replaces_the_sale(nightl
     found = sold(nightly.db)
     assert set(found) == {"a1", "madeUpOther"}
     assert (found["a1"]["price_yen"], found["madeUpOther"]["price_yen"]) == (100650, 5000)
+    assert found["a1"]["page_size"] == "M", "tonight's page gave no size, so the known one stays"
 
 
 # ---------------------------------------------------------------- criteria 20 to 22: order and cap
