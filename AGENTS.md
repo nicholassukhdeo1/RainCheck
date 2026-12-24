@@ -171,7 +171,7 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-34d1, database version 9, the bid count, and the order menu, is merged in [PR #74](https://github.com/nicholassukhdeo1/RainCheck/pull/74).
      The Mac's database was at version 9 from 2026-12-23 to 2026-12-24.
      RC-34d2, the seller lookup (`src/seller_lookup.py`), is merged in [PR #75](https://github.com/nicholassukhdeo1/RainCheck/pull/75) and live on the Mac since 2026-12-23.
-     After the daily email the runner opens one auction page per new seller, at most 40 a night and 5 seconds apart, so names appear after the next daily check (README, "Seller names and reviews").
+     After the daily email the runner opens one auction page per new seller, at most 60 a night and 5 seconds apart, so names appear after the next daily check (README, "Seller names and reviews").
      RC-34e (`docs/specs/RC-34e-short-titles-and-size.md`, approved on 2026-12-23), a short title and a size under each photo, is built in two pieces.
      RC-34e1, the title and the size that the title gives, is merged in [PR #76](https://github.com/nicholassukhdeo1/RainCheck/pull/76).
      RC-34e2, sizes from auction pages inside the nightly lookup, is merged in [PR #78](https://github.com/nicholassukhdeo1/RainCheck/pull/78).

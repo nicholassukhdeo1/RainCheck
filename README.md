@@ -61,7 +61,7 @@ See [local usage and previews](docs/usage.md) for normal operation and [item man
 
 The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, or for every configured brand with `--all-brands`, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
 By default it does not send email; the flags below add the bids email (RC-24c1).
-Since RC-24b2, a normal run needs a RainCheck database at the current schema version (10), and it checks that before its first Yahoo request.
+Since RC-24b2, a normal run needs a RainCheck database at the current schema version (11), and it checks that before its first Yahoo request.
 It stores every successful run there: one row of funnel counts, plus a snapshot and the gate results of each listing with bids.
 The `run=<id>` at the end of the funnel line names the stored run.
 An existing database must be upgraded first; see [Upgrading a database to schema version 11](#upgrading-a-database-to-schema-version-11).
@@ -428,7 +428,7 @@ If that file cannot be written, the job does not start and you are emailed.
 
 3. Fill in `.env` (copy `.env.example`) with the Gmail and eBay keys.
 4. Create the local database.
-   It is a fresh schema version 10 database and is never uploaded to the AWS copy:
+   It is a fresh schema version 11 database and is never uploaded to the AWS copy:
 
    ```bash
    .venv/bin/python src/db.py --seed
@@ -560,7 +560,9 @@ So there is no lookup on a day that gives a brand up, and a run of `watch_run.py
 - One page answers everything: it says whether the auction sold, and gives the size and the seller's name, so none of them costs a second page.
 - A page that is gone, is about another auction, or lacks what was needed from it (the expected seller, or how the auction stands) is skipped, and the third such page in a row ends the lookup.
 - Any other error ends it at once, with no second try.
-- So a page that always answers with an error ends each night's lookup at that page, until its listing ends or, for an ended one, 30 days after that.
+- An error also counts one failed try for an `uncertain` or ended listing's page, unless there was no connection at all.
+  So such a page that always answers with an error goes last from the next night, and is given up after 3 tries.
+- A page opened only for a size or a seller counts no try, so one that always answers with an error ends each night's lookup there until its listing ends.
 - The next price update waits 30 minutes after a lookup, or one hour if Yahoo's answers ended it.
 
 A seller is forgotten when their last listing leaves the database, and so is a size.
@@ -582,11 +584,12 @@ It does not include shipping.
 | The page says | What happens |
 | --- | --- |
 | Closed with a highest bidder | The sale is stored, and the listing leaves the website |
-| Closed without one, or cancelled | The listing leaves, and nothing is stored |
+| Closed without a highest bidder and without bids, or cancelled | The listing leaves, and nothing is stored |
 | Open | Nothing changes, and an ended listing is read again the next night |
 | Gone, about another auction, or something that RainCheck does not know | Nothing changes, except that one failed try is counted |
 
 A page is given up after 3 failed tries.
+An error that ends the lookup, such as an error 500 or a timeout, counts a try for its page too, but a failed connection does not.
 An ended listing waits at most 30 days, for example when the Mac was off.
 Flea market pages do not say how a sale ended, so those listings leave 15 minutes after their end as before.
 

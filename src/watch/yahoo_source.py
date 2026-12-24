@@ -440,9 +440,12 @@ def _sale_facts(item: dict) -> SaleFacts | None:
     if status != "closed":
         return None
     bidders = _at(item, "highestBidders", "bidder")
-    if not isinstance(bidders, list):
+    if not isinstance(bidders, list) or not all(isinstance(bidder, dict) for bidder in bidders):
         return None
     if not bidders:
+        # bids without any listed bidder contradict each other, and "not sold" would delete the listing
+        if _is_positive(item.get("bids")):
+            return None
         return SaleFacts(is_open=False, has_buyer=False)
     # the bidders' names are only counted, never kept
     price, taxed, bids = item.get("price"), item.get("taxinPrice"), item.get("bids")
