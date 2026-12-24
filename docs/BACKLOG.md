@@ -415,4 +415,4 @@ The project is locked to Region `us-east-2`.
   RC-34d2 is merged in PR #75 and live on the Mac since 2026-12-23.
 - **RC-34e:** a short English title and the size under each photo, in two pull requests (`docs/specs/RC-34e-short-titles-and-size.md`).
   RC-34e1, the short title and the size that the title gives, is merged in [PR #76](https://github.com/nicholassukhdeo1/RainCheck/pull/76).
-  RC-34e2, sizes from auction pages inside the nightly lookup, is built and not merged, and upgrades the database from version 9 to 10.
+  RC-34e2, sizes from auction pages inside the nightly lookup, is merged in PR #78 and live on the Mac since 2026-12-24, with schema version 10.

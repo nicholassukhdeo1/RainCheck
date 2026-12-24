@@ -169,13 +169,15 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-34c, the price update when the page is opened, is merged in [PR #72](https://github.com/nicholassukhdeo1/RainCheck/pull/72), and the website's photo size in [PR #73](https://github.com/nicholassukhdeo1/RainCheck/pull/73).
      RC-34d (`docs/specs/RC-34d-bids-order-sellers.md`, approved on 2026-12-23) is built in two pieces.
      RC-34d1, database version 9, the bid count, and the order menu, is merged in [PR #74](https://github.com/nicholassukhdeo1/RainCheck/pull/74).
-     The Mac's database has been at version 9 since 2026-12-23.
+     The Mac's database was at version 9 from 2026-12-23 to 2026-12-24.
      RC-34d2, the seller lookup (`src/seller_lookup.py`), is merged in [PR #75](https://github.com/nicholassukhdeo1/RainCheck/pull/75) and live on the Mac since 2026-12-23.
      After the daily email the runner opens one auction page per new seller, at most 40 a night and 5 seconds apart, so names appear after the next daily check (README, "Seller names and reviews").
      RC-34e (`docs/specs/RC-34e-short-titles-and-size.md`, approved on 2026-12-23), a short title and a size under each photo, is built in two pieces.
      RC-34e1, the title and the size that the title gives, is merged in [PR #76](https://github.com/nicholassukhdeo1/RainCheck/pull/76).
-     RC-34e2, sizes from auction pages inside the nightly lookup, is built and not merged.
-     It needs schema version 10, and the Mac's database is still at version 9 until it is upgraded (README, "Upgrading a database to schema version 10").
+     RC-34e2, sizes from auction pages inside the nightly lookup, is merged in [PR #78](https://github.com/nicholassukhdeo1/RainCheck/pull/78).
+     The Mac's database has been at version 10 since 2026-12-24.
+     RC-35 (`docs/specs/RC-35-sold-listings.md`, approved on 2026-12-24), a page of sold listings with their final price, is built in two pieces (D123).
+     RC-35a, schema version 11 and saving each sale, comes first; RC-35b, the page, comes second.
      To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
      Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 10" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
