@@ -354,9 +354,14 @@ def menu_parts(document):
     return selects + labels
 
 
+def sold_links(document):
+    """The link to the sold page beside the order menu (RC-35b)."""
+    return [node for node in document.all("a") if node.attrs.get("href") == "/sold"]
+
+
 def page_words(document):
-    """Every word on the page without white space, leaving out the order menu's own words."""
-    skip = {id(node) for part in menu_parts(document) for node in part.walk()}
+    """Every word on the page without white space, leaving out the order menu's words and the link beside it."""
+    skip = {id(node) for part in menu_parts(document) + sold_links(document) for node in part.walk()}
 
     def words(node):
         if id(node) in skip or node.tag in ("script", "style", "title"):

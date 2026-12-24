@@ -35,7 +35,7 @@ from rc24b_config import install_test_config, render_toml
 from rc34_helpers import (
     DAY1, KAPITAL, RICK, SELLER_ID, UNDERCOVER, item, listing_rows, page_of, query, site, state,  # noqa: F401
 )
-from rc34b_helpers import HOST, ask, listings, menu_parts, parse, serving
+from rc34b_helpers import HOST, ask, listings, menu_parts, parse, serving, sold_links
 from test_rc26_one_email import three_brands
 
 FOURTH = "104000"
@@ -359,9 +359,9 @@ class Tab:
 
     @property
     def top(self):
-        """Every visible word that is not part of a listing or of the order menu."""
+        """Every visible word that is not part of a listing, of the order menu, or of the link beside it."""
         body = self.document.one("body")
-        parts = listings(self.document) + menu_parts(self.document)
+        parts = listings(self.document) + menu_parts(self.document) + sold_links(self.document)
         inside = {id(node) for part in parts for node in part.walk()}
 
         def words(node):
