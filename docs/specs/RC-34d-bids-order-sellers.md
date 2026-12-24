@@ -19,6 +19,7 @@ Nick asked for three things on 2026-12-23:
 Today a listing shows no bids, the order is always ending soonest, and the last line is only `Seller 99.8%` (`_seller_html` in `src/watch/website.py`).
 Yahoo's search lists have the bid count, but they mask every username (`ab****12`) and have no review count.
 An auction's own page has both.
+The trial on 2026-12-23 showed one exception: a seller without a nickname is masked there too, as `abc********`, and the website shows that.
 
 ## Decisions already made
 

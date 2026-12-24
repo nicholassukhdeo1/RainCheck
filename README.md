@@ -529,6 +529,7 @@ Under each listing are the seller's username, then the number of reviews and the
 Both lines link to the seller's Yahoo page.
 A long username is cut with `…`, and holding the pointer over it shows the whole name.
 A seller who has not been looked up shows only the score, as do flea market listings.
+Yahoo masks the name of a seller without a nickname on every page, so that seller stays as `abc********`.
 
 Names appear after the next daily check; no database upgrade is needed beyond version 9.
 An open page shows them after a reload or after its next price update.
