@@ -107,18 +107,18 @@ def test_rc34e_c33_the_requests_go_out_in_the_specs_order(nightly):
     assert asked(nightly) == ["soon", "late", "never", "new", "old"]
 
 
-def test_rc34e_c34_46_pages_take_two_nights_with_sizes_first(nightly):
-    size_pages = [wanted(f"a{number}", number, hours=100 + number) for number in range(32)]
+def test_rc34e_c34_66_pages_take_two_nights_with_sizes_first(nightly):
+    size_pages = [wanted(f"a{number}", number, hours=100 + number) for number in range(52)]
     seller_pages = [sized(f"b{number}", 100 + number, hours=600) for number in range(14)]
     nightly.store(*seller_pages, *size_pages)
-    for number in range(32):
+    for number in range(52):
         nightly.auctions.by_url[url(f"a{number}")] = page(seller_id(number), size="M")
 
     first = nightly.run()
 
-    assert counts(first) == (0, 40, 0, 6, 32, "stopped")
-    assert asked(nightly)[:32] == [f"a{number}" for number in range(32)]
-    assert len(asked(nightly)) == 40
+    assert counts(first) == (0, 60, 0, 6, 52, "stopped")
+    assert asked(nightly)[:52] == [f"a{number}" for number in range(52)]
+    assert len(asked(nightly)) == 60
     places = [i for i, event in enumerate(nightly.events) if event == "request"]
     assert all(nightly.events[a + 1:b] == [("pause", 5)] for a, b in zip(places, places[1:])), nightly.events
 
@@ -130,16 +130,16 @@ def test_rc34e_c34_46_pages_take_two_nights_with_sizes_first(nightly):
     assert len(asked(nightly)) == 6 and not seen & set(asked(nightly))
 
 
-def test_rc34e_c34_46_listings_without_a_size_take_40_and_then_6(nightly):
-    nightly.store(*(wanted(f"a{number}", number, hours=100 + number) for number in range(46)))
-    for number in range(46):
+def test_rc34e_c34_66_listings_without_a_size_take_60_and_then_6(nightly):
+    nightly.store(*(wanted(f"a{number}", number, hours=100 + number) for number in range(66)))
+    for number in range(66):
         nightly.auctions.by_url[url(f"a{number}")] = page(seller_id(number), size="M")
-    assert counts(nightly.run()) == (0, 40, 0, 6, 40, "stopped")
+    assert counts(nightly.run()) == (0, 60, 0, 6, 60, "stopped")
     nightly.auctions.calls.clear()
     nightly.clock.forward(days=1)
     assert counts(nightly.run()) == (0, 6, 0, 0, 6, "ok")
-    assert asked(nightly) == [f"a{number}" for number in range(40, 46)]
-    assert len(stored_sizes(nightly.db)) == 46
+    assert asked(nightly) == [f"a{number}" for number in range(60, 66)]
+    assert len(stored_sizes(nightly.db)) == 66
 
 
 def test_rc34e_c39_size_pages_stop_after_10_minutes(nightly):
@@ -182,9 +182,9 @@ def test_rc34e_c35_a_gone_page_stores_nothing_and_is_tried_the_next_night(nightl
     nightly.run()
     assert asked(nightly) == ["a1"]
     nightly.auctions.calls.clear()
-    nightly.clock.forward(days=10)  # it has ended
+    nightly.clock.forward(days=10)  # it has ended, so it is opened to learn whether it sold (RC-35a)
     nightly.run()
-    assert asked(nightly) == []
+    assert asked(nightly) == ["a1"]
 
 
 ANOTHER = {
@@ -403,13 +403,14 @@ def test_rc34e_c22_without_a_readable_config_the_sellers_are_still_read(nightly)
 # ---------------------------------------------------------------- when it asks for nothing
 
 
-def test_rc34e_c38_no_page_is_opened_for_an_ended_missing_or_flea_market_listing(nightly):
+def test_rc34e_c38_an_ended_or_missing_listing_gets_no_page_for_a_size_and_a_flea_market_one_none(nightly):
     nightly.store(
         wanted("e1", 1, hours=-1), wanted("m1", 2, missing=1), wanted("f1", 3, url=FLEA + "f1"),
     )
     done = nightly.run()
-    assert asked(nightly) == []
-    assert counts(done) == (0, 0, 0, 0, 0, "ok")
+    # since RC-35a the ended and the uncertain one are opened, to learn whether they sold
+    assert asked(nightly) == ["m1", "e1"]
+    assert counts(done) == (0, 2, 0, 0, 0, "ok")
 
 
 @pytest.mark.parametrize("problem", ["some", "all", "connection"])

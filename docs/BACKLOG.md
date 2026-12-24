@@ -415,4 +415,16 @@ The project is locked to Region `us-east-2`.
   RC-34d2 is merged in PR #75 and live on the Mac since 2026-12-23.
 - **RC-34e:** a short English title and the size under each photo, in two pull requests (`docs/specs/RC-34e-short-titles-and-size.md`).
   RC-34e1, the short title and the size that the title gives, is merged in [PR #76](https://github.com/nicholassukhdeo1/RainCheck/pull/76).
-  RC-34e2, sizes from auction pages inside the nightly lookup, is built and not merged, and upgrades the database from version 9 to 10.
+  RC-34e2, sizes from auction pages inside the nightly lookup, is merged in PR #78 and live on the Mac since 2026-12-24, with schema version 10.
+
+### RC-35: Sold listings with their final price
+
+- **Size:** M, in two pull requests (RC-35a, RC-35b)
+- **Depends on:** RC-34e2 merged
+- **Touches:** see docs/specs/RC-35-sold-listings.md; `src/schema.sql`, `src/db.py`, `src/watch/website.py`, `src/watch/yahoo_source.py`, `src/seller_lookup.py`, `src/website_server.py`, tests
+- **Why:** A sold listing disappears from Yahoo's lists, and RainCheck deleted its row without ever reading the final price.
+- **Scope:** Every listing of the website that ends with a sale is kept forever with its final price, and shown on a page of its own (D123).
+- **RC-35a:** ended listings wait for their page, the nightly lookup stores each sale, and it may open 60 pages a night instead of 40 (schema version 11).
+  It is built, not merged.
+- **RC-35b:** the sold page, its brand filter, and the link to it; no database upgrade.
+  It is not built.

@@ -63,7 +63,7 @@ They require an initialized, current-version database.
   Do not run the local-file steps above against production.
 - Schema version 6 (RC-24b2) adds the `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables, which store each watch run and a snapshot of its listings with bids.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 5 database until it is upgraded.
-  Follow the backup-first steps in [Upgrading a database to schema version 10](../README.md#upgrading-a-database-to-schema-version-10), including the separate production procedure.
+  Follow the backup-first steps in [Upgrading a database to schema version 11](../README.md#upgrading-a-database-to-schema-version-11), including the separate production procedure.
 - Schema version 7 (RC-24c1) adds the `watch_emailed_listings` table, which remembers which listings the bids email already sent, so each listing is emailed once, whichever brand finds it.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 6 database until it is upgraded.
   A version 5 database reaches 7 in one run of `src/db.py`.
@@ -84,6 +84,13 @@ They require an initialized, current-version database.
   Only a size of at most 30 characters is stored, never the description.
   A row is deleted with the listing's last row in `website_listings`.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 9 database until it is upgraded.
+- Schema version 11 (RC-35a) adds the `website_sold` table and the `page_tries` column of `website_listings`.
+  `website_sold` holds one row per sold auction: the brand, title, photo address, final price with tax, number of bids, time sold in UTC, planned end, size, and when the page was read.
+  It holds no seller and no buyer, and nothing ever deletes from it.
+  It is a history that cannot be read again later, so keep your backups.
+  `page_tries` counts the nights on which an ended or uncertain auction's page could not be used.
+  An ended listing now stays in `website_listings`, invisible on the website, until the lookup has settled it, at most 30 days.
+  Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 10 database until it is upgraded.
 - To back it up safely, run `sqlite3 src/raincheck.db ".backup '<destination>'"`.
   This makes a consistent copy even if another process is writing, so store it outside the repository.
 - Warning: checking out a commit from before this change (before the RC-02 merge) replaces your local database with the old committed copy without asking.

@@ -1,4 +1,4 @@
-"""RC-34e2 criteria 24, 25 and the upgrade's documentation: schema version 10.
+"""RC-34e2 criteria 24, 25 and the upgrade's documentation: schema version 10, now 11 (RC-35a).
 
 The version 9 database is the frozen version 8 one with version 9's two changes written out here,
 never anything from src/.
@@ -20,7 +20,17 @@ from test_rc34d1_upgrade import build_v8_database
 
 ROOT = Path(__file__).resolve().parent.parent
 KEPT = OLD_TABLES + WATCH_TABLES + ("website_listings", "website_first_added", "website_state", "website_sellers")
-ALL = KEPT + ("website_sizes",)
+ALL = KEPT + ("website_sizes", "website_sold")
+# website_listings gains page_tries in version 11, so it is compared by its version 9 columns
+SAME_SHAPE = tuple(table for table in KEPT if table != "website_listings")
+V9_LISTING = (
+    "SELECT yahoo_brand_id, auction_id, url, title, price_yen, image_url, end_time, seller_id, seller_rating, "
+    "read_at, missing, bid_count FROM website_listings ORDER BY auction_id"
+)
+
+
+def kept_values(path):
+    return dump_tables(path, SAME_SHAPE), rows(path, V9_LISTING)
 
 
 @pytest.fixture
@@ -52,26 +62,27 @@ def build_v9_database(path):
     return path
 
 
-def test_rc34e_c24_the_code_and_the_schema_file_are_at_version_10():
-    assert db.SCHEMA_VERSION == 10
-    assert sorted(db.MIGRATIONS) == list(range(1, 11))
+def test_rc34e_c24_the_code_and_the_schema_file_are_at_version_11():
+    assert db.SCHEMA_VERSION == 11
+    assert sorted(db.MIGRATIONS) == list(range(1, 12))
     first_line = (ROOT / "src" / "schema.sql").read_text(encoding="utf-8").splitlines()[0]
-    assert first_line == "-- Schema version 10 (PRAGMA user_version = 10)."
+    assert first_line == "-- Schema version 11 (PRAGMA user_version = 11)."
 
 
-def test_rc34e_c24_a_version_9_database_reaches_10_with_every_value_unchanged(db_path, capsys):
+def test_rc34e_c24_a_version_9_database_reaches_11_with_every_value_unchanged(db_path, capsys):
     build_v9_database(db_path)
     before = dump_tables(db_path, KEPT)
     assert all(before[table] for table in ("website_listings", "website_sellers", "watch_emailed_listings"))
-    shapes = {table: table_shape(db_path, table) for table in KEPT}
+    shapes = {table: table_shape(db_path, table) for table in SAME_SHAPE}
+    values = kept_values(db_path)
     capsys.readouterr()
 
     db.init_db()
 
-    assert f"Migrated database at {db_path} from schema version 9 to 10." in capsys.readouterr().out
-    assert user_version(db_path) == 10
-    assert dump_tables(db_path, KEPT) == before
-    assert {table: table_shape(db_path, table) for table in KEPT} == shapes
+    assert f"Migrated database at {db_path} from schema version 9 to 11." in capsys.readouterr().out
+    assert user_version(db_path) == 11
+    assert kept_values(db_path) == values
+    assert {table: table_shape(db_path, table) for table in SAME_SHAPE} == shapes
     assert table_names(db_path) == set(ALL)
     assert rows(db_path, "SELECT COUNT(*) FROM website_sizes") == [(0,)]
     assert rows(db_path, "PRAGMA integrity_check") == [("ok",)]
@@ -84,7 +95,7 @@ def test_rc34e_c24_a_migrated_database_has_the_shape_of_a_fresh_one(db_path, tmp
     fresh = tmp_path / "fresh_reference.db"
     monkeypatch.setenv("RAINCHECK_DB_PATH", str(fresh))
     db.init_db()
-    assert user_version(fresh) == user_version(db_path) == 10
+    assert user_version(fresh) == user_version(db_path) == 11
     assert table_names(fresh) == table_names(db_path) == set(ALL)
     for table in ALL:
         assert table_shape(db_path, table) == table_shape(fresh, table), table
@@ -123,7 +134,7 @@ def test_rc34e_c24_a_second_run_changes_nothing(build, db_path, capsys):
     db.init_db()
 
     assert "Migrated database" not in capsys.readouterr().out
-    assert user_version(db_path) == 10
+    assert user_version(db_path) == 11
     assert dump_tables(db_path, ALL) == before
     assert rows(db_path, "SELECT name, sql FROM sqlite_master ORDER BY name") == schema
 
@@ -144,7 +155,7 @@ def test_rc34e_c24_a_failing_migration_10_leaves_version_9_untouched(db_path, mo
 
 def test_rc34e_c24_the_new_code_refuses_a_version_9_database(db_path):
     build_v9_database(db_path)
-    with pytest.raises(db.SchemaVersionError, match="expects version 10"):
+    with pytest.raises(db.SchemaVersionError, match="expects version 11"):
         db.get_connection().close()
     assert user_version(db_path) == 9
 
@@ -161,15 +172,15 @@ def test_rc34e_c24_rehearsal_of_l2_and_l3_on_a_version_9_database(tmp_path):
     result = _run_db_script(working)
 
     assert result.returncode == 0, result.stderr
-    assert "from schema version 9 to 10." in result.stdout
-    assert dump_tables(working, KEPT) == dump_tables(original, KEPT)
+    assert "from schema version 9 to 11." in result.stdout
+    assert kept_values(working) == kept_values(original)
     assert rows(working, "SELECT COUNT(*) FROM website_sizes") == [(0,)]
     assert original.read_bytes() == original_bytes
 
 
 def test_rc34e_c24_the_upgrade_section_names_the_step_from_9_to_10():
     section = _upgrade_section()
-    assert "from schema version 9 to 10." in section
+    assert "from schema version 10 to 11." in section
     assert "website_sizes" in section
 
 

@@ -1,4 +1,4 @@
--- Schema version 10 (PRAGMA user_version = 10).
+-- Schema version 11 (PRAGMA user_version = 11).
 -- This file always describes the LATEST version, and it is only used to create
 -- a brand new database. An existing database is upgraded by MIGRATIONS in
 -- db.py instead, because CREATE TABLE IF NOT EXISTS cannot add a column to a
@@ -176,6 +176,9 @@ CREATE TABLE IF NOT EXISTS website_listings (
     missing         INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0, 1)),
     -- last, where the upgrade adds it; NULL until a read after the upgrade to version 9
     bid_count       INTEGER CHECK (bid_count IS NULL OR bid_count >= 0),
+    -- last, where the upgrade to version 11 adds it: nights on which the auction's page could not be used.
+    -- a read that finds the listing replaces the row, so it starts at 0 again (RC-35)
+    page_tries      INTEGER NOT NULL DEFAULT 0 CHECK (page_tries >= 0),
     PRIMARY KEY (yahoo_brand_id, auction_id)
 );
 
@@ -209,4 +212,21 @@ CREATE TABLE IF NOT EXISTS website_sizes (
     auction_id  TEXT PRIMARY KEY NOT NULL,
     size        TEXT CHECK (size IS NULL OR length(size) BETWEEN 1 AND 30),
     read_at     TEXT NOT NULL
+);
+
+-- website_sold: every listing of the website that was sold (RC-35). Kept forever, and holds no seller.
+-- It refers to no other table, because those are cleaned up and nothing may ever clean up this one.
+-- sold_at is UTC with whole seconds, so that ordering the text orders the times.
+CREATE TABLE IF NOT EXISTS website_sold (
+    auction_id      TEXT PRIMARY KEY NOT NULL,
+    yahoo_brand_id  TEXT NOT NULL,
+    brand_name      TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    image_url       TEXT,
+    price_yen       INTEGER NOT NULL CHECK (price_yen >= 1),
+    bid_count       INTEGER NOT NULL CHECK (bid_count >= 1),
+    sold_at         TEXT NOT NULL,
+    planned_end_at  TEXT,
+    page_size       TEXT CHECK (page_size IS NULL OR length(page_size) BETWEEN 1 AND 30),
+    read_at         TEXT NOT NULL
 );

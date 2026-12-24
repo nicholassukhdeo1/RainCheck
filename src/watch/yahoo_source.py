@@ -39,7 +39,7 @@ YAHOO_TIMEOUT_SECONDS = 30
 PAGE_PAUSE_SECONDS = 1.0
 LISTING_PATH = ("props", "pageProps", "initialState", "search", "items", "listing", "items")
 # An auction's own page has its seller's username and reviews, which the lists mask or leave out (RC-34d),
-# and its description and size (RC-34e).
+# and its description and size (RC-34e), and how the auction ended (RC-35).
 ITEM_PATH = ("props", "pageProps", "initialState", "item", "detail", "item")
 USERNAME_MAX_CHARS = 100
 AUCTION_URL_PREFIX = "https://auctions.yahoo.co.jp/jp/auction/"
@@ -61,14 +61,26 @@ class SellerDetails:
 
 
 @dataclass(frozen=True)
+class SaleFacts:
+    """How one auction stands (RC-35). Only a closed one with a buyer has the last three."""
+
+    is_open: bool
+    has_buyer: bool  # closed with a highest bidder, where Yahoo draws its SOLD banner
+    price_yen: int | None = None  # with tax
+    bid_count: int | None = None
+    end_time: datetime | None = None
+
+
+@dataclass(frozen=True)
 class AuctionPage:
-    """What the lookup reads from one auction page. The last three are a stranger's, of whatever type."""
+    """What the lookup reads from one auction page. The description, size, and category are a stranger's text."""
 
     seller: SellerDetails | None  # None: no usable details of the asked seller
     description: object
     size_field: object
     category_name: object
     has_size_parts: bool  # False: description, itemSpec, and category are all missing
+    sale: SaleFacts | None  # None: the page does not say in a way that we can use
 
 
 @dataclass(frozen=True)
@@ -409,6 +421,48 @@ def _seller_details(node, seller_id: str | None) -> SellerDetails | None:
     return SellerDetails(name, good + bad)
 
 
+def _is_positive(value: object) -> bool:
+    return _is_count(value) and value >= 1
+
+
+def _sale_facts(item: dict) -> SaleFacts | None:
+    """
+    Strict, because a sale is kept forever: anything unfamiliar is None, never a guess.
+
+    Read from the fields that Yahoo draws its SOLD banner from, not from the banner, which a redesign can change.
+    """
+    status = item.get("status")
+    if status == "open":
+        return SaleFacts(is_open=True, has_buyer=False)
+    # never a sale, even with a bidder: nobody bought it
+    if status == "cancelled":
+        return SaleFacts(is_open=False, has_buyer=False)
+    if status != "closed":
+        return None
+    bidders = _at(item, "highestBidders", "bidder")
+    if not isinstance(bidders, list) or not all(isinstance(bidder, dict) for bidder in bidders):
+        return None
+    if not bidders:
+        # bids without any listed bidder contradict each other, and "not sold" would delete the listing
+        if _is_positive(item.get("bids")):
+            return None
+        return SaleFacts(is_open=False, has_buyer=False)
+    # the bidders' names are only counted, never kept
+    price, taxed, bids = item.get("price"), item.get("taxinPrice"), item.get("bids")
+    if not (_is_positive(price) and _is_positive(bids)):
+        return None
+    # the lists' prices include tax, so a wrong price with tax must not fall back to the one without
+    if taxed is None:
+        taxed = price
+    if not (_is_positive(taxed) and taxed >= price):
+        return None
+    try:
+        end_time = _valid_offset_datetime(item.get("endTime"))
+    except ValueError:
+        return None
+    return SaleFacts(is_open=False, has_buyer=True, price_yen=taxed, bid_count=bids, end_time=end_time)
+
+
 def _auction_page(html: str, auction_id: str, seller_id: str | None) -> AuctionPage:
     try:
         item = _at(_next_data(html), *ITEM_PATH)
@@ -424,11 +478,12 @@ def _auction_page(html: str, auction_id: str, seller_id: str | None) -> AuctionP
         size_field=_at(item, "itemSpec", "size"),
         category_name=_at(path[-1], "name") if isinstance(path, list) and path else None,
         has_size_parts=any(item.get(part) is not None for part in ("description", "itemSpec", "category")),
+        sale=_sale_facts(item),
     )
 
 
 def fetch_auction_page(url: str, auction_id: str, seller_id: str | None) -> AuctionPage:
-    """One request for one auction page (RC-34d, RC-34e).
+    """One request for one auction page (RC-34d, RC-34e, RC-35).
 
     No http_retry, which would ask up to three times: when Yahoo does not answer, the lookup stops.
     Raises SellerPageError for a page to skip; every other error means the lookup should end.

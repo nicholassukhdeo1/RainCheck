@@ -134,17 +134,22 @@ def test_rc34e_c37_a_listing_without_a_usable_seller_id_gets_a_page_for_its_size
     assert chosen() == [(AUCTION + "a1", "a1", None)]
 
 
-@pytest.mark.parametrize(
-    "unusable",
-    [{"url": FLEA + "x1"}, {"hours": -1}, {"missing": 1}],
-    ids=["flea-market", "ended", "missing"],
-)
-def test_rc34e_c38_no_page_for_an_ended_missing_or_flea_market_listing(database, unusable):
-    store(database, wanted("x1", **unusable))
+def test_rc34e_c38_no_page_for_a_flea_market_listing(database):
+    store(database, wanted("x1", url=FLEA + "x1"))
     assert chosen() == []
 
 
-def test_rc34e_c34_the_cap_of_40_is_not_part_of_the_choice(database):
+@pytest.mark.parametrize("over", [{"hours": -1}, {"missing": 1}], ids=["ended", "missing"])
+def test_rc34e_c38_an_ended_or_missing_listing_is_one_page_to_learn_its_sale_not_its_size(database, over):
+    import db
+    from watch import website
+
+    store(database, wanted("x1", **over))
+    assert chosen() == [(AUCTION + "x1", "x1", seller_id(1))]
+    assert website.sales_to_check(db.get_website_rows(), NOW, configured()) == {"x1"}
+
+
+def test_rc34e_c34_the_cap_is_not_part_of_the_choice(database):
     store(database, *[wanted(f"a{number}", number) for number in range(61)])
     assert len(chosen()) == 61
 
