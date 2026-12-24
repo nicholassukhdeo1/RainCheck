@@ -205,15 +205,16 @@ SELLER_URL = "https://auctions.yahoo.co.jp/seller/"
 FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 
 # The look Nick approved in the mockup. A missing photo's words get their own size, because .frame has 0.
+# The text is in Supreme's font, at 12px because its letters are wide; only the countdown keeps Yahoo's look.
 # A title takes at most 4 lines, and a long word breaks instead of touching the next column (RC-34e).
 # A photo without a safe address is an <a> without href, which must not look like a link.
 STYLE = """
-body{font:14px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;color:#2f2c2b;max-width:920px;margin:8px auto;padding:0 8px;display:grid;grid-template-columns:repeat(auto-fill,122px);justify-content:center;gap:24px 11px}
+body{font:12px/1.5 "Courier New",Courier,"Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,monospace;color:#2f2c2b;max-width:920px;margin:8px auto;padding:0 8px;display:grid;grid-template-columns:repeat(auto-fill,122px);justify-content:center;gap:24px 11px}
 body>p{grid-column:1/-1}
 .photo{margin-bottom:8px;display:flex;height:122px;align-items:center;justify-content:center}
 .frame{position:relative;display:block;font-size:0}
 img{max-width:122px;max-height:122px}
-.none{display:flex;width:122px;height:122px;align-items:center;justify-content:center;text-align:center;font-size:14px}
+.none{display:flex;width:122px;height:122px;align-items:center;justify-content:center;text-align:center;font-size:12px}
 .new{position:absolute;top:0;right:0;padding:2.5px 4px;background:#fff;color:#ccc;border-left:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;font:13px/1.2 "Courier New",Courier,monospace}
 .uncertain{background:#e9173d;color:#fff;border:0}
 #update{grid-column:1/-1}
@@ -228,7 +229,7 @@ a:not([href]){color:inherit;text-decoration:none}
 .price{font-size:18px;font-weight:bold;line-height:1.3}
 .time{display:flex;align-items:center;gap:4px}
 .time svg{flex:none;color:#6c6a69}
-.left{color:#e9173d;font-variant-numeric:tabular-nums}
+.left{color:#e9173d;font:14px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
 .seller span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 select{font:inherit;color:inherit;margin-left:6px;padding:3px 26px 3px 8px;border:1px solid #ccc;border-radius:3px;appearance:none;background:linear-gradient(45deg,transparent 50%,#6c6a69 50%) right 13px center/5px 5px no-repeat,linear-gradient(135deg,#6c6a69 50%,transparent 50%) right 8px center/5px 5px no-repeat #fff}
 """
