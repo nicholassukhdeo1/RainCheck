@@ -10,9 +10,13 @@ Shapes the spec leaves open, fixed here:
   then `p.title`, the size `p`, `p.price`, the bids `p`, and the date `p`.
 - The box has the classes `new sold`, as `uncertain` has `new uncertain`.
 - The chosen brand of the filter is a `<b>` or `<strong>`.
+- The words that only the sold page shows (the links, the date, the filter's `all`, the message) may be written
+  in any case in the page, because the style shows them in lowercase (D124). The menu's words may not.
+- The sold page has two `<script>` elements: the one for failed photos and the menu's own.
 - The brands of the filter are in the order of their names, after `All`.
 - The line `1-3 of 3` also shows when there is only one page.
-- `db.get_sold_page(brand_id, offset, limit)` takes `brand_id` None for every brand.
+- The menu's `<select>` has `autocomplete="off"`, so that a browser going back does not restore another choice.
+- The arguments of `db.get_sold_page` are not fixed, so it is only tested through the server.
 """
 import base64
 import hashlib
@@ -31,10 +35,10 @@ import requests
 from rc34_helpers import DAY1, RICK, UNDERCOVER, item, page_of, query, site  # noqa: F401
 from rc34b_helpers import (
     AUCTION, NOW, PHOTO, Clock, auction_ids, body_of, by_id, css_rules, dump, listings, price_of,
-    run_script, serving, squeezed, style_of,
+    run_script, serving, spec_block, squeezed, style_of,
 )
 from rc34c_helpers import *  # noqa: F401,F403
-from rc34d_helpers import CHOICES, choose, moments
+from rc34d_helpers import CHOICES, KEY, choose, moments  # CHOICES: the normal page's
 from rc34e_helpers import *  # noqa: F401,F403
 from rc35a_helpers import BUYER, NAME, add_sold, closed, ending, execute, seller_id, sold, sold_page
 from rc25_helpers import lr, settings  # noqa: F401
@@ -50,6 +54,13 @@ HOSTILE = '"><script>alert(35)</script>'
 BASE = datetime(2026, 12, 24, 15, 0, tzinfo=timezone.utc)
 GONE = "999999"
 MINUTE = 60_000
+SITE = "http://127.0.0.1:8734"
+# the sold page's menu (D124): the word of `order` in the address -> the words of the choice, as the menu lists them
+SOLD_MENU = {
+    "wanted": "most wanted", "recent": "recently sold", "highest": "highest price", "lowest": "lowest price",
+    "most": "most bids", "fewest": "fewest bids",
+}
+SOLD_CHOICES = list(SOLD_MENU.values())
 
 
 @pytest.fixture
@@ -80,19 +91,74 @@ def number(n):
     return f"madeUp{n:05d}"
 
 
-def sell_many(database, count, *, brand=VISVIM, name="Visvim", first=0):
-    """`count` sales; the lower the number, the later it sold."""
+def sell_rows(database, rows):
+    """Sales as (auction ID, brand ID, brand name, price, bids, time sold)."""
     conn = sqlite3.connect(database)
     try:
         with conn:
             conn.executemany(
                 "INSERT INTO website_sold (auction_id, yahoo_brand_id, brand_name, title, image_url, price_yen, "
-                "bid_count, sold_at, planned_end_at, page_size, read_at) VALUES (?,?,?,?,?,5000,1,?,NULL,NULL,?)",
-                [(number(n), brand, name, JACKET, PHOTO, stamp(BASE - timedelta(minutes=n)), stamp(BASE))
-                 for n in range(first, first + count)],
+                "bid_count, sold_at, planned_end_at, page_size, read_at) VALUES (?,?,?,?,?,?,?,?,NULL,NULL,?)",
+                [(auction_id, brand, name, JACKET, PHOTO, price, bids, stamp(sold_at), stamp(BASE))
+                 for auction_id, brand, name, price, bids, sold_at in rows],
             )
     finally:
         conn.close()
+
+
+def sell_many(database, count, *, brand=VISVIM, name="Visvim", first=0):
+    """`count` sales; the lower the number, the later it sold."""
+    sell_rows(database, [
+        (number(n), brand, name, 5000, 1, BASE - timedelta(minutes=n)) for n in range(first, first + count)
+    ])
+
+
+def mixed_sales(count, *, brand=VISVIM, name="Visvim", first=0, seed=35):
+    """Sales with few prices, bid counts, and times, so that there are many ties; in a mixed order."""
+    mix = random.Random(seed)
+    rows = [
+        (number(n), brand, name, 1000 * mix.randint(1, 12), mix.randint(1, 9), BASE - timedelta(hours=mix.randint(0, 30)))
+        for n in range(first, first + count)
+    ]
+    mix.shuffle(rows)
+    return rows
+
+
+def in_order(rows, order):
+    """The auction IDs as the sold page must show them: equal listings by the latest sale, then by auction ID."""
+    from watch import website
+
+    sales = [dict(auction_id=r[0], price_yen=r[3], bid_count=r[4], sold_at=r[5]) for r in rows]
+    latest = sorted(sorted(sales, key=lambda sale: sale["auction_id"]), key=lambda sale: sale["sold_at"], reverse=True)
+    if order == "wanted":
+        ordered = website.most_wanted(latest)
+    elif order == "recent":
+        ordered = latest
+    else:
+        column = "price_yen" if order in ("highest", "lowest") else "bid_count"
+        ordered = sorted(latest, key=lambda sale: sale[column], reverse=order in ("highest", "most"))
+    return [sale["auction_id"] for sale in ordered]
+
+
+def address(order="recent", brand=None, page=1):
+    parts = [f"brand={brand}"] if brand else []
+    parts += [] if order == "recent" else [f"order={order}"]
+    parts += [f"page={page}"] if page > 1 else []
+    return "/sold" + ("?" + "&".join(parts) if parts else "")
+
+
+def walk_older(shop, path):
+    """Every auction ID from this page on, following `older`."""
+    seen = []
+    for _ in range(100):
+        document = view(shop, path)
+        shown = auction_ids(document)
+        assert len(shown) <= 100
+        seen += shown
+        path = link(document, "older")
+        if path is None:
+            return seen
+    raise AssertionError("older never ends")
 
 
 def sold_answer(shop, path="/sold"):
@@ -106,18 +172,22 @@ def view(shop, path="/sold"):
 
 
 def link(document, words):
-    """The address of the link with these words, or None."""
-    found = {node.attrs.get("href") for node in document.all("a") if node.text == words}
+    """The address of the link with these words, in any case, or None."""
+    found = {node.attrs.get("href") for node in document.all("a") if node.text.casefold() == words.casefold()}
     assert len(found) <= 1, f"{words}: {found}"
     return found.pop() if found else None
 
 
 def target(address):
-    """(path, brand, page) of a link to the sold page."""
+    """(path, brand, page, order) of a link to the sold page."""
     parts = urlsplit(address)
     values = parse_qs(parts.query, strict_parsing=bool(parts.query))
-    assert set(values) <= {"brand", "page"} and all(len(found) == 1 for found in values.values()), address
-    return parts.path, values.get("brand", [None])[0], int(values.get("page", ["1"])[0])
+    assert set(values) <= {"brand", "page", "order"} and all(len(found) == 1 for found in values.values()), address
+    assert values.get("order") != ["recent"], f"the default is left out of the address: {address}"
+    return (
+        parts.path, values.get("brand", [None])[0], int(values.get("page", ["1"])[0]),
+        values.get("order", ["recent"])[0],
+    )
 
 
 def range_line(document):
@@ -135,12 +205,12 @@ def filter_entries(document):
             inner = node.all("a")
             if node.tag != "a" and inner:
                 continue  # a bold link is listed as the link it is, and so is never the chosen one
-            found.append((node.text, node.attrs.get("href") if node.tag == "a" else None))
+            found.append((node.text.casefold(), node.attrs.get("href") if node.tag == "a" else None))
     return found
 
 
 def says_no_sales(document):
-    return any(node.text == "No sold listings." for node in document.all("p"))
+    return any(node.text.casefold() == "no sold listings." for node in document.all("p"))
 
 
 def classes_box(entry):
@@ -148,12 +218,84 @@ def classes_box(entry):
 
 
 def lines(entry):
-    return [node.text for node in entry.all("p")]
+    # the date's first word may be written either way; the style shows it in lowercase
+    return [re.sub(r"(?i)^sold (?=\d)", "Sold ", node.text) for node in entry.all("p")]
 
 
-def script_of(document):
-    (script,) = document.all("script")
-    return "".join(child for child in script.children if isinstance(child, str))
+def scripts_of(document):
+    return ["".join(child for child in script.children if isinstance(child, str)) for script in document.all("script")]
+
+
+def sold_scripts(document):
+    """(the script for failed photos, the menu's own script) of the sold page."""
+    scripts = scripts_of(document)
+    assert len(scripts) == 2, f"{len(scripts)} scripts"
+    photo = [script for script in scripts if "Photo unavailable" in script]
+    assert len(photo) == 1
+    return photo[0], next(script for script in scripts if script != photo[0])
+
+
+def matches(node, compound):
+    for inner in re.findall(r":not\(([^)]*)\)", compound):
+        if matches(node, inner):
+            return False
+    rest = re.sub(r":not\([^)]*\)", "", compound)
+    for part in re.findall(r"\*|^[\w-]+|#[\w-]+|\.[\w-]+|\[[^\]]*\]|::?[\w-]+", rest):
+        if part.startswith(":"):
+            return False  # :hover and the like do not apply
+        if part.startswith("#"):
+            if node.attrs.get("id") != part[1:]:
+                return False
+        elif part.startswith("."):
+            if part[1:] not in node.classes:
+                return False
+        elif part.startswith("["):
+            if part[1:-1].split("=")[0] not in node.attrs:
+                return False
+        elif part != "*" and node.tag != part:
+            return False
+    return True
+
+
+def selects(node, selector):
+    tokens = re.sub(r"\s*>\s*", " > ", selector.strip()).split()
+
+    def match(node, i):
+        if node is None or not matches(node, tokens[i]):
+            return False
+        if i == 0:
+            return True
+        if tokens[i - 1] == ">":
+            return match(node.parent, i - 2)
+        up = node.parent
+        while up is not None:
+            if match(up, i - 1):
+                return True
+            up = up.parent
+        return False
+
+    return match(node, len(tokens) - 1)
+
+
+def style_reaching(document, element):
+    """property -> value of every rule of the page's style that selects the element, the stronger one winning."""
+    css = re.sub(r"/\*.*?\*/", "", style_of(document), flags=re.S)
+    found = []
+    for place, (selectors, body) in enumerate(re.findall(r"([^{}]+)\{([^{}]*)\}", css)):
+        for selector in selectors.split(","):
+            if selects(element, selector):
+                weight = (
+                    selector.count("#"), len(re.findall(r"\.[\w-]+|\[", selector)),
+                    len(re.findall(r"(?:^|[\s>])[a-z]", selector)),
+                )
+                found.append((weight, place, body))
+    reached = {}
+    for _, _, body in sorted(found, key=lambda entry: entry[:2]):
+        for part in body.split(";"):
+            if ":" in part:
+                key, value = part.split(":", 1)
+                reached[key.strip()] = value.strip()
+    return reached
 
 
 def hashed(text):
@@ -177,16 +319,35 @@ def declarations(document, element):
 # ---------------------------------------------------------------- criterion 29: the normal page
 
 
-def assert_one_sold_link_in_the_menu_line(document):
-    links = [node for node in document.all("a") if node.text == "Sold listings"]
-    assert len(links) == 1, f"{len(links)} links"
-    (found,) = links
-    assert found.attrs.get("href") == "/sold"
+def assert_link_at_the_right_end_of_the_menu_line(document, words, href):
+    found = [node for node in document.all("a") if node.text.casefold() == words]
+    assert len(found) == 1, f"{words}: {len(found)} links"
+    (found,) = found
+    assert found.attrs.get("href") == href
     assert "target" not in found.attrs, "it is a page of this website, so it opens in the same tab"
     line = found.parent
     while line.tag not in ("p", "body"):
         line = line.parent
-    assert line.tag == "p" and line.all("select"), "the link is not in the line of the order menu"
+    assert line.tag == "p" and line.parent.tag == "body" and line.all("select"), "not in the line of the order menu"
+    walked = list(line.walk())
+    assert walked.index(line.one("select")) < walked.index(found), "the menu stays at the left end"
+    assert [node.text for node in document.all("a") if "listings" in node.text.casefold()] == [], "the old words"
+
+    own, around = style_reaching(document, found), style_reaching(document, line)
+    flex = around.get("display") in ("flex", "grid") and found.parent is line
+    assert (
+        own.get("float") == "right"
+        or (own.get("position") == "absolute" and own.get("right") == "0")
+        or (flex and (around.get("justify-content") == "space-between" or own.get("margin-left") == "auto"))
+    ), f"nothing puts the link at the right end: link {own}, line {around}"
+    assert around.get("text-align", "left") == "left"
+    # the last column ends where the line ends, at every width
+    assert around.get("grid-column") == "1/-1" and not {"width", "max-width", "margin-right"} & set(around)
+    assert own.get("color") == "#0f55e8" and not {"background", "background-color"} & set(own), own
+
+
+def assert_one_sold_link_in_the_menu_line(document):
+    assert_link_at_the_right_end_of_the_menu_line(document, "sold", "/sold")
 
 
 def test_rc35b_c29_the_normal_page_has_one_link_beside_the_menu_and_shows_no_sold_listing(shop):
@@ -198,7 +359,7 @@ def test_rc35b_c29_the_normal_page_has_one_link_beside_the_menu_and_shows_no_sol
             assert private not in answer.text
     assert_one_sold_link_in_the_menu_line(shop.page().document)
     # the answer of an update holds only the listings, or the link would be there twice
-    assert link(shop.get("/listings").document, "Sold listings") is None
+    assert link(shop.get("/listings").document, "sold") is None
 
 
 def test_rc35b_c29_the_link_is_there_without_any_open_listing(shop):
@@ -246,7 +407,7 @@ def test_rc35b_c30_a_sold_listing_shows_box_title_size_price_bids_and_date_in_th
     document = view(shop)
     (entry,) = listings(document)
     assert lines(entry) == ["Visvim Purser Deck Jacket", "Size 5", "¥100,650", "2 bids", "Sold 2026-12-24"]
-    assert squeezed(entry) == "soldVisvimPurserDeckJacketSize5¥100,6502bidsSold2026-12-24"
+    assert squeezed(entry).casefold() == "soldVisvimPurserDeckJacketSize5¥100,6502bidsSold2026-12-24".casefold()
     title, price = entry.all("p")[0], entry.one("p", "price")
     assert "title" in title.classes and title.attrs.get("title") == JACKET
     assert price.text == "¥100,650"
@@ -266,13 +427,14 @@ def test_rc35b_c30_there_is_no_countdown_clock_seller_menu_or_update_line(shop, 
     sell(shop)
     document = view(shop)
     (entry,) = listings(document)
-    for tag in ("select", "option", "svg", "progress", "section", "input", "button", "form"):
+    assert len(document.all("select")) == 1, "the order menu, and no other control"
+    for tag in ("svg", "progress", "section", "input", "button", "form"):
         assert document.all(tag) == [], tag
     assert [node for node in document.walk() if "data-end" in node.attrs or "data-start" in node.attrs] == []
     assert document.all(cls="left") == [] and document.all(cls="seller") == [] and document.all(cls="time") == []
     assert len(entry.all("a")) == 1, "the photo is the only link of a listing"
     text = body_of(document).text
-    for words in ("Seller", "Order", "May have ended", "updating", "99.8%", "open1"):
+    for words in ("Seller", "ending soonest", "May have ended", "updating", "99.8%", "open1"):
         assert words not in text, words
 
 
@@ -431,7 +593,7 @@ def test_rc35b_c31_the_date_and_the_time_on_hover_are_the_macs(shop, zone, name,
     zone(name)
     sell(shop, sold_at=sold_at)
     (entry,) = listings(view(shop))
-    (line,) = [node for node in entry.all("p") if node.text == f"Sold {date}"]
+    (line,) = [node for node in entry.all("p") if node.text.casefold() == f"sold {date}"]
     hovers = [node.attrs["title"] for node in line.walk() if node.attrs.get("title")]
     assert len(hovers) == 1 and clock_time in hovers[0], hovers
 
@@ -451,7 +613,7 @@ def test_rc35b_c32_latest_first_and_equal_times_by_auction_id_over_all_pages(sho
     for _ in range(3):
         document = view(shop, path)
         seen += auction_ids(document)
-        path = link(document, "Older")
+        path = link(document, "older")
     assert path is None
     assert seen == expected
 
@@ -462,6 +624,46 @@ def test_rc35b_c32_the_time_orders_the_sales_and_not_the_shown_date_or_the_id(sh
     sell(shop, "madeUpC", sold_at="2026-12-23T12:00:00+00:00")
     sell(shop, "madeUpD", sold_at="2027-01-01T00:00:00+00:00")
     assert auction_ids(view(shop)) == ["madeUpD", "madeUpB", "madeUpA", "madeUpC"]
+
+
+@pytest.mark.parametrize("order", SOLD_MENU)
+def test_rc35b_c32_each_order_sorts_all_sales_before_the_page_is_cut(shop, zone, order):
+    rows = mixed_sales(250)
+    sell_rows(shop.db, rows)
+    expected = in_order(rows, order)
+    assert len({tuple(in_order(rows, other)) for other in SOLD_MENU}) == 6, "the made-up sales do not tell them apart"
+    assert walk_older(shop, address(order)) == expected
+
+
+@pytest.mark.parametrize("order", SOLD_MENU)
+def test_rc35b_c32_each_order_of_one_brand_sorts_only_that_brand(shop, zone, order):
+    visvim = mixed_sales(150)
+    kapital = mixed_sales(130, brand=KAPITAL, name="Kapital", first=1000, seed=7)
+    # far dearer and more wanted, so that ranks among all sales would not be the brand's own
+    kapital = [(r[0], r[1], r[2], r[3] * 3 if r[4] > 4 else r[3], r[4], r[5]) for r in kapital]
+    sell_rows(shop.db, visvim + kapital)
+    of_all = [auction_id for auction_id in in_order(visvim + kapital, "wanted") if auction_id < number(1000)]
+    assert of_all != in_order(visvim, "wanted"), "the made-up sales do not tell the two apart"
+    assert walk_older(shop, address(order, VISVIM)) == in_order(visvim, order)
+    assert walk_older(shop, address(order)) == in_order(visvim + kapital, order)
+
+
+@pytest.mark.parametrize(
+    "order, expected",
+    [("wanted", "dbcae"), ("recent", "dabec"), ("highest", "dbcae"), ("lowest", "aebcd"), ("most", "dbcae"),
+     ("fewest", "aebcd")],
+)
+def test_rc35b_c32_equal_listings_are_ordered_by_the_latest_sale_then_by_auction_id(shop, zone, order, expected):
+    day = timedelta(days=1)
+    sell_rows(shop.db, [
+        # name, price, bids, sold: b and c are equal in price and bids, and a and e
+        ("madeUpa", VISVIM, "Visvim", 100, 1, BASE - day),
+        ("madeUpe", VISVIM, "Visvim", 100, 1, BASE - 3 * day),
+        ("madeUpc", VISVIM, "Visvim", 500, 5, BASE - 4 * day),
+        ("madeUpb", VISVIM, "Visvim", 500, 5, BASE - 2 * day),
+        ("madeUpd", VISVIM, "Visvim", 900, 9, BASE),
+    ])
+    assert auction_ids(view(shop, address(order))) == [f"madeUp{name}" for name in expected]
 
 
 # ---------------------------------------------------------------- criterion 33: pages of 100
@@ -477,13 +679,13 @@ def test_rc35b_c33_pages_hold_100_with_the_links_that_exist(shop, zone, count):
         assert auction_ids(document) == [number(n) for n in range(first - 1, last)]
         line = range_line(document)
         assert line is not None and line.startswith(f"{first}-{last} of {count}"), line
-        for words, other in (("Newer", page_number - 1), ("Older", page_number + 1)):
+        for words, other in (("newer", page_number - 1), ("older", page_number + 1)):
             address = link(document, words)
             if 1 <= other <= pages:
-                assert address is not None and target(address) == ("/sold", None, other), words
-                assert words in line
+                assert address is not None and target(address) == ("/sold", None, other, "recent"), words
+                assert words in line.casefold()
             else:
-                assert address is None and words not in body_of(document).text, words
+                assert address is None and words not in body_of(document).text.casefold(), words
 
 
 def test_rc35b_c33_older_and_newer_keep_the_chosen_brand(shop, zone):
@@ -492,14 +694,14 @@ def test_rc35b_c33_older_and_newer_keep_the_chosen_brand(shop, zone):
     document = view(shop, f"/sold?brand={KAPITAL}")
     assert auction_ids(document) == [number(n) for n in range(1000, 1100)]
     assert range_line(document).startswith("1-100 of 150")
-    older = link(document, "Older")
-    assert target(older) == ("/sold", KAPITAL, 2)
+    older = link(document, "older")
+    assert target(older) == ("/sold", KAPITAL, 2, "recent")
     second = view(shop, older)
     assert auction_ids(second) == [number(n) for n in range(1100, 1150)]
     assert range_line(second).startswith("101-150 of 150")
-    assert link(second, "Older") is None
-    newer = link(second, "Newer")
-    assert target(newer) == ("/sold", KAPITAL, 1)
+    assert link(second, "older") is None
+    newer = link(second, "newer")
+    assert target(newer) == ("/sold", KAPITAL, 1, "recent")
     assert auction_ids(view(shop, newer)) == auction_ids(document)
 
 
@@ -507,34 +709,20 @@ def test_rc35b_c33_big_numbers_have_commas(shop, zone):
     sell_many(shop.db, 1204)
     document = view(shop, "/sold?page=13")
     assert range_line(document).startswith("1,201-1,204 of 1,204")
-    assert [words for words, _ in filter_entries(document)] == ["All (1,204)", "Visvim (1,204)"]
+    assert [words for words, _ in filter_entries(document)] == ["all (1,204)", "visvim (1,204)"]
 
 
-def test_rc35b_c33_the_way_back_the_filter_and_the_line_stand_above_the_listings(shop, zone):
+def test_rc35b_c33_the_menu_the_filter_and_the_range_stand_above_the_listings(shop, zone):
     sell_many(shop.db, 101)
     document = view(shop)
     everything = list(body_of(document).walk())
-    (back,) = [node for node in document.all("a") if node.text == "Open listings"]
-    assert back.attrs["href"] == "/" and "target" not in back.attrs
+    (back,) = [node for node in document.all("a") if node.text.casefold() == "open"]
     first_line = next(node for node in body_of(document).children if not isinstance(node, str))
-    assert back in list(first_line.walk()), "the way back is not the first line"
-    every = next(node for node in everything if not isinstance(node, str) and node.text == "All (101)")
-    older = next(node for node in document.all("a") if node.text == "Older")
+    assert back in list(first_line.walk()) and first_line.all("select"), "the menu and `open` are the first line"
+    every = next(node for node in everything if not isinstance(node, str) and node.text.casefold() == "all (101)")
+    older = next(node for node in document.all("a") if node.text.casefold() == "older")
     photo = document.all("a", "photo")[0]
     assert everything.index(back) < everything.index(every) < everything.index(older) < everything.index(photo)
-
-
-def test_rc35b_c33_get_sold_page_gives_one_page_of_all_or_of_one_brand(shop):
-    import db
-
-    sell_many(shop.db, 5)
-    sell_many(shop.db, 3, brand=KAPITAL, name="Kapital", first=100)
-    rows, _ = db.get_sold_page(None, 1, 3)
-    assert [row["auction_id"] for row in rows] == [number(1), number(2), number(3)]
-    rows, _ = db.get_sold_page(KAPITAL, 0, 100)
-    assert [row["auction_id"] for row in rows] == [number(100), number(101), number(102)]
-    rows, _ = db.get_sold_page(None, 100, 100)
-    assert list(rows) == []
 
 
 # ---------------------------------------------------------------- criterion 34: the brand filter
@@ -555,46 +743,52 @@ def test_rc35b_c34_the_filter_lists_all_and_each_brand_with_a_sale_by_name(shop,
     document = view(shop)
     entries = filter_entries(document)
     assert [words for words, _ in entries] == [
-        "All (11)", "Chrome Hearts (1)", "Kapital (4)", "Middle Gone Brand (1)", "Supreme (3)", "Visvim (2)",
+        "all (11)", "chrome hearts (1)", "kapital (4)", "middle gone brand (1)", "supreme (3)", "visvim (2)",
     ]
     assert entries[0][1] is None, "All is the chosen one, so it is bold and not a link"
     assert [target(address) for _, address in entries[1:]] == [
-        ("/sold", brand, 1) for brand in (CHROME, KAPITAL, GONE, SUPREME, VISVIM)
+        ("/sold", brand, 1, "recent") for brand in (CHROME, KAPITAL, GONE, SUPREME, VISVIM)
     ]
     assert len(listings(document)) == 11
-    assert "Rick Owens" not in body_of(document).text, "a brand without a sale is not listed"
+    assert "rick owens" not in body_of(document).text.casefold(), "a brand without a sale is not listed"
 
 
 def test_rc35b_c34_a_brand_page_shows_only_that_brand_and_marks_it(shop, zone):
     sell_five_brands(shop)
     every = dict(filter_entries(view(shop)))
-    document = view(shop, every["Supreme (3)"])
+    document = view(shop, every["supreme (3)"])
     assert sorted(auction_ids(document)) == [f"madeUp{SUPREME}n{n}" for n in range(3)]
     entries = dict(filter_entries(document))
     assert list(entries) == list(every), "the numbers stay those of all sales"
-    assert [words for words, address in entries.items() if address is None] == ["Supreme (3)"]
-    assert target(entries["All (11)"]) == ("/sold", None, 1)
+    assert [words for words, address in entries.items() if address is None] == ["supreme (3)"]
+    assert target(entries["all (11)"]) == ("/sold", None, 1, "recent")
     assert range_line(document).startswith("1-3 of 3")
 
 
 def test_rc35b_c34_the_filter_needs_no_script(shop, zone):
     sell_five_brands(shop)
-    for node in view(shop).walk():
-        assert not [name for name in node.attrs if name.startswith("on") or name.startswith("data-")], node.tag
+    document = view(shop)
+    for node in document.walk():
+        assert not [name for name in node.attrs if name.startswith("on")], node.tag
+        if node.tag == "a" and re.fullmatch(r".+ \([\d,]+\)", node.text):
+            assert set(node.attrs) <= {"href", "class"}, node.attrs
 
 
 # ---------------------------------------------------------------- criterion 35: many sales
 
 
-def test_rc35b_c35_with_5000_sales_each_page_holds_at_most_100_and_answers_within_a_second(shop, zone):
-    sell_many(shop.db, 3000)
-    sell_many(shop.db, 1500, brand=KAPITAL, name="Kapital", first=3000)
-    sell_many(shop.db, 500, brand=SUPREME, name="Supreme", first=4500)
+@pytest.mark.parametrize("order", SOLD_MENU)
+def test_rc35b_c35_with_5000_sales_each_page_holds_at_most_100_and_answers_within_a_second(shop, zone, order):
+    visvim = mixed_sales(3000)
+    kapital = mixed_sales(1500, brand=KAPITAL, name="Kapital", first=3000, seed=7)
+    supreme = mixed_sales(500, brand=SUPREME, name="Supreme", first=4500, seed=11)
+    sell_rows(shop.db, visvim + kapital + supreme)
+    every = in_order(visvim + kapital + supreme, order)
     for path, ids in (
-        ("/sold", range(100)),
-        ("/sold?page=50", range(4900, 5000)),
-        (f"/sold?brand={KAPITAL}", range(3000, 3100)),
-        (f"/sold?brand={SUPREME}&page=5", range(4900, 5000)),
+        (address(order), every[:100]),
+        (address(order, page=50), every[4900:]),
+        (address(order, KAPITAL), in_order(kapital, order)[:100]),
+        (address(order, SUPREME, page=5), in_order(supreme, order)[400:]),
     ):
         took = []
         for _ in range(3):  # the quickest of three, so that a busy machine does not decide
@@ -604,7 +798,7 @@ def test_rc35b_c35_with_5000_sales_each_page_holds_at_most_100_and_answers_withi
             if took[-1] < 1:
                 break
         assert min(took) < 1, f"{path}: {min(took):.2f} seconds"
-        assert auction_ids(answer.document) == [number(n) for n in ids], path
+        assert auction_ids(answer.document) == ids, path
         assert len(answer.body) < 300_000
 
 
@@ -621,7 +815,7 @@ def test_rc35b_c36_a_sale_of_a_brand_that_left_shows_the_stored_name(shop, zone)
         assert head(first) == ["Gone Brand"], "only a size from the auction page"
         assert head(second) == ["Gone Brand", "Size L"]
         assert price_of(first) == "¥100,650"
-        assert "Gone Brand (2)" in [words for words, _ in filter_entries(document)]
+        assert "gone brand (2)" in [words for words, _ in filter_entries(document)]
 
 
 @pytest.mark.parametrize("damage", ["gone", "not TOML"])
@@ -649,6 +843,8 @@ def test_rc35b_c36_without_a_readable_config_the_sales_still_show(shop, zone, da
         "/sold?page=%C2%B2", "/sold?page=", "/sold?page=1&page=2", "/sold?page=1&page=1",
         "/sold?brand=abc", "/sold?brand=", "/sold?brand=105731x", "/sold?brand=123456",
         f"/sold?brand={VISVIM}&brand={VISVIM}", f"/sold?brand={VISVIM}&brand={KAPITAL}",
+        "/sold?order=ending", "/sold?order=", "/sold?order=Highest", "/sold?order=price", "/sold?order=__proto__",
+        "/sold?order=highest&order=highest", "/sold?order=highest&order=lowest", "/sold?order=recent&order=recent",
         "/sold?sort=price", "/sold?page=1&x=1", "/sold?Brand=105731", "/sold/", "/sold/1",
     ],
 )
@@ -661,40 +857,58 @@ def test_rc35b_c37_a_malformed_repeated_or_unknown_address_gives_404(shop, zone,
     assert "100,650" not in answer.text and "Purser" not in answer.text
 
 
-@pytest.mark.parametrize("path", ["/sold", "/sold?page=1", f"/sold?brand={VISVIM}&page=1", f"/sold?page=1&brand={VISVIM}"])
+@pytest.mark.parametrize(
+    "path",
+    ["/sold", "/sold?page=1", f"/sold?brand={VISVIM}&page=1", f"/sold?page=1&brand={VISVIM}", "/sold?order=recent",
+     *(f"/sold?order={order}" for order in SOLD_MENU), f"/sold?page=1&order=most&brand={VISVIM}"],
+)
 def test_rc35b_c37_a_proper_address_is_answered(shop, zone, path):
     sell(shop)
     assert auction_ids(view(shop, path)) == ["madeUpSold1"]
 
 
-@pytest.mark.parametrize("page_number", ["99999999999999999999", "1" * 5000])
-def test_rc35b_c37_a_huge_page_number_does_not_break_the_server(shop, zone, page_number):
-    sell(shop)
-    sold_answer(shop)
-    answer = shop.get(f"/sold?page={page_number}")
-    assert answer.status in (200, 404)
-    assert listings(answer.document) == []
-    sold_answer(shop)
+@pytest.mark.parametrize("page_number", ["99999999999999999999", "1" * 5000], ids=["20 digits", "5000 digits"])
+def test_rc35b_c37_a_huge_page_number_is_only_a_page_after_the_last(shop, zone, page_number):
+    sell_many(shop.db, 101)
+    document = view(shop, f"/sold?page={page_number}")
+    assert listings(document) == [] and says_no_sales(document)
+    assert link(document, "older") is None
+    assert target(link(document, "newer")) == ("/sold", None, 2, "recent")
 
 
 @pytest.mark.parametrize(
-    "count, path", [(1, "/sold?page=2"), (100, "/sold?page=2"), (101, "/sold?page=3"), (250, "/sold?page=99")]
+    "count, asked, last", [(1, 2, 1), (100, 2, 1), (101, 3, 2), (250, 99, 3)]
 )
-def test_rc35b_c37_a_page_after_the_last_says_so_and_keeps_its_links(shop, zone, count, path):
+def test_rc35b_c37_a_page_after_the_last_says_so_and_newer_leads_to_the_last_page(shop, zone, count, asked, last):
     sell_many(shop.db, count)
-    document = view(shop, path)
+    document = view(shop, f"/sold?page={asked}")
     assert listings(document) == [] and says_no_sales(document)
-    assert link(document, "Open listings") == "/"
-    assert [words for words, _ in filter_entries(document)] == [f"All ({count})", f"Visvim ({count})"]
-    assert link(document, "Older") is None
-    assert range_line(document) is None
+    assert link(document, "open") == "/"
+    assert [words for words, _ in filter_entries(document)] == [f"all ({count})", f"visvim ({count})"]
+    assert link(document, "older") is None
+    newer = link(document, "newer")
+    assert target(newer) == ("/sold", None, last, "recent")
+    assert auction_ids(view(shop, newer)) == [number(n) for n in range((last - 1) * 100, count)]
 
 
-def test_rc35b_c37_a_brands_page_after_its_last_says_so(shop, zone):
+def test_rc35b_c37_a_brands_page_after_its_last_leads_back_within_the_brand_and_order(shop, zone):
     sell_many(shop.db, 250)
-    sell_many(shop.db, 1, brand=KAPITAL, name="Kapital", first=1000)
-    document = view(shop, f"/sold?brand={KAPITAL}&page=2")
+    sell_many(shop.db, 101, brand=KAPITAL, name="Kapital", first=1000)
+    document = view(shop, f"/sold?brand={KAPITAL}&order=lowest&page=9")
     assert listings(document) == [] and says_no_sales(document)
+    assert target(link(document, "newer")) == ("/sold", KAPITAL, 2, "lowest")
+
+
+@pytest.mark.parametrize("damage", ["gone", "not TOML"])
+def test_rc35b_c37_without_a_readable_config_a_brand_without_a_sale_is_unknown(shop, zone, damage):
+    sell(shop)
+    view(shop, f"/sold?brand={KAPITAL}")  # configured, so it is known while the config can be read
+    if damage == "gone":
+        shop.config.unlink()
+    else:
+        shop.config.write_bytes(b"[[[")
+    assert shop.get(f"/sold?brand={KAPITAL}").status == 404
+    assert auction_ids(view(shop, f"/sold?brand={VISVIM}")) == ["madeUpSold1"]
 
 
 def test_rc35b_c37_without_any_sale_the_page_says_so(shop, zone):
@@ -702,8 +916,8 @@ def test_rc35b_c37_without_any_sale_the_page_says_so(shop, zone):
     for path in ("/sold", "/sold?page=2", f"/sold?brand={VISVIM}"):  # a configured brand without a sale is not 404
         document = view(shop, path)
         assert listings(document) == [] and says_no_sales(document), path
-        assert link(document, "Open listings") == "/"
-        assert link(document, "Older") is None and link(document, "Newer") is None
+        assert link(document, "open") == "/"
+        assert link(document, "older") is None and link(document, "newer") is None
         assert range_line(document) is None
 
 
@@ -750,17 +964,17 @@ def test_rc35b_c38_a_photo_that_does_not_load_shows_photo_unavailable(shop, zone
     assert len(listings(document)) == 2 and requests_made == []
 
 
-def test_rc35b_c38_both_pages_use_the_one_script_for_photos_and_the_policy_names_it(shop, zone):
+def test_rc35b_c38_both_pages_use_the_one_script_for_photos_and_the_policy_names_each_script(shop, zone):
     shop.store(listing("open1", VISVIM, JACKET, end=timedelta(days=1)))
     sell(shop)
     sold_view, normal = sold_answer(shop), shop.page()
-    script, whole = script_of(sold_view.document), script_of(normal.document)
-    assert "Photo unavailable" in script
-    assert script.strip() in whole, "the normal page does not use the same code"
+    photo, menu = sold_scripts(sold_view.document)
+    (whole,) = scripts_of(normal.document)
+    assert photo.strip() in whole, "the normal page does not use the same code"
     for words in ("fetch", "setInterval", "setTimeout", "localStorage", "/update", "/status"):
-        assert words not in script, words
+        assert words not in photo and words not in menu, words
     for answer in (sold_view, normal):
-        assert sorted(directives(answer)["script-src"]) == sorted([hashed(script), hashed(whole)])
+        assert sorted(directives(answer)["script-src"]) == sorted(map(hashed, [photo, menu, whole]))
 
 
 # ---------------------------------------------------------------- criterion 39: it only reads
@@ -890,9 +1104,9 @@ def test_rc35b_c40_hostile_titles_names_ids_and_photos_appear_only_escaped(shop,
     answer = sold_answer(shop)
     for text in ("<script>alert", "<b> (", "<img src=x", '"><script', '"><b>'):
         assert text not in answer.text, text
-    assert len(answer.document.all("script")) == 1
+    assert len(answer.document.all("script")) == 2
     assert len(listings(answer.document)) == 3
-    assert f"{HOSTILE} <b> (1)" in [words for words, _ in filter_entries(answer.document)]
+    assert f"{HOSTILE} <b> (1)".casefold() in [words for words, _ in filter_entries(answer.document)]
     assert by_id(answer.document, "madeUpSold1").all("p")[0].attrs.get("title") == HOSTILE
     assert head(by_id(answer.document, "madeUpSold2")) == [HOSTILE + " <b>"]
     for one in (answer, shop.page(), sold_answer(shop, f"/sold?brand={GONE}")):
@@ -942,7 +1156,7 @@ def test_rc35b_c41_the_title_is_clamped_and_the_box_and_date_can_stay_within_a_c
     title = entry.all("p")[0]
     assert "title" in title.classes
     assert css_rules(style_of(document))[".title"] == css_rules(style_of(shop.page().document))[".title"]
-    (line,) = [node for node in entry.all("p") if node.text == "Sold 2026-12-24"]
+    (line,) = [node for node in entry.all("p") if node.text.casefold() == "sold 2026-12-24"]
     (box,) = classes_box(entry)
     for element in (line, box):
         reached = declarations(document, element)
@@ -955,14 +1169,14 @@ def test_rc35b_c41_the_title_is_clamped_and_the_box_and_date_can_stay_within_a_c
 def test_rc35b_c41_the_filter_and_the_range_can_wrap_on_a_narrow_screen(shop, zone):
     sell_five_brands(shop)
     document = view(shop)
-    every = next(node for node in document.walk() if node.tag in ("b", "strong") and node.text == "All (11)")
+    every = next(node for node in document.walk() if node.tag in ("b", "strong") and node.text.casefold() == "all (11)")
     line = every.parent
     while line.tag not in ("p", "body"):
         line = line.parent
     assert line.tag == "p"
-    words = line.raw_text()
+    words = line.raw_text().casefold()
     # white space between the brands, so that they neither touch nor run out of the window
-    for before, after in (("(11)", "Chrome"), ("(1)", "Kapital"), ("(4)", "Middle"), ("(3)", "Visvim")):
+    for before, after in (("(11)", "chrome"), ("(1)", "kapital"), ("(4)", "middle"), ("(3)", "visvim")):
         assert re.search(re.escape(before) + r"[ \t\n]+" + after, words), words
     assert "white-space" not in declarations(document, line)
 
@@ -995,7 +1209,8 @@ def test_rc35b_c42_after_failures_no_seller_or_buyer_is_on_the_page_and_nothing_
 
     with serving(monkeypatch, nightly.db, Clock()) as server:
         answer = sold_answer(server)
-        for path in (f"/sold?brand={VISVIM}", "/sold?page=2", f"/sold?page={ids[0]}", f"/sold?brand={ids[0]}"):
+        for path in (f"/sold?brand={VISVIM}", "/sold?page=2", f"/sold?page={ids[0]}", f"/sold?brand={ids[0]}",
+                     "/sold?order=wanted", f"/sold?order={ids[0]}"):
             server.get(path)
 
         def broken(*arguments):
@@ -1035,3 +1250,157 @@ def test_rc35b_c42_a_stored_seller_and_username_are_nowhere_on_the_sold_page(sho
         answer = sold_answer(shop, path)
         for forbidden in (seller, "made_up_name_42", "1,250", "99.8%"):
             assert forbidden not in answer.everything, forbidden
+
+
+# ---------------------------------------------------------------- criterion 43: the order menu
+
+
+def sold_moments(shop, path, *steps, **options):
+    return moments(sold_answer(shop, path).text, *steps, url=SITE + path, **options)
+
+
+def gone_to(moment):
+    """Where the page sent the browser: one new entry of the history, so that `back` returns."""
+    (navigation,) = moment.navigations
+    assert navigation["how"] != "replace", "going back would skip this page"
+    assert navigation["url"].startswith(SITE + "/")
+    return navigation["url"].removeprefix(SITE)
+
+
+@pytest.mark.parametrize("order", SOLD_MENU)
+def test_rc35b_c43_the_menu_has_the_six_choices_and_shows_the_pages_order(shop, zone, order):
+    sell_rows(shop.db, mixed_sales(5))
+    document = view(shop, address(order))
+    (select,) = document.all("select")
+    assert [option.text for option in select.all("option")] == SOLD_CHOICES
+    assert [option.text for option in select.all("option") if "selected" in option.attrs] == [SOLD_MENU[order]]
+    assert select.attrs.get("autocomplete") == "off"
+    (label,) = [node for node in document.all("label") if node.all("select")]
+    assert " ".join("".join(c for c in label.children if isinstance(c, str)).split()) == "order"
+    (first,) = sold_moments(shop, address(order))
+    assert first.menus == [{"options": SOLD_CHOICES, "chosen": SOLD_MENU[order]}]
+    assert first.navigations == [] and first.requests == [] and first.errors == []
+
+
+def test_rc35b_c43_without_any_sale_the_menu_and_the_link_are_there(shop, zone):
+    document = view(shop)
+    assert len(document.all("select")) == 1
+    assert_link_at_the_right_end_of_the_menu_line(document, "open", "/")
+
+
+def test_rc35b_c43_the_open_link_stands_where_the_sold_link_stands(shop, zone):
+    sell_many(shop.db, 101)
+    for path in ("/sold", address("most", VISVIM, page=2)):
+        assert_link_at_the_right_end_of_the_menu_line(view(shop, path), "open", "/")
+
+
+@pytest.mark.parametrize("brand", [None, VISVIM], ids=["all", "one brand"])
+@pytest.mark.parametrize("order", SOLD_MENU)
+def test_rc35b_c43_choosing_an_order_loads_its_first_page_with_the_same_brand(shop, zone, order, brand):
+    sell_rows(shop.db, mixed_sales(250) + mixed_sales(20, brand=KAPITAL, name="Kapital", first=1000))
+    start = "lowest" if order != "lowest" else "highest"
+    last = sold_moments(shop, address(start, brand, page=2), choose(SOLD_MENU[order]))[-1]
+    path = gone_to(last)
+    assert target(path) == ("/sold", brand, 1, order)
+    assert last.requests == [] and last.errors == [] and last.storage == {}
+    (menu,) = view(shop, path).all("select")
+    assert [option.text for option in menu.all("option") if "selected" in option.attrs] == [SOLD_MENU[order]]
+
+
+def test_rc35b_c43_the_menu_works_for_a_brand_that_left_the_config_and_on_an_empty_page(shop, zone):
+    sell(shop, "madeUpGone1", yahoo_brand_id=GONE, brand_name="Gone Brand")
+    last = sold_moments(shop, f"/sold?brand={GONE}&page=7", choose("fewest bids"))[-1]
+    assert target(gone_to(last)) == ("/sold", GONE, 1, "fewest")
+
+
+@pytest.mark.parametrize("order", SOLD_MENU)
+def test_rc35b_c43_every_link_keeps_the_order(shop, zone, order):
+    sell_five_brands(shop)
+    sell_many(shop.db, 250, first=5000)
+    for brand in (None, VISVIM):
+        document = view(shop, address(order, brand, page=2))
+        assert target(link(document, "newer")) == ("/sold", brand, 1, order)
+        assert target(link(document, "older")) == ("/sold", brand, 3, order)
+        links = [href for _, href in filter_entries(document) if href is not None]
+        assert len(links) == 5
+        for href in links:
+            path, _, page, kept_order = target(href)
+            assert (path, page, kept_order) == ("/sold", 1, order), href
+        assert link(document, "open") == "/"
+
+
+@pytest.mark.parametrize("order", SOLD_MENU)
+def test_rc35b_c43_after_going_back_the_menu_shows_the_order_of_the_page(shop, zone, order):
+    sell_rows(shop.db, mixed_sales(5))
+    other = "highest price" if order != "highest" else "lowest price"
+    last = sold_moments(shop, address(order), choose(other), {"back": True})[-1]
+    assert last.menus == [{"options": SOLD_CHOICES, "chosen": SOLD_MENU[order]}]
+    assert len(last.navigations) == 1 and last.errors == []
+
+
+@pytest.mark.parametrize(
+    "storage", [{KEY: "highest"}, {KEY: "ending"}, "blocked"], ids=["highest", "ending", "blocked"]
+)
+def test_rc35b_c43_the_normal_pages_remembered_order_is_neither_used_nor_changed(shop, zone, storage):
+    sell_rows(shop.db, mixed_sales(5))
+    first, last = sold_moments(shop, address("most"), choose("lowest price"), storage=storage)
+    assert first.menus == [{"options": SOLD_CHOICES, "chosen": "most bids"}]
+    assert auction_ids(first.document) == in_order(mixed_sales(5), "most"), "the script must not sort again"
+    assert target(gone_to(last)) == ("/sold", None, 1, "lowest")
+    assert last.storage == ({} if storage == "blocked" else storage)
+    assert last.errors == []
+
+
+# ---------------------------------------------------------------- criterion 44: lowercase
+
+
+def assert_the_style_makes_every_word_lowercase(answer):
+    rules = css_rules(style_of(answer.document))
+    for selector in ("body", "select"):  # a menu does not inherit it
+        assert "text-transform:lowercase" in rules.get(selector, set()), selector
+    for selector, found in rules.items():
+        for declaration in found:
+            key, _, value = declaration.partition(":")
+            if key.strip() == "text-transform":
+                assert value.strip() == "lowercase", f"{selector} overrides it"
+            assert not (key.startswith("font-variant") and "caps" in value) and key != "all", (selector, declaration)
+    assert "uppercase" not in style_of(answer.document)
+    for node in answer.document.walk():
+        assert "style" not in node.attrs
+    for script in scripts_of(answer.document):
+        assert "textTransform" not in script and "toUpperCase" not in script
+    (select,) = answer.document.all("select")
+    for option in select.all("option"):
+        assert option.text == option.text.lower()
+    assert [node.text for node in answer.document.all("title")] in ([""], ["RainCheck"])
+    assert "<title>RainCheck</title>" in answer.text
+
+
+@pytest.mark.parametrize("path", ["/", "/sold", "/sold?page=9"])
+def test_rc35b_c44_the_style_lowercases_both_pages_and_nothing_overrides_it(shop, zone, path):
+    shop.store(listing("open1", VISVIM, JACKET, end=timedelta(days=1)))
+    sell(shop)
+    assert_the_style_makes_every_word_lowercase(shop.get(path))
+
+
+def test_rc35b_c44_the_menus_words_are_lowercase_in_the_page_itself(shop, zone):
+    for answer in (shop.page(), sold_answer(shop)):
+        (label,) = [node for node in answer.document.all("label") if node.all("select")]
+        words = "".join(label.raw_text().split())
+        assert words.startswith("order") and words == words.lower()
+
+
+def test_rc35b_c44_the_title_on_hover_keeps_the_sellers_own_letters(shop, zone):
+    shop.store(listing("open1", VISVIM, JACKET, end=timedelta(days=1)))
+    sell(shop)
+    for answer in (shop.page(), sold_answer(shop)):
+        assert_the_style_makes_every_word_lowercase(answer)
+        (entry,) = listings(answer.document)
+        assert entry.all("p")[0].attrs.get("title") == JACKET != JACKET.lower()
+
+
+# ---------------------------------------------------------------- the spec of the website's style
+
+
+def test_rc35b_c30_the_css_block_of_rc34_describes_the_sold_box_too():
+    assert css_rules(spec_block("css")).get(".sold") == {"background:#2f2c2b", "color:#fff", "border:0"}

@@ -2,7 +2,9 @@
 // stdin: {html, now, steps, brokenImages, storage}; stdout: [{html: the visible page, requests: [...]}] for the start and each step.
 // storage (RC-34d) is what localStorage holds at the start, "blocked" (every use of it throws, as in a browser that
 // blocks site data), or "full" (nothing can be written). A step or a live command may also be {choose: an option's words}
-// for the page's <select>, {scrollTo: y}, or {storage: {...}} for what another tab has written meanwhile.
+// for the page's <select>, {scrollTo: y}, {storage: {...}} for what another tab has written meanwhile, or
+// {back: true} (RC-35b): the browser shows this page again as it was left.
+// url (RC-35b) is the page's address; where the script sends the browser is recorded in navigations, and nothing loads.
 // With the argument "live" (RC-34c): the first line of stdin is that object plus live: {port, host}, and fetch really
 // asks that server. Each further line is one command, and every line is answered by one line with the page as it is then.
 "use strict";
@@ -222,6 +224,7 @@ Object.defineProperty(Element.prototype, "text", {
   get() { return this.textContent; },
   set(v) { this.textContent = v; },
 });
+Object.defineProperty(Element.prototype, "defaultSelected", { get() { return this.hasAttribute("selected"); } });
 Object.defineProperty(Element.prototype, "selected", {
   get() { const select = this.closest("select"); return !!select && selectedOption(select) === this; },
   set(on) { const select = this.closest("select"); if (select) select.picked = on ? this : null; },
@@ -463,7 +466,6 @@ const sandbox = {
         querySelectorAll: s => holder.querySelectorAll(s), getElementById: id => holder.descendants().find(e => e.getAttribute("id") === id) || null };
     }
   },
-  location: { href: "http://127.0.0.1:8734/", pathname: "/", reload() { requests.push({ url: "/", method: "RELOAD" }); } },
   navigator: { sendBeacon: url => { requests.push({ url: String(url), method: "POST" }); return true; } }, history: {}, scrollX: 0, scrollTo, scrollBy, scroll: scrollTo, innerHeight: 800, innerWidth: 375,
   MutationObserver: class { observe() {} disconnect() {} },
   IntersectionObserver: class { observe() {} disconnect() {} },
@@ -472,6 +474,28 @@ const sandbox = {
   removeEventListener: (...a) => windowTarget.removeEventListener(...a),
 };
 if (live) sandbox.fetch = liveFetch;
+const address = new URL(input.url || "http://127.0.0.1:8734/");
+const navigations = [];
+const go = (to, how) => { navigations.push({ url: new URL(String(to), address).href, how }); };
+const location = {
+  assign: url => go(url, "assign"),
+  replace: url => go(url, "replace"),
+  reload() { requests.push({ url: "/", method: "RELOAD" }); },
+  toString: () => address.href,
+};
+for (const part of ["href", "protocol", "host", "hostname", "port", "pathname", "search", "hash", "origin"]) {
+  Object.defineProperty(location, part, {
+    get: () => address[part],
+    set: value => {
+      if (part === "href") return go(value, "href");
+      const next = new URL(address);
+      next[part] = value;
+      go(next, "href");
+    },
+  });
+}
+for (const holder of [sandbox, document])
+  Object.defineProperty(holder, "location", { get: () => location, set: value => go(value, "href"), enumerable: true });
 Object.defineProperty(sandbox, "localStorage", {
   get: () => (input.storage === "blocked" ? refuse() : localStorage), enumerable: true,
 });
@@ -490,6 +514,13 @@ windowTarget.fire(event("DOMContentLoaded", document));
 document.readyState = "complete";
 windowTarget.fire(event("load", sandbox));
 if (typeof sandbox.onload === "function") sandbox.onload(event("load", sandbox));
+function pageShow(persisted) {
+  const e = { ...event("pageshow", sandbox), persisted };
+  windowTarget.fire(e);
+  if (typeof sandbox.onpageshow === "function") sandbox.onpageshow(e);
+  advance(0);
+}
+pageShow(false);
 advance(0);
 
 // what a person does with the page's one menu; a browser says "input" and "change" only when the choice changes
@@ -518,6 +549,7 @@ function act(step) {
   if (step.storage) for (const [k, v] of Object.entries(step.storage)) stored.set(k, v);
   if (step.scrollTo !== undefined) scrollTo(0, step.scrollTo);
   if (step.choose !== undefined) choose(step.choose);
+  if (step.back) pageShow(true);
 }
 const menus = () => documentElement.querySelectorAll("select").map(select => ({
   options: optionsOf(select).map(wordsOf), chosen: selectedOption(select) ? wordsOf(selectedOption(select)) : null,
@@ -525,7 +557,7 @@ const menus = () => documentElement.querySelectorAll("select").map(select => ({
 
 const snapshot = () => ({
   html: serialize(documentElement, true), requests: requests.slice(), scrollY,
-  menus: menus(), storage: Object.fromEntries(stored), errors: errors.slice(),
+  menus: menus(), navigations: navigations.slice(), storage: Object.fromEntries(stored), errors: errors.slice(),
   tops: documentElement.querySelectorAll("a.photo").map(a => [(a.getAttribute("href") || "").split("/").pop(), a.getBoundingClientRect().top]),
 });
 function failImages() {

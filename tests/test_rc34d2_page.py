@@ -132,10 +132,11 @@ def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(se
 
     store(served, row("a1", seller_id=KNOWN), name=HOSTILE)
     policy = served.page().header("content-security-policy")
-    # RC-35b: the script of the sold page, which only handles failed photos, is named too, in either order
-    (photo_script,) = served.get("/sold").document.all("script")
+    # RC-35b: the sold page's two scripts, for failed photos and for its menu, are named too, in any order
+    sold_scripts = ["".join(block.children) for block in served.get("/sold").document.all("script")]
     named = policy.split("script-src ")[1].split(";")[0]
-    assert sorted(named.split()) == sorted([hashed(website.SCRIPT), hashed("".join(photo_script.children))])
+    assert len(sold_scripts) == 2
+    assert sorted(named.split()) == sorted(map(hashed, [website.SCRIPT, *sold_scripts]))
     assert policy == (
         f"default-src 'none'; style-src {hashed(website.STYLE)}; script-src {named}; "
         "img-src https://auc-pctr.c.yimg.jp; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
