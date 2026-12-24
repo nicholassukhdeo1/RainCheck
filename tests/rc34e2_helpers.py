@@ -28,7 +28,7 @@ Schema version 10 adds one table and changes no existing row:
   the asked seller.
 - The lookup reads these from `props.pageProps.initialState.item.detail.item`:
   `auctionId`, `description`, `itemSpec.size`, and the last `name` in `category.path`.
-- The lookup's last line: `sellers read=R skipped=S left=L sizes=Z result=X`, all counts of pages.
+- The lookup's last line: `sellers read=R skipped=S left=L sizes=Z sold=D result=X` (`sold` is RC-35's).
   (fixed here) `skipped` is what it was: a page that is gone, is about another auction, or, when a seller was
   expected, has no usable seller (its size is saved all the same).  `read` is every other page asked for.
   `sizes` is the number of pages this night that gave a size (a stored NULL is not counted).
@@ -44,7 +44,7 @@ from datetime import timedelta
 import pytest
 
 from rc34b_helpers import AUCTION, make_db, row, store  # noqa: F401
-from rc34d2_helpers import ANY_AUCTION, NAME, lookup, next_data_page, seller_data, seller_id  # noqa: F401
+from rc34d2_helpers import ANY_AUCTION, NAME, lookup, next_data_page, sale_fields, seller_data, seller_id  # noqa: F401
 from rc34e_helpers import CHROME, KAPITAL, SUPREME, VISVIM, brand_of, config_file, configured  # noqa: F401
 
 NO_SIZE_TITLE = "VISVIM ジャケット"
@@ -66,13 +66,13 @@ def sized(auction_id, seller=1, **changes):
     return wanted(auction_id, seller, **changes)
 
 
-def page(seller=None, *, auction_id=ANY_AUCTION, description=..., size=..., category=..., **seller_fields):
+def page(seller=None, *, auction_id=ANY_AUCTION, description=..., size=..., category=..., sale=None, **seller_fields):
     """
     A made-up auction page with only the fields the lookup reads; `...` leaves a field out.
     `description`, `size` (itemSpec.size) and `category` (the last name of category.path) are put in as given.
-    `seller` None leaves the seller object out.
+    `seller` None leaves the seller object out. `sale` replaces the sale fields (RC-35), by default of an open auction.
     """
-    item = {"auctionId": auction_id}
+    item = {"auctionId": auction_id, **(sale_fields() if sale is None else sale)}
     if seller is not None:
         item["seller"] = seller_data(seller, **seller_fields)
     if description is not ...:

@@ -1,4 +1,4 @@
-"""RC-24b2 criteria 102-104: the upgrade procedure (version 10 since RC-34e2), as documentation and as a rehearsal.
+"""RC-24b2 criteria 102-104: the upgrade procedure (version 11 since RC-35a), as documentation and as a rehearsal.
 
 Criterion 102 is a documentation check on README.md.
 Criterion 103 rehearses steps P2 and P3 against a throwaway copy of a version 5 database in a
@@ -18,7 +18,7 @@ from test_rc34d1_upgrade import OLD_LISTING, build_v8_database
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
-HEADING = "Upgrading a database to schema version 10"
+HEADING = "Upgrading a database to schema version 11"
 LABELS = ["P0", "P1", "P2", "P3", "P4", "P5", "P6", "L1", "L2", "L3", "L4"]
 
 
@@ -94,9 +94,9 @@ def test_rc24b_c103_rehearsal_of_p2_and_p3_migrates_a_copy_and_leaves_the_origin
     result = _run_db_script(working)
 
     assert result.returncode == 0, result.stderr
-    assert f"Migrated database at {working} from schema version 5 to 10." in result.stdout
+    assert f"Migrated database at {working} from schema version 5 to 11." in result.stdout
     # P3: version, integrity, foreign keys, unchanged rows, the new empty tables
-    assert user_version(working) == 10
+    assert user_version(working) == 11
     assert rows(working, "PRAGMA integrity_check") == [("ok",)]
     assert rows(working, "PRAGMA foreign_key_check") == []
     assert dump_tables(working, OLD_TABLES) == before
@@ -118,7 +118,7 @@ def test_rc24b_c103_rehearsal_is_repeatable_a_second_run_changes_nothing(tmp_pat
 
     assert second.returncode == 0, second.stderr
     assert "Migrated database" not in second.stdout
-    assert user_version(working) == 10
+    assert user_version(working) == 11
     assert dump_tables(working, OLD_TABLES + WATCH_TABLES + WEBSITE_TABLES) == migrated_rows
 
 
@@ -156,8 +156,8 @@ def test_rc34d_c1_rehearsal_of_l2_and_l3_keeps_every_row_of_a_version_8_database
     result = _run_db_script(working)
 
     assert result.returncode == 0, result.stderr
-    assert "from schema version 8 to 10." in result.stdout
-    assert user_version(working) == 10
+    assert "from schema version 8 to 11." in result.stdout
+    assert user_version(working) == 11
     assert rows(working, "PRAGMA integrity_check") == [("ok",)]
     assert rows(working, "PRAGMA foreign_key_check") == []
     assert dump_tables(working, kept) == before

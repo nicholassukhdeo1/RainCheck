@@ -82,7 +82,7 @@ def test_rc24c1_c37_the_readme_says_watch_in_the_job_list_sends_the_bids_email()
 
 
 def test_rc24c1_c37_the_readme_upgrade_section_is_for_version_10_with_the_mac_steps_in_order():
-    block = section(README, "Upgrading a database to schema version 10")
+    block = section(README, "Upgrading a database to schema version 11")
     position = 0
     steps = [
         ("uninstall the runner", r"local_runner\.py\s+uninstall"),
@@ -94,19 +94,19 @@ def test_rc24c1_c37_the_readme_upgrade_section_is_for_version_10_with_the_mac_st
     ]
     for label, pattern in steps:
         found = re.compile(pattern, flags=re.MULTILINE | re.IGNORECASE).search(block, position)
-        assert found is not None, f"step '{label}' is missing, or out of order, in the version 10 upgrade section"
+        assert found is not None, f"step '{label}' is missing, or out of order, in the version 11 upgrade section"
         position = found.end()
 
 
 def test_rc24c1_c37_the_readme_says_what_the_first_scheduled_email_contains():
-    block = section(README, "Upgrading a database to schema version 10").lower()
+    block = section(README, "Upgrading a database to schema version 11").lower()
     assert "every current survivor" in block or "all current survivors" in block or "every survivor" in block
 
 
 def test_rc24c1_c37_no_link_still_points_at_an_older_upgrade_section():
     for name in ("README.md", "CLAUDE.md", "AGENTS.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
-        for version in (6, 7, 8, 9):
+        for version in (6, 7, 8, 9, 10):
             assert f"Upgrading a database to schema version {version}" not in text, name
             assert f"upgrading-a-database-to-schema-version-{version}" not in text.lower(), name
 
@@ -114,7 +114,7 @@ def test_rc24c1_c37_no_link_still_points_at_an_older_upgrade_section():
 @pytest.mark.parametrize("name", ["CLAUDE.md", "AGENTS.md"])
 def test_rc24c1_c37_the_handoffs_name_the_version_10_upgrade_steps(name):
     text = (ROOT / name).read_text(encoding="utf-8")
-    assert "Upgrading a database to schema version 10" in text
+    assert "Upgrading a database to schema version 11" in text
 
 
 def test_rc24c1_c37_the_when_aws_returns_section_has_the_d76_steps_in_order():

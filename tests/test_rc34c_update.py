@@ -75,8 +75,8 @@ def test_rc34_c21_an_update_saves_new_prices_and_handles_rows_like_a_daily_check
 
 
 def test_rc34_c21_a_gate_that_raises_keeps_the_old_row_and_expired_and_removed_brand_rows_go(four, monkeypatch):
-    four.yahoo.pages[RICK] = page_of(item("r1", price=23000), item("old", end="2026-11-28T23:00:00+09:00"))
-    first_check(four)  # "old" ends at 14:00 UTC, one hour after the check
+    four.yahoo.pages[RICK] = page_of(item("r1", price=23000), item("old", end="2026-11-28T23:00:00+09:00", isFleamarketItem=True))
+    first_check(four)  # "old" ends at 14:00 UTC; a flea market row, as an ended auction row now stays (RC-35a)
     data = four_brand_data()
     del data["brands"]["fourth"]
     install_test_config(monkeypatch, four.tmp_path, render_toml(data))

@@ -270,8 +270,11 @@ ENDS_TEXT = "2026-11-28T23:00:00+09:00"
 
 
 def ending_listing(site):
-    """Day 1 stores r7, which ends one hour after NOW; later pages no longer have it."""
-    site.yahoo.pages[RICK] = page_of(item("r1"), item("r7", end=ENDS_TEXT))
+    """Day 1 stores r7, which ends one hour after NOW; later pages no longer have it.
+
+    r7 is a flea market listing: since RC-35a an ended auction row waits for its page instead.
+    """
+    site.yahoo.pages[RICK] = page_of(item("r1"), item("r7", end=ENDS_TEXT, isFleamarketItem=True))
     site.check(DAY1)
     assert instant(listing_rows(site.db)[(RICK, "r7")]["end_time"]) == ENDS
     site.yahoo.pages[RICK] = page_of(item("r1"))
@@ -292,7 +295,7 @@ def test_rc34_c6_a_row_is_deleted_only_more_than_15_minutes_after_its_end(site, 
 
 
 def test_rc34_c6_a_missing_row_of_another_brand_is_deleted_at_a_retry_once_its_end_has_passed(site):
-    site.yahoo.pages[UNDERCOVER] = page_of(item("u7", price=9000, end=ENDS_TEXT))
+    site.yahoo.pages[UNDERCOVER] = page_of(item("u7", price=9000, end=ENDS_TEXT, isFleamarketItem=True))
     site.check(DAY1)
     site.clock.forward(days=1)
     offline(site, KAPITAL)
@@ -518,7 +521,10 @@ def test_rc34_c9_a_failed_website_step_changes_nothing_at_all(site, capsys, fail
 
 
 def test_rc34_an_expired_row_of_a_failed_brand_is_deleted_when_another_brand_was_read(site):
-    site.yahoo.pages[KAPITAL] = page_of(item("k1", end=(site.clock.now + timedelta(hours=2)).isoformat()), item("k2"))
+    site.yahoo.pages[KAPITAL] = page_of(
+        # a flea market row: since RC-35a an ended auction row waits for its page instead
+        item("k1", end=(site.clock.now + timedelta(hours=2)).isoformat(), isFleamarketItem=True), item("k2"),
+    )
     site.check(DAY1)
     next_day(site)
     offline(site, KAPITAL)

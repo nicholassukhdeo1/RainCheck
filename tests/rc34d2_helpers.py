@@ -35,7 +35,7 @@ from rc34b_helpers import AUCTION, NOW, make_db, row, store
 # 09:00 in New York, hours before the daily check is due, so no stamp is needed
 START = NOW + timedelta(hours=2)
 NAME = "example_user_01"
-LAST_LINE = re.compile(r"sellers read=(\d+) skipped=(\d+) left=(\d+) sizes=(\d+) result=(\w+)")
+LAST_LINE = re.compile(r"sellers read=(\d+) skipped=(\d+) left=(\d+) sizes=(\d+) sold=(\d+) result=(\w+)")
 # stands for the ID of whichever auction is asked for (RC-34e2: a page must say that it is about that auction)
 ANY_AUCTION = "__ASKED_AUCTION__"
 
@@ -66,9 +66,29 @@ def next_data_page(data):
     return f'<!DOCTYPE html><html><body><script id="__NEXT_DATA__" type="application/json">{text}</script></body></html>'
 
 
-def auction_page(seller, **fields):
-    """A made-up auction page with only the seller's fields and the auction's ID."""
-    item = {"auctionId": ANY_AUCTION, "seller": seller_data(seller, **fields)}
+# a made-up buyer: a real page names its highest bidders, and no name of theirs may be kept (RC-35)
+BUYER = "example_buyer_77"
+
+
+def sale_fields(**changes):
+    """The sale fields of an auction page, of an open auction unless `changes` says otherwise; `...` removes one."""
+    data = {
+        "status": "open", "price": 9000, "taxinPrice": 9900, "bids": 2, "endTime": "2026-12-02T23:00:00+09:00",
+        "highestBidders": {
+            "totalHighestBidders": 1, "isMore": False, "bidder": [{"displayName": BUYER, "ratingSummary": 10}],
+        },
+    }
+    data.update(changes)
+    return {key: value for key, value in data.items() if value is not ...}
+
+
+def auction_page(seller, *, sale=None, **fields):
+    """
+    A made-up auction page with only the seller's fields, the auction's ID, and the sale fields.
+    `sale` replaces the sale fields; by default the auction is open.
+    """
+    sale = sale_fields() if sale is None else sale
+    item = {"auctionId": ANY_AUCTION, **sale, "seller": seller_data(seller, **fields)}
     return next_data_page({"props": {"pageProps": {"initialState": {"item": {"detail": {"item": item}}}}}})
 
 
@@ -198,9 +218,10 @@ class Lookup:
         assert lines, "the lookup printed nothing"
         found = LAST_LINE.fullmatch(lines[-1].strip())
         assert found, f"the last line is {lines[-1]!r}"
-        read, skipped, left, sizes, result = found.groups()
+        read, skipped, left, sizes, sold, result = found.groups()
         return SimpleNamespace(
-            code=0 if code is None else code, read=int(read), skipped=int(skipped), left=int(left), sizes=int(sizes), result=result,
+            code=0 if code is None else code, read=int(read), skipped=int(skipped), left=int(left), sizes=int(sizes), sold=int(sold),
+            result=result,
             output=captured.out + captured.err + self.caplog.text,
         )
 

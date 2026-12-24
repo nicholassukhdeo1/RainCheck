@@ -62,8 +62,8 @@ def test_rc34d_c20_no_request_for_unusable_listings(lookup):
 def test_rc34d_c21_61_new_sellers_take_two_nights_with_5_seconds_between_pages(lookup):
     lookup.store(*many(61))
     first = lookup.run()
-    assert (first.code, first.read, first.skipped, first.left, first.result) == (0, 40, 0, 21, "stopped")
-    assert len(lookup.auctions.calls) == 40 and len(sellers_stored(lookup.db)) == 40
+    assert (first.code, first.read, first.skipped, first.left, first.result) == (0, 60, 0, 1, "stopped")
+    assert len(lookup.auctions.calls) == 60 and len(sellers_stored(lookup.db)) == 60
     places = [i for i, event in enumerate(lookup.events) if event == "request"]
     assert all(lookup.events[a + 1:b] == [("pause", 5)] for a, b in zip(places, places[1:])), lookup.events
     assert all(seconds == 5 for seconds in lookup.pauses)
@@ -72,8 +72,8 @@ def test_rc34d_c21_61_new_sellers_take_two_nights_with_5_seconds_between_pages(l
     lookup.auctions.calls.clear()
     lookup.clock.forward(days=1)
     second = lookup.run()
-    assert (second.code, second.read, second.left, second.result) == (0, 21, 0, "ok")
-    assert len(lookup.auctions.urls) == 21 and not night_one & set(lookup.auctions.urls)
+    assert (second.code, second.read, second.left, second.result) == (0, 1, 0, "ok")
+    assert len(lookup.auctions.urls) == 1 and not night_one & set(lookup.auctions.urls)
     assert len(sellers_stored(lookup.db)) == 61
 
 
@@ -357,7 +357,7 @@ def test_rc34d_c33_yahoo_lock_is_held_at_every_request_and_free_afterwards(looku
     assert lock_is_free(state_dir())
 
 
-@pytest.mark.parametrize("count, result", [(3, "ok"), (45, "stopped")])
+@pytest.mark.parametrize("count, result", [(3, "ok"), (65, "stopped")])
 def test_rc34d_c33_after_a_lookup_the_next_update_waits_30_minutes_and_no_line_appears(lookup, count, result):
     from watch import website
 
@@ -443,4 +443,4 @@ def test_rc34d_c31_the_command_runs_on_its_own_and_asks_nothing_before_the_first
         cwd=str(ROOT), env=environment, capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip().splitlines()[-1] == "sellers read=0 skipped=0 left=0 sizes=0 result=not_ready"
+    assert result.stdout.strip().splitlines()[-1] == "sellers read=0 skipped=0 left=0 sizes=0 sold=0 result=not_ready"
