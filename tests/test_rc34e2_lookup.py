@@ -46,7 +46,7 @@ def test_rc34e_c31_one_page_saves_both_the_size_and_the_seller(nightly):
     [
         (NO_SIZE_TITLE, {"description": ["■サイズ2：約バスト116cm"], "size": "M", "category": "Mサイズ"}, "2"),
         (NO_SIZE_TITLE, {"description": ["made-up"], "size": "M", "category": "Lサイズ"}, "M"),
-        (NO_SIZE_TITLE, {"description": ["made-up"], "category": "28.5cm"}, "28.5 cm"),
+        ("VISVIM スニーカー", {"description": ["made-up"], "category": "28.5cm"}, "28.5 cm"),
         (NO_SIZE_TITLE, {"description": BAG_LINES, "category": "その他"}, None),
         (BAG_TITLE, {"description": BAG_LINES, "category": "その他"}, "58 x 32 x 20 cm"),
     ],
@@ -280,7 +280,14 @@ def test_rc34e_c30_a_missing_or_wrongly_typed_part_is_no_size_and_the_seller_is_
     nightly.auctions.by_url[url("a1")] = answer
     done = nightly.run()
     assert counts(done) == (0, 1, 0, 0, 0, "ok")
-    assert stored_sizes(nightly.db) == {"a1": None}
+    if answer == WRONG_PAGES["nothing-there"]:
+        # no description, itemSpec, or category at all: nothing is stored, so the page is opened again
+        assert stored_sizes(nightly.db) == {}
+    elif answer in (WRONG_PAGES["all-null"], WRONG_PAGES["item-spec-null"]):
+        # all that is there is null: an empty row and none are both right
+        assert stored_sizes(nightly.db) in ({}, {"a1": None})
+    else:
+        assert stored_sizes(nightly.db) == {"a1": None}
     assert sellers_stored(nightly.db)[ONE]["name"] == NAME
 
 

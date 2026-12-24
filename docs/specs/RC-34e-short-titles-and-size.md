@@ -261,6 +261,14 @@ From `props.pageProps.initialState.item.detail.item`: `auctionId`, `description`
 - An accessory whose title gives no size gets a page too, because a ring has a size.
 - If reading a size fails on one page, its seller is still saved, and the next pages are still read.
 
+### Made exact after the first review of RC-34e2 (2026-12-24)
+
+- A list number (`①`, `(1)`, `1.`) before a measurement is never a size.
+- Several sizes give none, on one line or on lines below each other.
+- Centimeters are a size only for shoes, or when the title's type is unclear, and never for a sole or another part.
+- The size of a mannequin or a photo is ignored, and so is an estimate such as `参考サイズ`.
+- An empty result never replaces a stored size, and a page without all three size parts stores nothing.
+
 ## Files touched
 
 | File | Piece | Change |

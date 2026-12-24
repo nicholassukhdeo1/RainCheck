@@ -8,9 +8,12 @@ Schema version 10 adds one table and changes no existing row:
                    read_at TEXT NOT NULL)
 
 - `db.save_website_size(auction_id, size, read_at)`: add or replace one row; `read_at` is an aware datetime,
-  stored as ISO text; `size` None means "read, no size found".
+  stored as ISO text; `size` None means "read, no size found", and it never replaces a stored size.
+- A page without `description`, `itemSpec`, and `category` stores no size row, so it is opened again.
 - `db.get_website_rows()` also returns `page_size`.
-- `short_title.page_size(description, size_field, category_name, is_bag) -> str | None`.
+- `short_title.page_size(description, size_field, category_name, is_bag, *, may_be_shoes=True) -> str | None`.
+  Centimeters are a size only when `may_be_shoes` is true.  The lookup passes it by keyword: False when the
+  title's type is clearly something else than shoes, True for shoes and for an unclear type.
   (fixed here) `description` is the page's own value, which is a LIST of strings, one per line, whose text may
   hold HTML entities.  `size_field` and `category_name` are the page's values as they are.  Any of them may be
   missing (None) or of a wrong type.  It returns the size without the word "Size", written like title_size's.
