@@ -21,6 +21,7 @@ Listings that end normally are lost too: `plan_changes` in `src/watch/website.py
 | D123 | Sold listings have a "sold" box and are seen only through a "Sold listings" filter; the normal page shows only what is open |
 | D123 | Every sold listing goes in, also one that ends at its normal time, and it is kept forever |
 | D123 | A listing that ends without a bid is not sold |
+| D124 | A `sold` link stands at the right end of the page's first line, the sold page has the order menu too, and every word on both pages is lowercase |
 | D123 | A listing is sold when Yahoo shows its `SOLD` banner, also when it ended early |
 | D118 | Auction pages are opened only after the daily check, never by a price update |
 
@@ -183,8 +184,8 @@ So this table also stays on the Mac.
 
 ### Its own address
 
-`http://127.0.0.1:8734/sold` is a separate page, reached by a `Sold listings` link beside the order menu.
-Its first line has an `Open listings` link back.
+`http://127.0.0.1:8734/sold` is a separate page, reached by a `sold` link at the right end of the order menu's line, above the last column.
+On the sold page an `open` link stands in the same place and leads back.
 
 A separate page fits better than hiding sold listings in the normal one.
 The normal page keeps its script, orders, and speed, and never loads a sold listing.
@@ -203,17 +204,17 @@ A stored row takes about 500 bytes, so a year needs roughly 3 to 7 MB.
 ### What Nick sees
 
 ```text
-Open listings
-All (1,204)  Chrome Hearts (212)  Kapital (187)  ...
-1-100 of 1,204   Older
+order [recently sold v]                                   open
+all (1,204)  chrome hearts (212)  kapital (187)  ...
+1-100 of 1,204   older
 ```
 
-- The latest sale comes first, and equal times are ordered by auction ID.
+- The latest sale comes first until Nick picks another order, and equal listings are ordered by the latest sale, then by auction ID.
 - **The brand filter is included now**, because the list needs it after about a month.
   Its choices are plain links, so they need no script, the security policy stays as strict, and each can be bookmarked.
   Only brands with a sale are listed, by name, and the chosen one is plain bold text.
 - `Newer` and `Older` appear only when there is such a page.
-- There is no order menu, countdown, or update line, and opening the page asks Yahoo for no auction data.
+- There is no countdown or update line, and opening the page asks Yahoo for no auction data.
   The browser loads the photos from Yahoo, as on the normal page.
 
 Each listing, top to bottom: photo with its box, short title, size, final price, bids, and `Sold 2026-12-24`.
@@ -234,7 +235,7 @@ It becomes a constant of its own, which both pages use, and the security policy 
 
 ### Addresses
 
-`/sold` takes `brand` (a brand ID) and `page` (from 1), such as `/sold?brand=105731&page=2`.
+`/sold` takes `brand` (a brand ID), `order` (a choice of the menu), and `page` (from 1), such as `/sold?brand=105731&order=highest&page=2`.
 A malformed or repeated value, an unknown name, or a brand without a sale and outside the config gives 404.
 A page after the last one shows `No sold listings.` with its links.
 
@@ -245,6 +246,40 @@ A page after the last one shows `No sold listings.` with its links.
 - If the watch config cannot be read, a brand without a sale gives 404, because it is unknown then.
 - The line such as `1-1 of 1` also shows when there is only one page.
 - The CSS block in `docs/specs/RC-34-website.md` gets the `.sold` rule, so that it describes both pages.
+
+### The order menu, the link, and lowercase (D124)
+
+Nick asked for these on 2026-12-24, with a drawing, while the page was built.
+
+**The order menu on the sold page** has the choices of the normal page:
+
+| Choice | `order` | First |
+| --- | --- | --- |
+| `most wanted` | `wanted` | The rule of RC-34d (`website.most_wanted`), among all sales of the chosen brand, or all |
+| `recently sold` | `recent` | The latest sale; this is the default, and it stands where `ending soonest` stands, because nothing here is still ending |
+| `highest price` | `highest` | The highest |
+| `lowest price` | `lowest` | The lowest |
+| `most bids` | `most` | The most |
+| `fewest bids` | `fewest` | The fewest |
+
+- The order covers every sale and not only the 100 on the screen, so the server sorts, and choosing one loads the page again from its first 100.
+- The order is in the address, so reload, back, and bookmarks keep it.
+  The brand links, `newer`, and `older` keep it too, and the menu keeps the chosen brand.
+  The default leaves `order` out of the address.
+- It is not remembered for the next visit, and the normal page's remembered choice is not touched.
+- The menu needs a small script of its own, a constant with its own hash in the security policy.
+  When the browser goes back to a page, its menu shows the order of that page.
+- An unknown or repeated `order` gives 404.
+
+**The link** is the word `sold`, in the blue of the seller links, at the right end of the first line, in line with the right edge of the last column at every width.
+The menu stays at the left end.
+
+**Lowercase:** every word that either page shows is lowercase: the menu, titles, sizes, sellers' names, boxes, dates, and messages.
+- The page's own style does it (`text-transform:lowercase` on `body` and on the menu, which does not inherit it), so the stored words and the seller's full title on hover stay as they are.
+- The words of the menu are also written in lowercase in the page itself, because a browser may draw an open menu without the page's style.
+- The browser tab keeps `RainCheck`, and the email does not change.
+
+Where this section and an older one differ, such as `Sold listings`, `Older`, or `Order`, this one counts.
 
 ## The daily email
 
@@ -384,10 +419,11 @@ All are tested offline with made-up pages, a fake clock, and a fake Yahoo.
 
 **RC-35b: the sold page**
 
-29. The normal page shows no sold listing, and gains one link, `Sold listings`, in the line of the order menu; it works in every order and stays after a price update.
+29. The normal page shows no sold listing, and gains one link, `sold`, at the right end of the order menu's line; it works in every order and stays after a price update.
 30. A sold listing shows, in order, the photo with the box `sold`, the short title, the size line of RC-34e, `¥100,650`, `2 bids`, and `Sold 2026-12-24`, and no countdown or seller.
 31. The date is the Mac's: a sale at 03:00 UTC on December 24 shows `Sold 2026-12-23` in New York.
 32. The latest sale comes first, with equal times by auction ID, over all pages, and no sale is missing or shown twice.
+    The same holds in each of the six orders of the table in "The order menu, the link, and lowercase", which sort all sales of the chosen brand before the page is cut.
 33. With 250 sales there are pages of 100, 100, and 50, with `Older`, both links, and `Newer`; `Older` keeps the chosen brand.
 34. The filter lists each brand that has a sale with its number, and `All` with the total; a brand page shows only that brand.
 35. With 5,000 stored sales, the first, last, and a brand's page each hold at most 100 listings and are answered within 1 second in the test.
@@ -400,6 +436,9 @@ All are tested offline with made-up pages, a fake clock, and a fake Yahoo.
 
 **Both pieces**
 
+43. The menu shows the page's order, choosing one leads to its first 100 with the same brand, every link keeps the order, and an unknown or repeated `order` gives 404 (RC-35b).
+44. In a browser, no uppercase letter is visible on either page, also in the open menu, in the messages, and after a price update, while the title on hover keeps the seller's own letters (RC-35b).
+45. In a browser at full width and at 375 pixels, `sold` and `open` end at the right edge of the last column, and nothing in the first line overlaps (RC-35b).
 42. After runs that include failures, a made-up seller ID and username appear nowhere in `website_sold` or on `/sold`, and a made-up title, auction ID, and price appear in no output or log.
 
 ## Edge cases
