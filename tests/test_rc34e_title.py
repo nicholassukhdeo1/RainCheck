@@ -255,3 +255,200 @@ def test_rc34e_c2_no_word_is_twice_in_a_list(name):
 def test_rc34e_c2_no_shown_text_contains_japanese(name):
     column = SHOWN_COLUMN[name]
     assert [entry[column] for entry in word_list(name) if JAPANESE.search(entry[column])] == []
+
+
+# ---------------------------------------------------------------- review findings: a wrong product is worse than a fallback
+
+
+def title_words_of(title, brand_id):
+    """The words of the short title after the brand's name, which check_form requires at the start."""
+    result = short(title, brand_id)
+    check_form(result, brand_id)
+    return result[len(brand_of(brand_id).name):].split()
+
+
+@pytest.mark.parametrize(
+    "brand_id, title, season",
+    [
+        (RICK, "Rick Owens レザージャケット 48 FW21", "21FW"),
+        (RICK, "RICK OWENS パンツ 46 SS19", "19SS"),
+        (UNDERCOVER, "UNDERCOVER ジャケット 44 AW18", "18AW"),
+        (VISVIM, "VISVIM シャツ 30 F/W22", "22FW"),
+        (SUPREME, "Supreme パンツ 32 SS24", "24SS"),
+    ],
+)
+def test_rc34e_review6_a_size_before_a_season_does_not_become_the_year(brand_id, title, season):
+    words = title_words_of(title, brand_id)
+    assert words[-1] == season, words
+
+
+@pytest.mark.parametrize(
+    "brand_id, title",
+    [
+        (NUMBER_NINE, "NUMBER(N)INE ナンバーナイン スカル Tシャツ 3"),
+        (NUMBER_NINE, "NUMBERNINE ナンバーナイン Tシャツ"),
+        (NUMBER_NINE, "Number  (N) ine Tシャツ"),
+        (CHROME, "ChromeHearts クロムハーツ パーカー XL"),
+        (CHROME, "CHROMEHEARTS chrome  hearts パーカー"),
+        (RICK, "RickOwens リックオーエンス レザージャケット 48"),
+        (RICK, "rickowens Rick　Owens ジャケット"),
+    ],
+)
+def test_rc34e_review9_the_brand_appears_once_however_it_is_spaced(brand_id, title):
+    rest = " ".join(title_words_of(title, brand_id)).lower()
+    squeezed = re.sub(r"[^a-z]", "", rest)
+    for spelling in spellings(brand_id):
+        letters = re.sub(r"[^a-z]", "", spelling.lower())
+        assert not letters or letters not in squeezed, rest
+    assert not set(re.findall(r"[a-z]+", rest)) & {"rick", "owens", "chrome", "hearts", "number", "nine", "ine"}, rest
+
+
+@pytest.mark.parametrize(
+    "brand_id, title, expected",
+    [
+        (CHROME, "ChromeHearts クロムハーツ パーカー XL", "Chrome Hearts Hoodie"),
+        (RICK, "RickOwens リックオーエンス レザージャケット 48", "Rick Owens Leather Jacket"),
+        (CHROME, "CHROMEHEARTS ジャケット", "Chrome Hearts Jacket"),
+        (RICK, "rickowens ジャケット", "Rick Owens Jacket"),
+        (NUMBER_NINE, "NUMBERNINE ジャケット", "Number Nine Jacket"),
+    ],
+)
+def test_rc34e_review9_a_brand_written_without_its_space_is_still_taken_out(brand_id, title, expected):
+    assert short(title, brand_id) == expected
+
+
+@pytest.mark.parametrize(
+    "brand_id, title, must_have",
+    [
+        (KAPITAL, "KAPITAL KOUNTRY BORO スプリング カバーオール サイズ 3(L)", "Boro"),
+        (KAPITAL, "KAPITAL スプリングコート", "Coat"),
+        (KAPITAL, "KAPITAL ボーリングシャツ", "Shirt"),
+        (KAPITAL, "KAPITAL シアリング ブルゾン", "Jacket"),
+        (KAPITAL, "KAPITAL リングコート", "Coat"),
+        # variations
+        (UNDERCOVER, "UNDERCOVER スプリングジャケット", "Jacket"),
+        (VISVIM, "VISVIM ボーリング シャツ", "Shirt"),
+        (RICK, "Rick Owens シアリングコート", "Coat"),
+        (NUMBER_NINE, "ナンバーナイン レイヤリング ニット", "Knit"),
+    ],
+)
+def test_rc34e_review10_ring_inside_another_word_is_not_a_ring(brand_id, title, must_have):
+    words = title_words_of(title, brand_id)
+    assert "Ring" not in words and must_have in words, words
+
+
+def test_rc34e_review10_an_earring_is_not_a_ring():
+    assert "Ring" not in title_words_of("クロムハーツ CH プラス イヤリング", CHROME)
+
+
+@pytest.mark.parametrize(
+    "brand_id, title",
+    [
+        (CHROME, "CHROME HEARTS/クロムハーツ SBT BAND/SBT バンドリング/21号"),
+        (CHROME, "クロムハーツ クロスバンドリング"),
+        (VISVIM, "VISVIM シルバーリング 17号"),
+        (UNDERCOVER, "アンダーカバー スカル リング"),
+    ],
+)
+def test_rc34e_review10_a_ring_stays_a_ring(brand_id, title):
+    assert "Ring" in title_words_of(title, brand_id)
+
+
+@pytest.mark.parametrize(
+    "brand_id, title, expected",
+    [
+        (SUPREME, "Supreme BRAND NEW Box Logo Hoodie 100% Authentic Made in Canada", "Supreme Box Logo Hoodie"),
+        (VISVIM, "VISVIM men's limited edition ジャケット free shipping", "Visvim Jacket"),
+        (RICK, "Rick Owens Mens GEOBASKET Made in Italy size Small", "Rick Owens Geobasket"),
+        (CHROME, "Chrome Hearts Limited ジャケット Made in USA Free Shipping", "Chrome Hearts Jacket"),
+        (KAPITAL, "KAPITAL mens 32 inch ジャケット made in China", "Kapital Jacket"),
+        (UNDERCOVER, "UNDERCOVER ジャケット size small", "Undercover Jacket"),
+        (SUPREME, "Supreme Small Box Logo Hoodie", "Supreme Small Box Logo Hoodie"),
+        (SUPREME, "Supreme Small Box Tee size small", "Supreme Small Box T-Shirt"),
+    ],
+)
+def test_rc34e_review11_sellers_filler_is_dropped(brand_id, title, expected):
+    assert short(title, brand_id) == expected
+
+
+@pytest.mark.parametrize(
+    "brand_id, title, kept, dropped",
+    [
+        (UNDERCOVER, "UNDERCOVER LEATHER RIDERS JACKET SCAB期 M", "Leather Riders Jacket", ""),
+        (VISVIM, "VISVIM LEATHER JACKET SCAB期", "Leather Jacket", ""),
+        (NUMBER_NINE, "NUMBER (N)INE CASHMERE CARDIGAN BUT期", "Cashmere Cardigan", ""),
+        (UNDERCOVER, "UNDERCOVER WOOL COAT languid期", "Wool Coat", ""),
+        (UNDERCOVER, "UNDERCOVER TOUCH ME I'M SICK期 ジャケット", "Jacket", "Touch"),
+        (NUMBER_NINE, "ナンバーナイン TOUCH ME I'M SICK期 カーディガン", "Cardigan", "Touch"),
+        (UNDERCOVER, "UNDERCOVER DON'T STOP期 ジャケット", "Jacket", "Don Stop"),
+        (NUMBER_NINE, "NUMBER (N)INE LET'S DANCE期 シャツ", "Shirt", "Let Dance"),
+    ],
+)
+def test_rc34e_review12_a_collections_name_goes_and_the_product_words_stay(brand_id, title, kept, dropped):
+    words = title_words_of(title, brand_id)
+    assert set(kept.split()) <= set(words), words
+    assert not {word.lower() for word in dropped.split()} & {word.lower().rstrip("'") for word in words}, words
+
+
+@pytest.mark.parametrize(
+    "brand_id, title, whole",
+    [
+        (SUPREME, "Supreme Stüssy コラボ Tシャツ", "Stussy"),
+        (KAPITAL, "KAPITAL Pañuelo ジャケット", "Panuelo"),
+        (RICK, "Rick Owens Björk ジャケット", "Bjork"),
+        (VISVIM, "VISVIM Chèvre ジャケット", "Chevre"),
+    ],
+)
+def test_rc34e_review13_accents_are_stripped_and_the_word_stays_whole(brand_id, title, whole):
+    words = title_words_of(title, brand_id)
+    assert whole in words and len(words) == 2, words
+
+
+@pytest.mark.parametrize(
+    "brand_id, title, garment",
+    [
+        (KAPITAL, "KAPITAL ベルト付き コート", "Coat"),
+        (VISVIM, "VISVIM ポーチ付き ジャケット", "Jacket"),
+        (RICK, "Rick Owens ベルト付きパンツ", "Pants"),
+        (UNDERCOVER, "UNDERCOVER バッグ付き コート", "Coat"),
+    ],
+)
+def test_rc34e_review14_what_comes_with_a_garment_is_not_a_second_kind(brand_id, title, garment):
+    assert garment in title_words_of(title, brand_id)
+
+
+@pytest.mark.parametrize(
+    "brand_id, title",
+    [
+        (SUPREME, "Supreme New Era Box Logo Cap 7 3/8"),
+        (SUPREME, "Supreme x NEW ERA ビーニー"),
+        (KAPITAL, "KAPITAL NEW ERA キャップ"),
+        (UNDERCOVER, "UNDERCOVER new era Cap"),
+    ],
+)
+def test_rc34e_review15_new_era_keeps_its_name(brand_id, title):
+    assert "New Era" in " ".join(title_words_of(title, brand_id))
+
+
+# ---------------------------------------------------------------- mistakes that no test caught
+
+
+def test_rc34e_mistake1_eight_product_words_are_too_many():
+    assert short("VISVIM Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel", VISVIM) == "Visvim"
+
+
+def test_rc34e_mistake3_a_run_of_four_type_words_is_already_stuffing():
+    assert short("KAPITAL ステンカラーコート ◆ シャツニットパンツパーカー", KAPITAL) == "Kapital Coat"
+
+
+@pytest.mark.parametrize("limit", ["期間限定", "期限あり"])
+def test_rc34e_mistake8_a_time_limit_is_not_a_collections_name(limit):
+    assert short(f"SUPREME BOX LOGO {limit} ジャケット", SUPREME) == "Supreme Box Logo Jacket"
+
+
+@pytest.mark.parametrize(
+    "written, shown",
+    [("1997年春夏", "97SS"), ("2004年春夏", "04SS"), ("2019年秋冬", "19AW")],
+)
+def test_rc34e_mistake9_spring_is_not_autumn(written, shown):
+    assert short(f"UNDERCOVER {written} ジャケット", UNDERCOVER) == f"Undercover Jacket {shown}"

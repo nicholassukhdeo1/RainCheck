@@ -118,6 +118,16 @@ The type is the seller's own word if there is one (`Vest`), otherwise `Shoes`, `
 When the type is unclear too, the title is the brand alone, because a guessed type could be wrong.
 A fallback title has no partner and no season, so it is exactly the form Nick asked for.
 
+### Added after the first review (2026-12-23)
+
+The review tried 140 made-up titles and found confident wrong answers, so these points were made exact:
+
+- A wrong size is worse than `Size unknown`: a number that belongs to a measurement, a model, a feature, or a count is not a size.
+- Halves are read whole (`43 1/2`), and `2XL` to `4XL` are sizes.
+- `サイズ表記` (the label's size) counts, and `実寸M` or `M相当` (fits like M) does not.
+- What comes with a garment does not change its type: `ベルト付き コート` (a coat with a belt) is a coat.
+- The limit of seven product words counts the type word.
+
 ### Where the words live
 
 The words are in one new file, `src/watch/title_words.py`, which holds only lists: filler, colors, types, translations, partners, other brands, extra brand spellings, and spellings to tidy (`jkt` is `Jacket`).
