@@ -494,6 +494,12 @@ def test_rc35b_c30_the_title_and_size_lines_are_those_of_the_normal_page(shop, z
     assert head(entry) == head(open_entry) != []
 
 
+def test_rc35b_c44_the_words_on_hover_that_are_ours_are_lowercase(shop, zone):
+    shop.store(listing("open1", VISVIM, JACKET, end=timedelta(days=1)))
+    price = by_id(shop.get("/").document, "open1").one("p", "price").attrs["title"]
+    assert re.fullmatch(r"read \d{4}-\d\d-\d\d \d\d:\d\d", price)
+
+
 def test_rc35b_c30_a_corrected_word_fixes_old_sales(shop, zone, monkeypatch):
     from watch import short_title
 
@@ -765,6 +771,49 @@ def test_rc35b_c34_a_brand_page_shows_only_that_brand_and_marks_it(shop, zone):
     assert range_line(document).startswith("1-3 of 3")
 
 
+def test_rc35b_c34_a_name_in_small_letters_stands_among_the_others(shop, zone):
+    for brand, name in ((GONE, "zebra"), (KAPITAL, "kapital"), (SUPREME, "Supreme"), (CHROME, "Chrome Hearts")):
+        sell(shop, f"madeUp{brand}", yahoo_brand_id=brand, brand_name=name)
+    words = [words for words, _ in filter_entries(view(shop))]
+    assert words == ["all (4)", "chrome hearts (1)", "kapital (1)", "supreme (1)", "zebra (1)"]
+
+
+@pytest.mark.parametrize("newer_first", [True, False])
+def test_rc35b_c34_a_brand_whose_name_changed_shows_its_latest_name(shop, zone, newer_first):
+    sales = [("madeUpOld", "Old Name", "2026-11-01T00:00:00+00:00"), ("madeUpNew", "New Name", "2026-12-01T00:00:00+00:00")]
+    for auction_id, name, sold_at in reversed(sales) if newer_first else sales:
+        sell(shop, auction_id, yahoo_brand_id=GONE, brand_name=name, sold_at=sold_at)
+    assert [words for words, _ in filter_entries(view(shop))] == ["all (2)", "new name (2)"]
+
+
+def test_rc35b_c34_the_listings_and_the_numbers_come_from_the_same_moment(shop, zone, monkeypatch):
+    from watch import website
+
+    sell(shop, "madeUpSold1")
+    real, tried = website.most_wanted, []
+
+    def while_reading(rows):
+        # the nightly lookup stores a sale between the two parts of the read; it may have to wait
+        conn = sqlite3.connect(shop.db, timeout=0)
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT INTO website_sold SELECT 'madeUpSold2', yahoo_brand_id, brand_name, title, image_url, "
+                    "price_yen, bid_count, sold_at, planned_end_at, page_size, read_at FROM website_sold"
+                )
+        except sqlite3.OperationalError:
+            pass
+        finally:
+            conn.close()
+        tried.append(True)
+        return real(rows)
+
+    monkeypatch.setattr(website, "most_wanted", while_reading)
+    document = view(shop, "/sold?order=wanted")
+    assert tried
+    assert (len(listings(document)), filter_entries(document)[0][0]) == (1, "all (1)")
+
+
 def test_rc35b_c34_the_filter_needs_no_script(shop, zone):
     sell_five_brands(shop)
     document = view(shop)
@@ -1034,7 +1083,11 @@ def test_rc35b_c39_an_unreadable_database_gives_503(shop, zone, monkeypatch, tmp
     sell(shop)
     sold_answer(shop)
     with fault(shop.db, monkeypatch):
-        answers = [shop.get("/sold"), shop.get(f"/sold?brand={VISVIM}")]
+        answers = [shop.get("/sold"), shop.get(f"/sold?brand={VISVIM}&order=highest")]
+    chosen = [
+        [node.attrs["value"] for node in answer.document.all("option") if "selected" in node.attrs] for answer in answers
+    ]
+    assert chosen == [["recent"], ["highest"]], "the menu shows the order that was asked for"
     for answer in answers:
         assert answer.status == 503
         assert answer.header("content-type").startswith("text/html")

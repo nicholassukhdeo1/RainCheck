@@ -1691,6 +1691,12 @@ def get_website_rows() -> list[dict]:
     return [dict(row) for row in rows]
 
 
+# what the sold page shows of a sale; fixed text, never from outside
+_SOLD_PAGE_COLUMNS = (
+    "auction_id, yahoo_brand_id, brand_name, title, image_url, price_yen, bid_count, sold_at, page_size"
+)
+
+
 def get_sold_page(
     brand_id: str | None, order: str, offset: int, limit: int, *, most_wanted
 ) -> tuple[list[dict], dict]:
@@ -1714,8 +1720,7 @@ def get_sold_page(
             ).fetchall()
             rows = [
                 conn.execute(
-                    "SELECT auction_id, yahoo_brand_id, brand_name, title, image_url, price_yen, bid_count, sold_at, "
-                    "page_size FROM website_sold WHERE auction_id = ?",
+                    f"SELECT {_SOLD_PAGE_COLUMNS} FROM website_sold WHERE auction_id = ?",
                     (row["auction_id"],),
                 ).fetchone()
                 for row in most_wanted(every)[offset:offset + limit]
@@ -1723,8 +1728,7 @@ def get_sold_page(
         else:
             # the orders are fixed here and the value only picks one. "recent" picks none, so the time decides
             rows = conn.execute(
-                "SELECT auction_id, yahoo_brand_id, brand_name, title, image_url, price_yen, bid_count, sold_at, "
-                "page_size FROM website_sold WHERE ? IS NULL OR yahoo_brand_id = ? "
+                f"SELECT {_SOLD_PAGE_COLUMNS} FROM website_sold WHERE ? IS NULL OR yahoo_brand_id = ? "
                 "ORDER BY CASE ? WHEN 'highest' THEN -price_yen WHEN 'lowest' THEN price_yen "
                 "WHEN 'most' THEN -bid_count WHEN 'fewest' THEN bid_count END, sold_at DESC, auction_id "
                 "LIMIT ? OFFSET ?",

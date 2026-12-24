@@ -371,7 +371,7 @@ a:not([href]){color:inherit;text-decoration:none}
 select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;padding:3px 26px 3px 8px;border:1px solid #ccc;border-radius:3px;appearance:none;background:linear-gradient(45deg,transparent 50%,#6c6a69 50%) right 13px center/5px 5px no-repeat,linear-gradient(135deg,#6c6a69 50%,transparent 50%) right 8px center/5px 5px no-repeat #fff}
 """
 
-# A photo that does not load says so. Both pages use this, and it is all the script that the sold page has.
+# A photo that does not load says so. Both pages use this; the sold page has it as a script of its own.
 PHOTO_SCRIPT = """
 function noPhoto(img) {
   const words = document.createElement("span");
@@ -708,8 +708,8 @@ SOLD_PER_PAGE = 100
 DEFAULT_SOLD_ORDER = "recent"
 # the normal page's choices, with the latest sale where "ending soonest" stands, because nothing here is ending
 SOLD_MENU_WORDS = {
-    ("recent" if value == "ending" else value): ("recently sold" if value == "ending" else words)
-    for value, words in MENU_WORDS.items()
+    "wanted": "most wanted", "recent": "recently sold", "highest": "highest price", "lowest": "lowest price",
+    "most": "most bids", "fewest": "fewest bids",
 }
 
 # The server sorts, because an order covers every sale and not only the ones on the screen.

@@ -525,7 +525,7 @@ Equal listings are ordered by ending soonest, and in the three orders that use b
 The menu only reorders what is already on the page, so it asks Yahoo for nothing, and your browser remembers the choice.
 Only this Mac can open it.
 It shows the stored listings at once, and opening the page starts a price update.
-Every word on the website is lowercase (D124); holding the pointer over a title shows the seller's own letters.
+Every word on this page and on the page of sold listings is lowercase (D124); holding the pointer over a title shows the seller's own letters.
 Holding the pointer over a price shows when it was read.
 
 A photo may carry one box in its top right corner:
