@@ -347,7 +347,9 @@ def test_rc34e_c12_the_real_titles_keep_their_sizes():
         ("Supreme デニム 32サイズ 5ポケット", "32"),
         ("Supreme パーカー Lサイズ Sランク", "L"),
         ("Supreme パーカー サイズ 1円スタート", None),
+        ("Supreme パーカー サイズ 10,000円", None),
         ("Supreme パーカー サイズ2日本製", "2"),
+        ("Supreme ブーツ サイズ10日本製", "10"),
         ("Supreme スニーカー サイズ27cm", "27 cm"),
     ],
 )

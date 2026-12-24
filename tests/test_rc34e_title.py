@@ -457,7 +457,7 @@ def test_rc34e_mistake9_spring_is_not_autumn(written, shown):
 @pytest.mark.parametrize(
     ("brand_id", "title", "unwanted"),
     [
-        (KAPITAL, "キャピタル ベルトループ デニム パンツ", "Belt"),
+        (KAPITAL, "キャピタル ベルトループ デニム カツラギ", "Belt"),
         (RICK, "国内正規 Rick Owens 羊革レザージャケット sizeS ライダース", "Sizes"),
     ],
 )
