@@ -64,7 +64,7 @@ By default it does not send email; the flags below add the bids email (RC-24c1).
 Since RC-24b2, a normal run needs a RainCheck database at the current schema version (10), and it checks that before its first Yahoo request.
 It stores every successful run there: one row of funnel counts, plus a snapshot and the gate results of each listing with bids.
 The `run=<id>` at the end of the funnel line names the stored run.
-An existing database must be upgraded first; see [Upgrading a database to schema version 10](#upgrading-a-database-to-schema-version-10).
+An existing database must be upgraded first; see [Upgrading a database to schema version 11](#upgrading-a-database-to-schema-version-11).
 
 ```bash
 python3 src/watch_run.py --yahoo-brand-id 103538
@@ -270,22 +270,25 @@ Exit code 4 wins over 1, and 1 wins over 3.
 The website updates its prices with `--all-brands --update-website` (RC-34c); see [Updating the prices](#updating-the-prices-rc-34c).
 The command checks one Yahoo brand ID per run, or every configured brand with `--all-brands`.
 
-## Upgrading a database to schema version 10
+## Upgrading a database to schema version 11
 
 RC-24b2 moved the database from schema version 5 to 6 by adding three tables, `watch_runs`, `watch_run_listings`, and `watch_gate_results`.
 RC-24c1 moves it from 6 to 7 by adding one more, `watch_emailed_listings`, which remembers which listings the bids email already sent.
 RC-34a moves it from 7 to 8 by adding `website_listings`, `website_first_added`, and `website_state`, which hold what the local website shows.
 RC-34d1 moves it from 8 to 9 by adding the `bid_count` column to `website_listings` and the `website_sellers` table, which the seller lookup fills (RC-34d2).
 RC-34e2 moves it from 9 to 10 by adding the `website_sizes` table, which holds the sizes that the lookup finds on auction pages.
+RC-35a moves it from 10 to 11 by adding the `website_sold` table, which keeps every sold listing, and the `page_tries` column to `website_listings`, which counts the nights on which an auction's page could not be used.
 Nothing else in the database changes.
-Version 10 code refuses an older database and older code refuses version 10, so a mismatch fails loudly instead of corrupting anything.
-A version 5 database reaches 10 in one run of `src/db.py`, and a version 9 database (your Mac) needs only the last step.
+Version 11 code refuses an older database and older code refuses version 11, so a mismatch fails loudly instead of corrupting anything.
+A version 5 database reaches 11 in one run of `src/db.py`, and a version 10 database (your Mac) needs only the last step.
+From this version on the database holds a history that cannot be read again later: Yahoo's pages of sold auctions disappear, and RainCheck opens each one only once.
+So keep your backups.
 Each step below is run one at a time, and you stop at the first unexpected result.
 
 ### Production
 
 The production database is the versioned S3 object that the daily Lambda uses, in `us-east-2`.
-The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`; while AWS is unavailable it waits for the account to return, and then one run on a copy applies migrations 6, 7, 8, 9, and 10 together.
+The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`; while AWS is unavailable it waits for the account to return, and then one run on a copy applies migrations 6, 7, 8, 9, 10, and 11 together.
 It works by redeploying the unchanged Lambda from `main`: the function's logic does not change, only `db.py` and `schema.sql` in its package differ.
 The Lambda does not write the watch tables until RC-24d, and the website tables stay empty there.
 
@@ -293,20 +296,20 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
   Do not run `src/live_keywords.py` between P4 and P5.
 - **P1.** Download the current S3 object version into a new directory under `~/RainCheck-backups` with mode 0700, and record its `VersionId`, `ETag`, and SHA-256.
   Right after the download, make the backup read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails with "attempt to write a readonly database" instead of changing the backup.
-  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, or `website_sizes`.
+  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, `website_sizes`, or `website_sold`.
   Record the row counts of `brands`, `items`, `item_keywords`, `listings`, `listing_matches`, and `ebay_listing_prices`.
   This file is the backup and is never modified.
 - **P2.** Copy the backup to a separate working file.
   A copy of the read-only backup is read-only too, so make the working file writable with `chmod 0600 <working file>`; the backup stays read-only.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/db.py` from the merged `main`, without `--seed`.
-  It prints `Migrated database at <working file> from schema version 5 to 10.`, followed by `Database initialized at <path>.`
+  It prints `Migrated database at <working file> from schema version 5 to 11.`, followed by `Database initialized at <path>.`
   If it prints only `Database initialized at <path>.` and no `Migrated database ...` line, the path was wrong and a new empty database was created; stop.
-- **P3.** On the working file, require `user_version` 10, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
-  Require every row of the six old tables to equal the backup's, and all four watch tables and all five website tables to be present and empty.
+- **P3.** On the working file, require `user_version` 11, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
+  Require every row of the six old tables to equal the backup's, and all four watch tables and all six website tables to be present and empty.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/reports.py doctor` as a read-only smoke test.
   Doctor exits 0 with no error findings and exits 3 with at least one; its findings describe the existing deal data, not the migration, so an exit 3 alone is not a reason to stop.
   The checks above decide whether the migration succeeded; only an `Error:` line with exit 1 means doctor could not read the working file, so stop.
-- **P4.** Build and deploy the version 10 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
+- **P4.** Build and deploy the version 11 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
   From here until the next step finishes, a daily run fails at the schema check without changing S3, which is safe and raises the existing error alarm.
 - **P5.** Upload the working file with SSE-S3 and `If-Match` set to the `ETag` from P1, record the new `VersionId`, and download that exact version.
   Repeat the version, integrity, and foreign key checks of P3 on the downloaded bytes.
@@ -317,28 +320,32 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-Your Mac is at version 9 until you run these steps for RC-34e2.
-Do them once, and not between 18:30 (19:30 in summer) and the end of that day's check.
+Your Mac is at version 10 until you run these steps for RC-35a, or at version 9 if you did not run them for RC-34e2.
+Do them once, and not between 18:30 (19:30 in summer) and the end of that day's check and its lookup.
 The hourly runner and the website both use the main checkout, so pulling the new code first would make every start of the runner fail its database check and send an email, and the website could not read the listings.
+Each day without RC-35a loses the sales of the listings that ended that day.
 Run these in order:
 
 1. Stop the runner: `.venv/bin/python src/local_runner.py uninstall`.
    If the website is installed, stop it too, as for every database upgrade: `.venv/bin/python src/website_server.py uninstall`.
 2. Pull `main`.
-3. Upgrade the database with steps L1 to L4 below, now from version 9 to 10 (L1 requires version 9 on the backup and no `website_sizes` table).
+3. Upgrade the database with steps L1 to L4 below, from version 10 to 11 (L1 requires version 10, or 9, on the backup and no `website_sold` table).
 4. See the email, then start the runner again; both commands are given after L4.
 
 - **L1.** With no job running, make a SQLite online backup with `sqlite3 <db> ".backup <file>"` into a new 0700 directory under `~/RainCheck-backups`.
   Keep every local job stopped from this step until L4 is done.
   Right after the backup, make it read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails instead of changing the backup.
-  Require the checks of P1 on the backup: the version (9 on your Mac), integrity, foreign keys, and row counts.
-  A version 9 database already has `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, and `website_sellers`, so record their row counts too; only `website_sizes` must be missing.
+  Require the checks of P1 on the backup: the version (10 on your Mac), integrity, foreign keys, and row counts.
+  A version 10 database already has `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, and `website_sizes`, so record their row counts too; only `website_sold` must be missing.
+  A version 9 database has no `website_sizes` either.
 - **L2.** Copy the backup to a working file, and make the working file writable with `chmod 0600 <working file>` before migrating, because the copy inherits the read-only mode.
-  Then migrate it as in P2; on a version 9 file it prints `from schema version 9 to 10.`
-- **L3.** Apply the checks of P3 to the working file, with one difference for a version 9 database.
-  Its `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, and `website_sellers` tables hold your stored runs, emailed marks, website rows, and seller names, so they must not be empty: require the same row counts as in L1 and every old value to equal the backup's.
-  Only the new `website_sizes` table must be present and empty.
-  `website_sellers` can be empty if no lookup has run yet; its row count still has to match L1.
+  Then migrate it as in P2; on a version 10 file it prints `from schema version 10 to 11.`
+  On a version 9 file it prints `from schema version 9 to 11.`
+- **L3.** Apply the checks of P3 to the working file, with one difference for a version 10 database.
+  Its `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, and `website_sizes` tables hold your stored runs, emailed marks, website rows, seller names, and sizes, so they must not be empty: require the same row counts as in L1 and every old value to equal the backup's.
+  The new `page_tries` column of `website_listings` must be 0 on every row, and the new `website_sold` table must be present and empty.
+  `website_sellers` and `website_sizes` can be empty if no lookup has run yet; their row counts still have to match L1.
+  On a version 9 file, `website_sizes` is new and empty too.
 - **L4.** Confirm there is no `<db>-journal` or `<db>-wal` file next to the database, because a leftover one would be applied to the wrong file.
   Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=<id>` (`run=1` for a new file).
   Only then may the local jobs run again.
@@ -349,14 +356,17 @@ After L4, on your Mac:
 - Start the runner again with `.venv/bin/python src/local_runner.py install`.
 - If you stopped the website, start it again with `.venv/bin/python src/website_server.py install`.
 
-A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 10 directly.
+A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 11 directly.
 After an upgrade from version 6 or older, the first scheduled email carries every current survivor, because `watch_emailed_listings` is new and empty.
 If that day's watch job already has a stamp, that email comes the next day, unless you delete the stamp as described in "Running a job again".
-An upgrade from version 9 does not change the email.
-Sizes from auction pages appear after the next daily check, because only the nightly lookup opens those pages.
-Restoring the backup is one way back, and the rollback in [the RC-34e spec](docs/specs/RC-34e-short-titles-and-size.md#rollback) keeps what was stored since.
-To undo the local upgrade by restoring it, stop the website, uninstall the runner's agent, revert the merge, restore the backup from L1 over the database path with the previous release checked out, and install the agent again.
-Keep a copy of the version 10 file first, because watch runs and emailed marks recorded since the backup are lost from the live file, so those listings can be emailed again.
+An upgrade from version 9 or 10 does not change the email.
+The first sales are stored after the next daily check, because only the nightly lookup opens auction pages.
+
+There are two ways back.
+The rollback in [the RC-35 spec](docs/specs/RC-35-sold-listings.md#rollback) keeps the runs and emailed marks stored since, so no listing is emailed twice.
+The other is to stop the website, uninstall the runner's agent, revert the merge, restore the backup from L1 over the database path with the previous release checked out, and install the agent again.
+Both ways remove the stored sales, so first make a copy of the version 11 file and keep it for good, because it is then the only place with them.
+Restoring the backup also loses the watch runs and emailed marks recorded since it, so those listings can be emailed again.
 
 ## Running daily on your Mac (RC-25)
 
@@ -524,6 +534,7 @@ A photo may carry one box in its top right corner:
 - `uncertain`: the latest good read of its brand did not find the listing, and its end time has not come.
 
 When a countdown reaches zero it says `May have ended`, because a late bid can move the end, and the listing leaves the page 15 minutes later.
+It stays in the database until the nightly lookup has learned how it ended (see "Sold listings").
 
 ### Seller names and reviews (RC-34d2)
 
@@ -540,19 +551,48 @@ The daily runner starts `src/seller_lookup.py` after the watch job, only when th
 It also asks Yahoo for nothing if a brand failed in the latest read, if the daily check is due, or while something else is reading Yahoo.
 So there is no lookup on a day that gives a brand up, and a run of `watch_run.py` by hand starts none.
 
-- It opens auction pages 5 seconds apart, at most 40 a night, and starts none after 10 minutes, so many pages take several nights.
-- First come the open listings whose title gives no size and whose page was not read yet, the one ending soonest first.
+- It opens auction pages 5 seconds apart, at most 60 a night, and starts none after 10 minutes, so many pages take several nights.
+- First come the `uncertain` listings, the one ending soonest first.
+- Then come the open listings whose title gives no size and whose page was not read yet, again the one ending soonest first.
+- Then come the ended listings, the one that ended first ahead.
 - Then come sellers who are due and are not covered by those pages: new sellers, then those read at least 6.5 days ago.
-- One page answers both: it gives the size and the seller's name, so a seller of such a listing costs no second page.
-- A page that is gone, is about another auction, or lacks the expected seller is skipped, and the third such page in a row ends the lookup.
+- Last come `uncertain` and ended listings whose page could not be used on an earlier night, the one that ended first ahead.
+- One page answers everything: it says whether the auction sold, and gives the size and the seller's name, so none of them costs a second page.
+- A page that is gone, is about another auction, or lacks what was needed from it (the expected seller, or how the auction stands) is skipped, and the third such page in a row ends the lookup.
 - Any other error ends it at once, with no second try.
-- So a page that always answers with an error ends each night's lookup at that page until its listing ends.
+- So a page that always answers with an error ends each night's lookup at that page, until its listing ends or, for an ended one, 30 days after that.
 - The next price update waits 30 minutes after a lookup, or one hour if Yahoo's answers ended it.
 
-A seller is forgotten when their last listing leaves the page, and so is a size.
-A failed lookup sends no email and changes nothing else; it is only in `runner.log`, between `start sellers` and `end sellers`, with a last line such as `sellers read=12 skipped=1 left=0 sizes=7 result=ok`.
-`read`, `skipped`, and `left` count pages, and `sizes` counts the pages of that night that gave a size.
-The result is `ok`, `stopped` (40 pages or 10 minutes), `yahoo_error`, `busy`, `not_ready`, or `failed` (the database or `yahoo.lock`).
+A seller is forgotten when their last listing leaves the database, and so is a size.
+A failed lookup sends no email and changes nothing else; it is only in `runner.log`, between `start sellers` and `end sellers`, with a last line such as `sellers read=48 skipped=1 left=0 sizes=9 sold=24 result=ok`.
+`read`, `skipped`, and `left` count pages, `sizes` counts the pages of that night that gave a size, and `sold` counts the sales stored that night.
+The result is `ok`, `stopped` (60 pages or 10 minutes), `yahoo_error`, `busy`, `not_ready`, or `failed` (the database or `yahoo.lock`).
+
+### Sold listings (RC-35a)
+
+Every listing of the website that ends with a sale is stored with its final price and the time it sold.
+No page shows them yet; that is RC-35b.
+
+The nightly lookup learns this from the auction's own page.
+A listing is sold when the page says that the auction is closed and lists a highest bidder, which is when Yahoo shows its `SOLD` banner, also if it ended early by "buy it now".
+A cancelled auction is never a sale.
+The final price is the one with tax, when the page has one.
+It does not include shipping.
+
+| The page says | What happens |
+| --- | --- |
+| Closed with a highest bidder | The sale is stored, and the listing leaves the website |
+| Closed without one, or cancelled | The listing leaves, and nothing is stored |
+| Open | Nothing changes, and an ended listing is read again the next night |
+| Gone, about another auction, or something that RainCheck does not know | Nothing changes, except that one failed try is counted |
+
+A page is given up after 3 failed tries.
+An ended listing waits at most 30 days, for example when the Mac was off.
+Flea market pages do not say how a sale ended, so those listings leave 15 minutes after their end as before.
+
+A sale keeps the title, the photo's address, the price, the number of bids, the time it sold, the planned end, and the size.
+It keeps no seller and no buyer.
+The stored sales are never cleaned up, and they cannot be read again from Yahoo, so keep your backups of the database.
 
 ### Short titles and sizes (RC-34e)
 
@@ -571,7 +611,7 @@ The first source that gives one wins: the title, then the auction page's descrip
 A description is read strictly: two different sizes in it, as in a size chart, give none, and the size of a model, a mannequin, a parcel, or another listing is never read, nor is an estimate such as `参考サイズ`.
 Centimeters are a size only for shoes, or when the title's type is unclear.
 A page that was read without finding a size never replaces a size stored earlier.
-Only the size is stored from a page, never the description.
+The description is never stored; only the size is taken from it.
 A wrong size is worse than none, so a number of a measurement, a model, a feature, or a count is not read.
 A number on its own counts only where it stands as a size, such as at the end or before the brand, a color, or `メンズ`.
 `Size unknown` means that no source gave one, or that the page has not been opened yet; bags, accessories, and objects then have no size line.
@@ -656,7 +696,7 @@ The result is one of these:
 `stopping the running update` means the server was stopped while one ran.
 The brands it had already saved stay.
 `website-launchd.log` beside it holds anything printed before the server could log, such as an import error.
-If the page says `The listings could not be read.`, the database is missing, locked, or at another schema version; see [Upgrading a database to schema version 10](#upgrading-a-database-to-schema-version-10).
+If the page says `The listings could not be read.`, the database is missing, locked, or at another schema version; see [Upgrading a database to schema version 11](#upgrading-a-database-to-schema-version-11).
 If the page does not open at all, port 8734 may be taken by another program: the log says so, and launchd keeps trying.
 
 ## Running tests
@@ -683,7 +723,7 @@ src/
   lambda_handler.py                # scheduled AWS entry point
   local_runner.py                  # local daily runner started by macOS launchd
   website_server.py                # local website of everything still open, also kept running by launchd
-  seller_lookup.py                 # usernames and review counts for the website, after the daily email
+  seller_lookup.py                 # sales, sizes, and sellers from auction pages, after the daily email
   watch/                           # watch pipeline rules, including the website's rows and page
   state_files.py                   # small JSON files the runner and its jobs keep
                                    # (the locks, including yahoo.lock, are in local_runner.py)

@@ -15,6 +15,11 @@ from watch.listing import Listing, is_rating
 
 # A late bid can move an auction's end, so a row stays a little after it. A chosen margin, not a Yahoo rule.
 EXPIRY_GRACE = timedelta(minutes=15)
+# An ended auction's row waits for its page to say whether it sold (RC-35), but not for ever.
+SALE_WAIT = timedelta(days=30)
+# A page that could not be used on this many nights is given up.
+MAX_PAGE_TRIES = 3
+AUCTION_PAGE_URL = "https://auctions.yahoo.co.jp/jp/auction/"
 # A seller is looked up about once a week: half a day less, because the check does not end at the same minute each day.
 SELLER_REFRESH_AFTER = timedelta(days=6, hours=12)
 
@@ -109,9 +114,13 @@ def _row(brand_id: str, listing: Listing, read_at: datetime) -> WebsiteRow:
 def plan_changes(stored, *, reads, configured_brand_ids, now: datetime) -> RowChanges:
     """What one successful check does to the stored rows.
 
-    stored holds (brand ID, auction ID, end time text or None) for every row.
+    stored holds (brand ID, auction ID, end time text or None, address, page_tries) for every row.
+    An ended auction stays, hidden from the page, until the lookup has settled it (RC-35).
     """
-    end_times = {(brand_id, auction_id): end_time for brand_id, auction_id, end_time in stored}
+    end_times, pages = {}, {}
+    for brand_id, auction_id, end_time, url, page_tries in stored:
+        end_times[(brand_id, auction_id)] = end_time
+        pages[(brand_id, auction_id)] = (url, page_tries)
     save, missing, delete = [], [], set()
     for read in reads:
         passing_ids = {listing.auction_id for listing in read.passing}
@@ -129,9 +138,16 @@ def plan_changes(stored, *, reads, configured_brand_ids, now: datetime) -> RowCh
 
     # judged on the end time each row will have, and on every brand's rows, read or not
     end_times.update({(row.yahoo_brand_id, row.auction_id): row.end_time for row in save})
+    # a saved row replaces the old one, so its page has not failed yet
+    pages.update({(row.yahoo_brand_id, row.auction_id): (row.url, 0) for row in save})
     for key, end_time in end_times.items():
-        expired = end_time is not None and _expired(datetime.fromisoformat(end_time), now)
-        if expired or key[0] not in configured_brand_ids:
+        end = None if end_time is None else datetime.fromisoformat(end_time)
+        url, page_tries = pages[key]
+        # a flea market page does not say how it ended, so its row does not wait
+        done = _expired(end, now) and (
+            not url.startswith(AUCTION_PAGE_URL) or page_tries >= MAX_PAGE_TRIES or now - end > SALE_WAIT
+        )
+        if done or key[0] not in configured_brand_ids:
             delete.add(key)
     return RowChanges(tuple(save), tuple(missing), tuple(sorted(delete)))
 
@@ -160,9 +176,6 @@ def most_wanted(listings) -> list:
 
 
 # ---- Which sellers to look up (RC-34d) -------------------------------------------------------------
-
-AUCTION_PAGE_URL = "https://auctions.yahoo.co.jp/jp/auction/"
-
 
 def _is_linkable_id(seller_id: str | None) -> bool:
     # ASCII letters and digits only, so the ID cannot change what an address means
@@ -199,7 +212,7 @@ def sellers_to_read(rows, now: datetime) -> list[tuple[str, str]]:
     return [(seller_id, url) for _, seller_id, url in sorted(due)]
 
 
-# ---- Which auction pages to open (RC-34e) ----------------------------------------------------------
+# ---- Which auction pages to open (RC-34e, RC-35) ---------------------------------------------------
 
 
 def _shown_rows(stored) -> dict:
@@ -253,18 +266,60 @@ def _needs_a_size(listing_rows, now: datetime, brands) -> list:
     return [row for _, row in sorted(needing, key=lambda entry: entry[0])]
 
 
+def sale_outcome(sale) -> str:
+    """How an auction ended, from yahoo_source.SaleFacts: "open", "sold", or "not_sold". The one place for it."""
+    if sale.is_open:
+        return "open"
+    return "sold" if sale.has_buyer else "not_sold"
+
+
+def sold_candidates(listing_rows, brands) -> dict:
+    """auction ID -> (the row the page shows, its brand) for each listing that can be stored as sold."""
+    return {row["auction_id"]: (row, brand) for row, brand in _rows_with_brands(listing_rows, brands)}
+
+
+def _sale_pages(listing_rows, now: datetime, brands) -> tuple[list, list, list]:
+    """
+    The rows whose pages are read to learn of a sale: uncertain, ended, and failed on an earlier night.
+
+    A listing whose brand has left the config is not one, because its rows leave at the next save anyway.
+    """
+    uncertain, ended, failed = [], [], []
+    for row, _ in sold_candidates(listing_rows, brands).values():
+        if row["page_tries"] >= MAX_PAGE_TRIES or not row["url"].startswith(AUCTION_PAGE_URL):
+            continue
+        end = None if row["end_time"] is None else datetime.fromisoformat(row["end_time"])
+        # ended from the moment the page hides it, so that a late extension is not read too early
+        over = _expired(end, now)
+        if not (over or (row["missing"] and (end is None or end > now))):
+            continue
+        # no end time sorts last
+        entry = ((end is None, 0 if end is None else end.timestamp(), row["auction_id"]), row)
+        (failed if row["page_tries"] else ended if over else uncertain).append(entry)
+    return tuple([row for _, row in sorted(group, key=lambda entry: entry[0])] for group in (uncertain, ended, failed))
+
+
+def sales_to_check(listing_rows, now: datetime, brands) -> set[str]:
+    """The auctions whose page must say how they stand; without that, the page counts as unusable."""
+    return {row["auction_id"] for group in _sale_pages(listing_rows, now, brands) for row in group}
+
+
 def pages_to_read(listing_rows, seller_rows, now: datetime, *, brands) -> list[tuple[str, str, str | None]]:
     """
     (address, auction ID, seller ID or None) of every auction page of one night, in order.
 
-    Sizes come first, because a listing is gone in a few days while a seller's name can come a day later.
-    Then the due sellers that no size page covers. listing_rows holds db.get_website_rows(), and
-    seller_rows db.get_website_seller_rows(). The caller caps how many it reads.
+    Uncertain listings come first, because they are on the page now and may be wrong.
+    Then sizes, which are of no use after a listing ends, then ended listings, whose closed page stays for long.
+    Then the due sellers that none of these cover, because a name can come a day later.
+    Pages that failed before come last: three unusable ones in a row end a night, so at the front
+    they could end every night. listing_rows holds db.get_website_rows(), and seller_rows
+    db.get_website_seller_rows(). The caller caps how many it reads.
     """
-    pages = [
-        (row["url"], row["auction_id"], row["seller_id"] if _is_linkable_id(row["seller_id"]) else None)
-        for row in _needs_a_size(listing_rows, now, brands)
-    ]
+    def page(row):
+        return row["url"], row["auction_id"], row["seller_id"] if _is_linkable_id(row["seller_id"]) else None
+
+    uncertain, ended, failed = _sale_pages(listing_rows, now, brands)
+    pages = [page(row) for row in uncertain + _needs_a_size(listing_rows, now, brands) + ended]
     covered = {seller_id for _, _, seller_id in pages}
     auction_ids = {row["url"]: row["auction_id"] for row in listing_rows}
     pages += [
@@ -272,7 +327,7 @@ def pages_to_read(listing_rows, seller_rows, now: datetime, *, brands) -> list[t
         for seller_id, url in sellers_to_read(seller_rows, now)
         if seller_id not in covered
     ]
-    return pages
+    return pages + [page(row) for row in failed]
 
 
 # ---- The page (RC-34b) -----------------------------------------------------------------------------

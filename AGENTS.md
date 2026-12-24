@@ -23,7 +23,7 @@ It is Python 3 with a SQLite database.
 - `src/sendemail.py` sends email over SMTP, or prints it when `RAINCHECK_DRY_RUN` is set.
 - `src/local_runner.py` is the local daily runner for macOS: launchd starts it, it runs the eBay, deal, and watch jobs with per-job daily stamps, and it emails every problem (RC-25).
   It also holds `yahoo.lock`, which keeps its Yahoo jobs and a price update of the website from reading at the same time (RC-34c).
-  After a good day's watch job it starts `src/seller_lookup.py`, which learns seller usernames and review counts for the website (RC-34d2), and sizes that titles do not give (RC-34e2).
+  After a good day's watch job it starts `src/seller_lookup.py`, which learns seller usernames and review counts for the website (RC-34d2), sizes that titles do not give (RC-34e2), and which listings sold, at what price (RC-35a).
 - `src/website_server.py` serves the local website of everything still open, on `127.0.0.1:8734` (RC-34b); its box rules, order menu, and page are in `src/watch/website.py`.
 - `src/watch/short_title.py` makes the page's short title and the size from the seller's title, with the word lists in `src/watch/title_words.py` (RC-34e1).
 - `src/watch/page_size.py` reads a size from an auction page, much more strictly than from a title; both share `src/watch/size_patterns.py` (RC-34e2).
@@ -178,9 +178,11 @@ After a merge that changes the database schema or untracks files, the user's rea
      The Mac's database has been at version 10 since 2026-12-24.
      RC-35 (`docs/specs/RC-35-sold-listings.md`, approved on 2026-12-24), a page of sold listings with their final price, is built in two pieces (D123).
      RC-35a, schema version 11 and saving each sale, comes first; RC-35b, the page, comes second.
+     RC-35a is built, not merged; its database upgrade is in the README section "Upgrading a database to schema version 11".
+     It also raises the nightly lookup's cap from 40 to 60 auction pages.
      To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
      Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
-  3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 10" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
+  3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 11" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.
   The user, not you, decides every open design choice: give at least two viable options with a concrete RainCheck example each, and share any lean only after they choose.
   The user's prompt edit, description data, and type experiment are saved on the local branch `wip-local-notes-and-eval`; do not push it, because the description data's photo links can identify sellers.

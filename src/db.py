@@ -23,7 +23,7 @@ CATALOG_PATH = SRC_DIR / "catalog.json"
 # the schema version this code expects. it lives inside the database file
 # itself (PRAGMA user_version), so every database knows which shape it has.
 # schema.sql always describes this version.
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 # how to upgrade an existing database, one step at a time.
 # the key is the version you END UP at, the value is the statements to get there.
@@ -178,6 +178,22 @@ MIGRATIONS = {
         "CREATE TABLE website_sizes ("
         "auction_id TEXT PRIMARY KEY NOT NULL, "
         "size TEXT CHECK (size IS NULL OR length(size) BETWEEN 1 AND 30), "
+        "read_at TEXT NOT NULL)",
+    ),
+    11: (
+        # sold listings (RC-35). a column with a default and a new table, so no existing value changes.
+        "ALTER TABLE website_listings ADD COLUMN page_tries INTEGER NOT NULL DEFAULT 0 CHECK (page_tries >= 0)",
+        "CREATE TABLE website_sold ("
+        "auction_id TEXT PRIMARY KEY NOT NULL, "
+        "yahoo_brand_id TEXT NOT NULL, "
+        "brand_name TEXT NOT NULL, "
+        "title TEXT NOT NULL, "
+        "image_url TEXT, "
+        "price_yen INTEGER NOT NULL CHECK (price_yen >= 1), "
+        "bid_count INTEGER NOT NULL CHECK (bid_count >= 1), "
+        "sold_at TEXT NOT NULL, "
+        "planned_end_at TEXT, "
+        "page_size TEXT CHECK (page_size IS NULL OR length(page_size) BETWEEN 1 AND 30), "
         "read_at TEXT NOT NULL)",
     ),
 }
@@ -1522,7 +1538,9 @@ def recording_watch_emails(marks: Iterable[tuple[str, int, Iterable[str]]], emai
 def _apply_website_changes(conn, plan, check_day: str) -> None:
     """Run watch.website.plan_changes on the stored rows and write the result. The caller holds the write lock."""
     stored = [
-        tuple(row) for row in conn.execute("SELECT yahoo_brand_id, auction_id, end_time FROM website_listings")
+        tuple(row) for row in conn.execute(
+            "SELECT yahoo_brand_id, auction_id, end_time, url, page_tries FROM website_listings"
+        )
     ]
     changes = plan(stored)
     # REPLACE writes a whole new row, so missing goes back to its default of 0
@@ -1551,6 +1569,11 @@ def _apply_website_changes(conn, plan, check_day: str) -> None:
         "ON CONFLICT (auction_id) DO NOTHING",
         [(row.auction_id, check_day) for row in changes.save],
     )
+    _forget_unneeded(conn)
+
+
+def _forget_unneeded(conn) -> None:
+    """Delete what only belonged to listings that are gone. website_sold is never cleaned up."""
     # a seller is forgotten with their last listing, in the same transaction, so no name is left behind (RC-34d)
     conn.execute(
         "DELETE FROM website_sellers WHERE seller_id NOT IN "
@@ -1563,7 +1586,7 @@ def _apply_website_changes(conn, plan, check_day: str) -> None:
 def save_website_check(check_day: str, next_update_at: datetime, problem: str | None, plan) -> None:
     """
     Store what one daily check found for the website (RC-34a), in one transaction.
-    plan gets (brand ID, auction ID, end time) for every stored row and returns the rows to save,
+    plan gets (brand ID, auction ID, end time, address, page_tries) for every stored row and returns the rows to save,
     mark missing, and delete (watch.website.plan_changes). It runs under the write lock,
     so the rows cannot change between reading them and changing them.
     problem is None when every brand worked, which takes an earlier failure line away.
@@ -1658,7 +1681,7 @@ def get_website_rows() -> list[dict]:
         rows = conn.execute(
             "SELECT l.yahoo_brand_id, l.auction_id, l.url, l.title, l.price_yen, l.image_url, l.end_time, l.seller_id, "
             "l.seller_rating, l.read_at, l.missing, l.bid_count, f.check_day AS added_day, s.first_check_day, s.check_day, "
-            "w.name AS seller_name, w.review_count, z.size AS page_size, z.read_at AS size_read_at "
+            "w.name AS seller_name, w.review_count, z.size AS page_size, z.read_at AS size_read_at, l.page_tries "
             "FROM website_listings l "
             "LEFT JOIN website_sellers w ON w.seller_id = l.seller_id "
             "LEFT JOIN website_first_added f ON f.auction_id = l.auction_id "
@@ -1706,6 +1729,66 @@ def save_website_size(auction_id: str, size: str | None, read_at: datetime) -> N
             "WHERE excluded.size IS NOT NULL",
             (auction_id, size, stamp),
         )
+        conn.commit()
+
+
+def _delete_auction(conn, auction_id: str) -> None:
+    """Every brand's row of one auction, with its size and an unneeded seller. The caller holds the write lock."""
+    conn.execute("DELETE FROM website_listings WHERE auction_id = ?", (auction_id,))
+    _forget_unneeded(conn)
+
+
+def save_website_sold(
+    *, auction_id: str, yahoo_brand_id: str, brand_name: str, title: str, image_url: str | None,
+    price_yen: int, bid_count: int, sold_at: datetime, planned_end_at: str | None, read_at: datetime,
+) -> None:
+    """
+    Store one sale and delete the auction's rows, in one transaction (RC-35).
+
+    A second reading of the same auction replaces the sale. The size is the one that an auction page gave,
+    tonight or earlier; it is copied before its row is deleted.
+    """
+    sold_stamp = _aware_utc(sold_at, "sold_at").replace(microsecond=0).isoformat()
+    read_stamp = _aware_utc(read_at, "read_at").isoformat()
+    with closing(get_connection()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            # like website_sizes, a reading without a size does not take a stored one away
+            conn.execute(
+                "INSERT OR REPLACE INTO website_sold "
+                "(auction_id, yahoo_brand_id, brand_name, title, image_url, price_yen, bid_count, sold_at, "
+                "planned_end_at, page_size, read_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,COALESCE("
+                "(SELECT size FROM website_sizes WHERE auction_id = ?), "
+                "(SELECT page_size FROM website_sold WHERE auction_id = ?)),?)",
+                (auction_id, yahoo_brand_id, brand_name, title, image_url, price_yen, bid_count, sold_stamp,
+                 planned_end_at, auction_id, auction_id, read_stamp),
+            )
+            _delete_auction(conn, auction_id)
+            conn.commit()
+        except BaseException:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+
+def delete_website_listing(auction_id: str) -> None:
+    """An auction that ended without a sale leaves the website (RC-35), in one transaction."""
+    with closing(get_connection()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            _delete_auction(conn, auction_id)
+            conn.commit()
+        except BaseException:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+
+def add_page_try(auction_id: str) -> None:
+    """One more night on which this auction's page could not be used (RC-35)."""
+    with closing(get_connection()) as conn:
+        conn.execute("UPDATE website_listings SET page_tries = page_tries + 1 WHERE auction_id = ?", (auction_id,))
         conn.commit()
 
 
