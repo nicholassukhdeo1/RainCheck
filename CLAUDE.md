@@ -30,6 +30,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   Next is RC-24c2c (one daily page for listings without a type, D81, D103), which waits until the user has checked the types for a few days.
 - RC-32, merged in [PR #69](https://github.com/nicholassukhdeo1/RainCheck/pull/69), adds Supreme: ¥25,250 or more with a bid, or over ¥20,000 with more than 20 bids, from any seller who is not banned (D105, D106, which replaces D86).
   RC-33 in `docs/BACKLOG.md`, price checks in an auction's last minutes, needs the user's decisions and a price sample first.
+  RC-36 in `docs/BACKLOG.md`, sizes from photos with a fine-tuned model, is on hold until CARC and the AWS account are available (D125 to D127).
 - RC-34 (`docs/specs/RC-34-website.md`, a website of everything still open) is approved and built in pieces.
   RC-34a, merged in [PR #70](https://github.com/nicholassukhdeo1/RainCheck/pull/70), stores what the website shows.
   RC-34b, the server and the page (`src/website_server.py`), is merged in [PR #71](https://github.com/nicholassukhdeo1/RainCheck/pull/71) and was installed on the Mac on 2026-12-23.
@@ -47,7 +48,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   RC-35a, schema version 11 and saving each sale, comes first; RC-35b, the page, comes second.
   RC-35a is merged in [PR #79](https://github.com/nicholassukhdeo1/RainCheck/pull/79) and live on the Mac since 2026-12-24.
   It also raises the nightly lookup's cap from 40 to 60 auction pages.
-  RC-35b, the page at `/sold` with its brand filter and order menu, is built, not merged, and needs no database upgrade.
+  RC-35b, the page at `/sold` with its brand filter and order menu, is merged in [PR #80](https://github.com/nicholassukhdeo1/RainCheck/pull/80) and live on the Mac since 2026-12-24.
   With it, the two pages link to each other as `sold` and `open` at the right end of the menu's line, and every word on the website is lowercase (D124).
   To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
 - Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
