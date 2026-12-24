@@ -1647,7 +1647,7 @@ def get_website_rows() -> list[dict]:
     """
     with closing(get_read_only_connection()) as conn:
         rows = conn.execute(
-            "SELECT l.auction_id, l.url, l.title, l.price_yen, l.image_url, l.end_time, l.seller_id, "
+            "SELECT l.yahoo_brand_id, l.auction_id, l.url, l.title, l.price_yen, l.image_url, l.end_time, l.seller_id, "
             "l.seller_rating, l.read_at, l.missing, l.bid_count, f.check_day AS added_day, s.first_check_day, s.check_day, "
             "w.name AS seller_name, w.review_count "
             "FROM website_listings l "

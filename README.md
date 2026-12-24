@@ -497,7 +497,7 @@ A name that does not exist is reported by email and nothing runs until you fix i
 
 ## The website on your Mac (RC-34b)
 
-A bare page of every listing that passed the checks and is still open for bidding: its photo, price, number of bids, countdown, and seller.
+A bare page of every listing that passed the checks and is still open for bidding: its photo, short title, size, price, number of bids, countdown, and seller.
 A menu named `Order` at the top sorts the page (RC-34d1):
 
 | Choice | First |
@@ -547,6 +547,28 @@ So there is no lookup on a day that gives a brand up, and a run of `watch_run.py
 A seller is forgotten when their last listing leaves the page.
 A failed lookup sends no email and changes nothing else; it is only in `runner.log`, between `start sellers` and `end sellers`, with a last line such as `sellers read=12 skipped=1 left=0 result=ok`.
 The result is `ok`, `stopped` (40 pages or 10 minutes), `yahoo_error`, `busy`, `not_ready`, or `failed` (the database or `yahoo.lock`).
+
+### Short titles and sizes (RC-34e1)
+
+Under each photo is a short English title, such as `Visvim Purser Deck Jacket`, and on the next line its size, such as `Size 5`.
+Holding the pointer over the title shows the seller's full title.
+Word rules on your Mac make both from the stored title each time the page is drawn, so there is no database upgrade, and no model or paid service.
+
+A title is the brand, `x` and a partner such as `Nike`, the product words with the type, and the season.
+English words are kept as the seller wrote them; without any, up to three Japanese words from our list are translated.
+When a title cannot be shortened safely, for example because it names several kinds of item or another brand, it is only the brand and the type, such as `Supreme Jacket`, or the brand alone.
+The rules shorten what a seller wrote and cannot tell whether it is true.
+
+The size is the one the seller's title gives, never converted.
+`Size unknown` means that the title gives none; bags, accessories, and objects then have no size line.
+Sizes from auction pages come later (RC-34e2).
+A title is cut with `…` after 4 lines.
+
+**To change a word,** name the listing and the title you expected.
+The words are lists in `src/watch/title_words.py`: filler, colors, types, translations, partners, other brands, extra brand spellings, and tidied spellings.
+Brand names and their usual spellings come from `config/watches.toml`, so a new brand works at once.
+These lists never remove a listing, so they are not skip lists, but they still change only through a pull request that you merge, and it shows each changed title before and after.
+The website restarts by itself after you pull the change.
 
 ### Updating the prices (RC-34c)
 

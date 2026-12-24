@@ -25,6 +25,7 @@ It is Python 3 with a SQLite database.
   It also holds `yahoo.lock`, which keeps its Yahoo jobs and a price update of the website from reading at the same time (RC-34c).
   After a good day's watch job it starts `src/seller_lookup.py`, which learns seller usernames and review counts for the website (RC-34d2).
 - `src/website_server.py` serves the local website of everything still open, on `127.0.0.1:8734` (RC-34b); its box rules, order menu, and page are in `src/watch/website.py`.
+- `src/watch/short_title.py` makes the page's short title and the size from the seller's title, with the word lists in `src/watch/title_words.py` (RC-34e1).
 - `scripts/capture_fixtures.py` records live Yahoo and eBay fixtures; only a human runs it (it needs real credentials).
 - `docs/BACKLOG.md` is the prioritized feature list; `docs/specs/` holds one approved spec per feature.
 - `.codex/agents/` defines the Codex subagents `planner`, `test_writer`, `implementer`, `reviewer`, and `verifier`.
@@ -168,8 +169,12 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-34d (`docs/specs/RC-34d-bids-order-sellers.md`, approved on 2026-12-23) is built in two pieces.
      RC-34d1, schema version 9, the bid count, and the order menu, is merged in [PR #74](https://github.com/nicholassukhdeo1/RainCheck/pull/74).
      The Mac's database has been at schema version 9 since 2026-12-23.
-     RC-34d2, the seller lookup (`src/seller_lookup.py`), is built, not merged, and needs no database upgrade.
+     RC-34d2, the seller lookup (`src/seller_lookup.py`), is merged in [PR #75](https://github.com/nicholassukhdeo1/RainCheck/pull/75) and live on the Mac since 2026-12-23.
      After the daily email the runner opens one auction page per new seller, at most 40 a night and 5 seconds apart, so names appear after the next daily check (README, "Seller names and reviews").
+     RC-34e (`docs/specs/RC-34e-short-titles-and-size.md`, approved on 2026-12-23), a short title and a size under each photo, is built in two pieces.
+     RC-34e1, the title and the size that the title gives, is built, not merged, and needs no database upgrade.
+     RC-34e2, sizes from auction pages, comes later.
+     To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
      Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 9" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.

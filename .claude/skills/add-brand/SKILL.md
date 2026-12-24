@@ -67,8 +67,29 @@ In a worktree, never in the main checkout (D70):
 1. Add the brand to `config/watches.toml`, with a comment for anything surprising.
 2. Update the pinned settings in `tests/test_watched_brands.py`, `tests/test_rc24b_config.py`, `tests/test_rc27_name_search.py`, and `tests/test_rc24c2b_item_types.py`, and for a brand with price and bid rules also `tests/test_rc30c_chrome_hearts_on.py`.
 3. Update the brand lists in `README.md`, `CLAUDE.md`, and `AGENTS.md`.
-4. Run all the tests, then the real daily command on a copy of the database with the sender replaced.
-5. Open a pull request, and save the decision on the Notion page "Design Decisions".
+4. Run all the tests, then the real daily command on a copy of the database with the sender replaced, adding `--website-day` with today's date.
+5. Check the website's short titles of the new brand (RC-34e), with the copy's path and the brand's config key:
+
+   ```bash
+   RAINCHECK_DB_PATH=<the copy> python -c '
+   import sys; sys.path.insert(0, "src")
+   import db
+   from watch import short_title
+   from watch.config import load_watch_config
+   brands = load_watch_config().config.brands
+   brand = brands["<key>"]
+   for row in db.get_website_rows():
+       if row["yahoo_brand_id"] == brand.yahoo_brand_id:
+           short = short_title.short_title(row["title"], brand, brands.values())
+           print(short, "|", short_title.title_size(row["title"], brand), "|", row["title"])
+   '
+   ```
+
+   The brand's name and name searches are removed from titles without any change to the code.
+   If a title still repeats the brand in another spelling, add it to `BRAND_SPELLINGS` in `src/watch/title_words.py`.
+   If a name search is a line of the brand that should stay in the title, as `matty boy` does, add it to `PRODUCT_LINES`.
+   Show the user the short titles beside the full ones.
+6. Open a pull request, and save the decision on the Notion page "Design Decisions".
 
 ## Be gentle with Yahoo
 

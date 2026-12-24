@@ -219,6 +219,15 @@ class _Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _configured_brands(self):
+        """The watched brands, read for every request so that a changed config shows at once."""
+        try:
+            return watch_config.load_watch_config().config.brands
+        except watch_config.WatchConfigError as error:
+            # the listings still show, without their titles and sizes
+            self.server.log(f"could not read the watch config ({type(error).__name__})")
+            return {}
+
     def do_GET(self):
         path = self.path.split("?", 1)[0]
         if path == "/status":
@@ -233,6 +242,7 @@ class _Handler(BaseHTTPRequestHandler):
             content = website.listings_html(
                 db.get_website_rows(),
                 now=utc_now(),
+                brands=self._configured_brands(),
                 safe_listing_url=listing_images.safe_listing_url,
                 safe_image_url=listing_images.safe_image_url,
             )
