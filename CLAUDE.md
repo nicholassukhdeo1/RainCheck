@@ -47,7 +47,8 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   RC-35a, schema version 11 and saving each sale, comes first; RC-35b, the page, comes second.
   RC-35a is merged in [PR #79](https://github.com/nicholassukhdeo1/RainCheck/pull/79) and live on the Mac since 2026-12-24.
   It also raises the nightly lookup's cap from 40 to 60 auction pages.
-  RC-35b, the page at `/sold` with its brand filter, is built, not merged, and needs no database upgrade.
+  RC-35b, the page at `/sold` with its brand filter and order menu, is built, not merged, and needs no database upgrade.
+  With it, the two pages link to each other as `sold` and `open` at the right end of the menu's line, and every word on the website is lowercase (D124).
   To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
 - Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 11" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.

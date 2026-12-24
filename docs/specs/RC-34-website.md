@@ -51,7 +51,7 @@ Photos are as wide as on Yahoo's brand page in Nick's browser: 122 pixels, at mo
 The text is smaller than in the first version, so that a price of a million yen still fits under its photo.
 
 ```css
-body{font:12px/1.5 "Courier New",Courier,"Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,monospace;color:#2f2c2b;max-width:920px;margin:8px auto;padding:0 8px;display:grid;grid-template-columns:repeat(auto-fill,122px);justify-content:center;gap:24px 11px}
+body{font:12px/1.5 "Courier New",Courier,"Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,monospace;color:#2f2c2b;text-transform:lowercase;max-width:920px;margin:8px auto;padding:0 8px;display:grid;grid-template-columns:repeat(auto-fill,122px);justify-content:center;gap:24px 11px}
 body>p{grid-column:1/-1}
 .photo{margin-bottom:8px;display:flex;height:122px;align-items:center;justify-content:center}
 .frame{position:relative;display:block;font-size:0}
@@ -59,7 +59,10 @@ img{max-width:122px;max-height:122px}
 .new{position:absolute;top:0;right:0;padding:2.5px 4px;background:#fff;color:#ccc;border-left:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;font:13px/1.2 "Courier New",Courier,monospace}
 .uncertain{background:#e9173d;color:#fff;border:0}
 .sold{background:#2f2c2b;color:#fff;border:0}
+.top{display:flex;justify-content:space-between;align-items:baseline}
+.choices{margin-top:-20px}
 .choices>*{display:inline-block;margin-right:7px}
+select{text-transform:lowercase}
 #update{grid-column:1/-1}
 #update[hidden]{display:none}
 progress{display:block;width:240px;height:8px;margin-top:4px;accent-color:#e9173d}

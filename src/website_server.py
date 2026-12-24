@@ -95,7 +95,8 @@ HEADERS = (
     (
         "Content-Security-Policy",
         f"default-src 'none'; style-src {_source_hash(website.STYLE)}; "
-        f"script-src {_source_hash(website.SCRIPT)} {_source_hash(website.PHOTO_SCRIPT)}; "
+        f"script-src {_source_hash(website.SCRIPT)} {_source_hash(website.PHOTO_SCRIPT)} "
+        f"{_source_hash(website.SOLD_MENU_SCRIPT)}; "
         f"img-src https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     ),
     # Yahoo is told nothing about where a click or a photo request came from
@@ -266,10 +267,13 @@ class _Handler(BaseHTTPRequestHandler):
         if address is None:
             self.send_error(404)
             return
-        brand_id, page = address
+        brand_id, order, page = address
         try:
             # get_sold_page has closed the database by the time it returns
-            rows, counts = db.get_sold_page(brand_id, (page - 1) * website.SOLD_PER_PAGE, website.SOLD_PER_PAGE)
+            rows, counts = db.get_sold_page(
+                brand_id, order, (page - 1) * website.SOLD_PER_PAGE, website.SOLD_PER_PAGE,
+                most_wanted=website.most_wanted,
+            )
             brands = self._configured_brands()
             watched = {brand.yahoo_brand_id for brand in brands.values()}
             if brand_id is not None and brand_id not in counts and brand_id not in watched:
@@ -279,6 +283,7 @@ class _Handler(BaseHTTPRequestHandler):
                 rows,
                 counts,
                 brand_id=brand_id,
+                order=order,
                 page=page,
                 brands=brands,
                 safe_listing_url=listing_images.safe_listing_url,
@@ -287,7 +292,7 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception as error:
             # the class name only: a message can carry paths or stored values
             self.server.log(f"could not read the sold listings ({type(error).__name__})")
-            status, content = 503, website.sold_shell("<p>The sold listings could not be read.</p>")
+            status, content = 503, website.sold_shell("<p>The sold listings could not be read.</p>", order)
         self._send(status, content)
 
     def do_POST(self):

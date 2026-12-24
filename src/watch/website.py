@@ -339,8 +339,10 @@ FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 # The text is in Supreme's font, at 12px because its letters are wide; only the countdown keeps Yahoo's look.
 # A title takes at most 4 lines, and a long word breaks instead of touching the next column (RC-34e).
 # A photo without a safe address is an <a> without href, which must not look like a link.
+# Every visible word is lowercase (D124). The style does it, so stored words and hover titles stay as they are;
+# a menu does not inherit it. The first line has the order menu at its left end and the other page's link at its right.
 STYLE = """
-body{font:12px/1.5 "Courier New",Courier,"Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,monospace;color:#2f2c2b;max-width:920px;margin:8px auto;padding:0 8px;display:grid;grid-template-columns:repeat(auto-fill,122px);justify-content:center;gap:24px 11px}
+body{font:12px/1.5 "Courier New",Courier,"Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,monospace;color:#2f2c2b;text-transform:lowercase;max-width:920px;margin:8px auto;padding:0 8px;display:grid;grid-template-columns:repeat(auto-fill,122px);justify-content:center;gap:24px 11px}
 body>p{grid-column:1/-1}
 .photo{margin-bottom:8px;display:flex;height:122px;align-items:center;justify-content:center}
 .frame{position:relative;display:block;font-size:0}
@@ -349,6 +351,8 @@ img{max-width:122px;max-height:122px}
 .new{position:absolute;top:0;right:0;padding:2.5px 4px;background:#fff;color:#ccc;border-left:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;font:13px/1.2 "Courier New",Courier,monospace}
 .uncertain{background:#e9173d;color:#fff;border:0}
 .sold{background:#2f2c2b;color:#fff;border:0}
+.top{display:flex;justify-content:space-between;align-items:baseline}
+.choices{margin-top:-20px}
 .choices>*{display:inline-block;margin-right:7px}
 #update{grid-column:1/-1}
 #update[hidden]{display:none}
@@ -364,7 +368,7 @@ a:not([href]){color:inherit;text-decoration:none}
 .time svg{flex:none;color:#6c6a69}
 .left{color:#e9173d;font:14px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
 .seller span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-select{font:inherit;color:inherit;margin-left:6px;padding:3px 26px 3px 8px;border:1px solid #ccc;border-radius:3px;appearance:none;background:linear-gradient(45deg,transparent 50%,#6c6a69 50%) right 13px center/5px 5px no-repeat,linear-gradient(135deg,#6c6a69 50%,transparent 50%) right 8px center/5px 5px no-repeat #fff}
+select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;padding:3px 26px 3px 8px;border:1px solid #ccc;border-radius:3px;appearance:none;background:linear-gradient(45deg,transparent 50%,#6c6a69 50%) right 13px center/5px 5px no-repeat,linear-gradient(135deg,#6c6a69 50%,transparent 50%) right 8px center/5px 5px no-repeat #fff}
 """
 
 # A photo that does not load says so. Both pages use this, and it is all the script that the sold page has.
@@ -515,25 +519,34 @@ CLOCK = (
 )
 
 
+# the choices of both order menus, by the value that names the order. They are written in lowercase here too,
+# because a browser may draw an open menu without the page's style
+MENU_WORDS = {
+    "wanted": "most wanted", "ending": "ending soonest", "highest": "highest price", "lowest": "lowest price",
+    "most": "most bids", "fewest": "fewest bids",
+}
+
+
+def _menu_line(choices: dict, chosen: str, link: str) -> str:
+    """The first line of both pages: the order menu, and the link to the other page."""
+    options = "".join(
+        f'<option value="{value}"{" selected" if value == chosen else ""}>{words}</option>'
+        for value, words in choices.items()
+    )
+    return f'<p class="top"><label>order <select autocomplete="off">{options}</select></label>{link}</p>'
+
+
 # the script sorts by the value; "ending" is the order the listings are sent in
-MENU = (
-    '<p><label>Order <select autocomplete="off">'
-    '<option value="wanted">Most wanted</option>'
-    '<option value="ending" selected>Ending soonest</option>'
-    '<option value="highest">Highest price</option>'
-    '<option value="lowest">Lowest price</option>'
-    '<option value="most">Most bids</option>'
-    '<option value="fewest">Fewest bids</option>'
-    '</select></label> <a href="/sold">Sold listings</a></p>'
-)
+MENU = _menu_line(MENU_WORDS, "ending", '<a href="/sold">sold</a>')
 
 
-def _document(body: str, script: str) -> str:
-    """What both pages share: the head with the one style, and one script at the end."""
+def _document(body: str, *scripts: str) -> str:
+    """What both pages share: the head with the one style, and the scripts at the end."""
+    scripts = "".join(f"<script>{script}</script>\n" for script in scripts)
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width">\n<title>RainCheck</title>\n'
-        f"<style>{STYLE}</style>\n</head>\n<body>\n{body}\n<script>{script}</script>\n</body>\n</html>\n"
+        f"<style>{STYLE}</style>\n</head>\n<body>\n{body}\n{scripts}</body>\n</html>\n"
     )
 
 
@@ -667,7 +680,7 @@ def _listing_html(
 ) -> str:
     photo = _photo_link(row, row["url"], _box(row, end, now), safe_listing_url, safe_image_url)
     # this Mac's own time; only shown while the pointer is over the price
-    read = datetime.fromisoformat(row["read_at"]).astimezone().strftime("Read %Y-%m-%d %H:%M")
+    read = datetime.fromisoformat(row["read_at"]).astimezone().strftime("read %Y-%m-%d %H:%M")
     if end is None:
         time_left = "<span>End time unavailable</span>"
     else:
@@ -692,40 +705,68 @@ def _listing_html(
 # ---- The page of sold listings (RC-35b) ------------------------------------------------------------
 
 SOLD_PER_PAGE = 100
+DEFAULT_SOLD_ORDER = "recent"
+# the normal page's choices, with the latest sale where "ending soonest" stands, because nothing here is ending
+SOLD_MENU_WORDS = {
+    ("recent" if value == "ending" else value): ("recently sold" if value == "ending" else words)
+    for value, words in MENU_WORDS.items()
+}
+
+# The server sorts, because an order covers every sale and not only the ones on the screen.
+SOLD_MENU_SCRIPT = """
+const menu = document.querySelector("select");
+// the choice that the page was sent with, which is its order
+const shown = menu.value;
+menu.addEventListener("change", () => {
+  // keeps the brand and starts at the first page; the default order stays out of the address
+  const brand = location.search.match(/brand=[0-9]+/);
+  const query = [brand && brand[0], menu.value !== "recent" && "order=" + menu.value].filter(Boolean).join("&");
+  location.assign(query ? "/sold?" + query : "/sold");
+});
+// after going back, a browser may show this page as it was left, with the other choice still in the menu
+addEventListener("pageshow", () => { menu.value = shown; });
+"""
 # A longer page number is only a page after the last one; this keeps it within what SQLite can skip.
 PAGE_NUMBER_DIGITS = 12
 
 
-def sold_address(query: str) -> tuple[str | None, int] | None:
-    """(brand ID or None, page number) from the query of /sold, or None for one that is not exactly right."""
+def sold_address(query: str) -> tuple[str | None, str, int] | None:
+    """(brand ID or None, order, page number) from the query of /sold, or None for one that is not exactly right."""
     values = {}
     for part in query.split("&") if query else ():
         # plain ASCII digits only, so int() cannot be surprised; each name once
-        found = re.fullmatch(r"(brand)=([0-9]+)|(page)=([1-9][0-9]*)", part)
+        found = re.fullmatch(r"(brand)=([0-9]+)|(order)=([a-z]+)|(page)=([1-9][0-9]*)", part)
         if found is None:
             return None
-        name, value = (found[1], found[2]) if found[1] else (found[3], found[4])
+        name, value = [group for group in found.groups() if group is not None]
         if name in values:
             return None
         values[name] = value
-    page = values.get("page", "1")
-    return values.get("brand"), int(page) if len(page) <= PAGE_NUMBER_DIGITS else 10**PAGE_NUMBER_DIGITS
+    order, page = values.get("order", DEFAULT_SOLD_ORDER), values.get("page", "1")
+    if order not in SOLD_MENU_WORDS:
+        return None
+    return values.get("brand"), order, int(page) if len(page) <= PAGE_NUMBER_DIGITS else 10**PAGE_NUMBER_DIGITS
 
 
-def sold_shell(content: str) -> str:
-    """The sold page around its content. Its script only handles photos, so it asks the server for nothing."""
-    return _document(f'<p><a href="/">Open listings</a></p>\n{content}', PHOTO_SCRIPT)
+def sold_shell(content: str, order: str) -> str:
+    """The sold page around its content. Its scripts handle photos and the menu, and fetch nothing."""
+    line = _menu_line(SOLD_MENU_WORDS, order, '<a href="/">open</a>')
+    return _document(f"{line}\n{content}", PHOTO_SCRIPT, SOLD_MENU_SCRIPT)
 
 
-def _sold_link(words: str, brand_id: str | None, page: int = 1) -> str:
+def _sold_link(words: str, brand_id: str | None, order: str, page: int = 1) -> str:
     query = [f"brand={brand_id}"] if brand_id is not None else []
+    if order != DEFAULT_SOLD_ORDER:
+        query.append(f"order={order}")
     if page > 1:
         query.append(f"page={page}")
     address = "/sold" + ("?" + "&".join(query) if query else "")
     return f'<a href="{escape(address)}">{words}</a>'
 
 
-def sold_page_html(rows, counts, *, brand_id: str | None, page: int, brands, safe_listing_url, safe_image_url) -> str:
+def sold_page_html(
+    rows, counts, *, brand_id: str | None, order: str, page: int, brands, safe_listing_url, safe_image_url
+) -> str:
     """
     One page of sold listings, with the brand filter above it.
 
@@ -738,7 +779,7 @@ def sold_page_html(rows, counts, *, brand_id: str | None, page: int, brands, saf
     )
     # plain links, so the filter needs no script and each choice can be bookmarked
     brand_filter = " ".join(
-        f"<strong>{words}</strong>" if key == brand_id else _sold_link(words, key)
+        f"<strong>{words}</strong>" if key == brand_id else _sold_link(words, key, order)
         for key, words in ((key, f"{escape(name)} ({sales:,})") for key, name, sales in choices)
     )
     content = [f'<p class="choices">{brand_filter}</p>']
@@ -750,9 +791,9 @@ def sold_page_html(rows, counts, *, brand_id: str | None, page: int, brands, saf
     line = [f"<span>{before + 1:,}-{before + len(rows):,} of {total:,}</span>"] if rows else []
     if page > 1 and last_page:
         # from a page after the last one, back to the last that has sales
-        line.append(_sold_link("Newer", brand_id, min(page - 1, last_page)))
+        line.append(_sold_link("Newer", brand_id, order, min(page - 1, last_page)))
     if page < last_page:
-        line.append(_sold_link("Older", brand_id, page + 1))
+        line.append(_sold_link("Older", brand_id, order, page + 1))
     if line:
         content.append(f'<p class="choices">{" ".join(line)}</p>')
 
@@ -761,14 +802,14 @@ def sold_page_html(rows, counts, *, brand_id: str | None, page: int, brands, saf
         _sold_listing_html(row, brands_by_id.get(row["yahoo_brand_id"]), brands.values(), safe_listing_url, safe_image_url)
         for row in rows
     ] or ["<p>No sold listings.</p>"]
-    return sold_shell("\n".join(content))
+    return sold_shell("\n".join(content), order)
 
 
 def _sold_listing_html(row, brand, partners, safe_listing_url, safe_image_url) -> str:
     # only the auction ID is stored; the address passes the same check as on the normal page
     url = AUCTION_PAGE_URL + row["auction_id"]
     photo = _photo_link(row, url, '<span class="new sold">sold</span>', safe_listing_url, safe_image_url)
-    # this Mac's own date, with the time while the pointer is over it
+    # this Mac's own date, with the time while the pointer is over it. the style does not reach a hover title
     sold = datetime.fromisoformat(row["sold_at"]).astimezone()
     return (
         "<div>\n"
@@ -776,6 +817,6 @@ def _sold_listing_html(row, brand, partners, safe_listing_url, safe_image_url) -
         f"{_title_lines(row, brand, partners, unwatched_title=row['brand_name'])}"
         f"{_price(row['price_yen'])}\n"
         f"<p>{_bids(row['bid_count'])}</p>\n"
-        f'<p title="Sold {sold:%Y-%m-%d %H:%M}">Sold {sold:%Y-%m-%d}</p>\n'
+        f'<p title="sold {sold:%Y-%m-%d %H:%M}">Sold {sold:%Y-%m-%d}</p>\n'
         "</div>"
     )
