@@ -430,6 +430,14 @@ def test_rc34e_mistake_the_size_of_a_part_is_not_the_items():
     assert read(["ポケットのサイズは2です"]) is None
 
 
+def test_rc34e_mistake_an_altered_size_is_not_answered():
+    assert read(["サイズ L（購入後 S にお直し）"]) is None
+
+
+def test_rc34e_mistake_a_list_number_does_not_hide_the_size():
+    assert read(["サイズ：M (1)着丈68cm (2)身幅52cm"]) == "M"
+
+
 def test_rc34e_mistake_the_lines_under_a_model_heading_are_not_read():
     assert read(["【モデル】", "サイズ：M"]) is None
 

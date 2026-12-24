@@ -375,12 +375,18 @@ def test_rc34e_c21_a_title_that_the_rules_cannot_read_does_not_fail_the_lookup(n
 def test_rc34e_c30_a_description_that_the_rules_cannot_read_still_saves_the_seller(nightly, monkeypatch):
     from watch import short_title
 
+    calls = []
+
     def broken(*args, **kwargs):
+        calls.append(args)
         raise ValueError("secret made-up description")
 
     monkeypatch.setattr(short_title, "page_size", broken, raising=False)
     nightly.store(wanted("a1", 1, hours=10), wanted("a2", 2, hours=20))
+    nightly.auctions.by_url[url("a1")] = page(ONE, description=["made-up"])
+    nightly.auctions.by_url[url("a2")] = page(TWO, description=["made-up"])
     done = nightly.run()
+    assert len(calls) == 2, "the rules were never asked, so nothing was tested"
     assert len(asked(nightly)) == 2
     assert set(sellers_stored(nightly.db)) == {ONE, TWO}
     assert "secret" not in done.output
