@@ -20,7 +20,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - Every brand gets its three most common spellings as name searches (D95).
 - RC-29 (`docs/specs/RC-29-name-filter.md`), merged in [PR #57](https://github.com/nicholassukhdeo1/RainCheck/pull/57), keeps a listing without the brand's Yahoo tag only if it is in a clothing section and names the brand in its title; it is loose on purpose (D96).
 - RC-30 (`docs/specs/RC-30-chrome-hearts.md`), merged in [PR #60](https://github.com/nicholassukhdeo1/RainCheck/pull/60), [PR #61](https://github.com/nicholassukhdeo1/RainCheck/pull/61), and [PR #63](https://github.com/nicholassukhdeo1/RainCheck/pull/63), adds Chrome Hearts under its own rules: men's clothing only, over ¥35,000 with a bid or over ¥10,000 with more than 5 bids (D97, D98, D99).
-  Five sellers are banned for every brand, and one trusted store's Chrome Hearts listings need only a bid; both lists hold hashes, because the repository is public, so never write a seller ID here.
+  Six sellers are banned for every brand, and one trusted store's Chrome Hearts listings need only a bid; both lists hold hashes, because the repository is public, so never write a seller ID here.
 - To add a brand or change its name searches, follow `.claude/skills/add-brand/SKILL.md`; its check, `src/brand_check.py`, decides which spellings need quotation marks.
 - RC-31 (`docs/specs/RC-31-retry-failed-brand.md`), merged in [PR #64](https://github.com/nicholassukhdeo1/RainCheck/pull/64), tries a brand that could not be checked again at the next hourly starts, at most 3 times (D100, D101).
   What a retry finds comes in a second email whose subject starts with `RainCheck RETRY:`.

@@ -98,21 +98,24 @@ def test_rc30c_c24_chrome_hearts_has_these_settings():
     assert brand.min_price_yen is None
 
 
-def test_rc30c_c24_there_are_five_banned_sellers_and_one_trusted_seller():
+BANNED_NOTES = [*(f"replica seller {n}" for n in range(1, 6)), "seller 6"]
+
+
+def test_rc30c_c24_there_are_six_banned_sellers_and_one_trusted_seller():
     loaded = config()
     trusted = loaded.brands["chrome_hearts"].trusted_sellers
-    assert [seller.note for seller in loaded.banned_sellers] == [f"replica seller {n}" for n in range(1, 6)]
+    assert [seller.note for seller in loaded.banned_sellers] == BANNED_NOTES
     assert [seller.note for seller in trusted] == ["trusted store 1"]
     hashes = [seller.id_sha256 for seller in (*loaded.banned_sellers, *trusted)]
     assert all(re.fullmatch(r"[0-9a-f]{64}", value) for value in hashes)
-    assert len(set(hashes)) == 6
+    assert len(set(hashes)) == 7
     assert [key for key, brand in loaded.brands.items() if brand.trusted_sellers] == ["chrome_hearts"]
 
 
-@pytest.mark.parametrize("index", range(5))
+@pytest.mark.parametrize("index", range(6))
 def test_rc30c_c24_each_ban_removes_that_seller_from_every_brand(index):
     loaded = config()
-    assert len(loaded.banned_sellers) == 5
+    assert len(loaded.banned_sellers) == 6
     banned = list(loaded.banned_sellers)
     banned[index] = banned[index].model_copy(update={"id_sha256": digest(BANNED)})
     loaded = loaded.model_copy(update={"banned_sellers": tuple(banned)})
@@ -120,7 +123,7 @@ def test_rc30c_c24_each_ban_removes_that_seller_from_every_brand(index):
         item = listing(tag=brand.yahoo_brand_id, path=CATEGORIES["mens-fashion"][0], seller_id=BANNED)
         passed, results = judge(item, key, loaded)
         assert (passed, failed_gates(results)) == (False, ["banned_seller"]), key
-        assert results["banned_seller"].reason == f"banned seller: replica seller {index + 1}"
+        assert results["banned_seller"].reason == f"banned seller: {BANNED_NOTES[index]}"
 
 
 def test_rc30c_c24_a_listing_without_a_seller_fails_for_every_brand_and_a_normal_seller_passes():

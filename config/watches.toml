@@ -74,6 +74,11 @@ id_sha256 = "02d96b743623434ad204eddfaac460c55778f6b3295d03cc867dd4ae4b99dcfa"
 note = "replica seller 5"
 added = 2026-12-23
 
+[[banned_sellers]]
+id_sha256 = "eb3fe5de4d4fcfebad33dbcdfecf2a575afc33051da33ed33db92e23a535a09c"
+note = "seller 6"
+added = 2026-12-24
+
 [brands.rick_owens]
 name = "Rick Owens"
 yahoo_brand_id = "103538"

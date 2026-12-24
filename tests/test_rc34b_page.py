@@ -584,3 +584,15 @@ def test_rc34_a_photo_that_failed_before_the_script_ran_says_photo_unavailable(s
     served.store(row("a1"))
     ((document, _),) = run_script(served.page().text, broken_images=True)
     assert by_id(document, "a1").one("a", "photo").text == "Photo unavailable"
+
+
+def test_the_page_uses_supremes_font_and_only_the_countdown_keeps_yahoos():
+    from watch import website
+
+    rules = css_rules(website.STYLE)
+    font_of = lambda selector: next(rule for rule in rules[selector] if rule.startswith("font:"))
+    assert font_of("body").startswith('font:12px/1.5 "Courier New",')
+    assert font_of(".left").startswith('font:14px/1.5 "Hiragino Kaku Gothic ProN",')
+    # a font of its own anywhere else would break "everything except the countdown"
+    others = [s for s, found in rules.items() if s not in ("body", ".left", ".new") and any(f.startswith(("font:", "font-family:")) for f in found)]
+    assert others == ["select"] and font_of("select") == "font:inherit"
