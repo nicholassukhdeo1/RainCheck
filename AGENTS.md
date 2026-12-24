@@ -175,10 +175,10 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-34e (`docs/specs/RC-34e-short-titles-and-size.md`, approved on 2026-12-23), a short title and a size under each photo, is built in two pieces.
      RC-34e1, the title and the size that the title gives, is merged in [PR #76](https://github.com/nicholassukhdeo1/RainCheck/pull/76).
      RC-34e2, sizes from auction pages inside the nightly lookup, is merged in [PR #78](https://github.com/nicholassukhdeo1/RainCheck/pull/78).
-     The Mac's database has been at version 10 since 2026-12-24.
+     The Mac's database has been at version 11 since 2026-12-24.
      RC-35 (`docs/specs/RC-35-sold-listings.md`, approved on 2026-12-24), a page of sold listings with their final price, is built in two pieces (D123).
      RC-35a, schema version 11 and saving each sale, comes first; RC-35b, the page, comes second.
-     RC-35a is built, not merged; its database upgrade is in the README section "Upgrading a database to schema version 11".
+     RC-35a is merged in [PR #79](https://github.com/nicholassukhdeo1/RainCheck/pull/79) and live on the Mac since 2026-12-24.
      It also raises the nightly lookup's cap from 40 to 60 auction pages.
      To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
      Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
