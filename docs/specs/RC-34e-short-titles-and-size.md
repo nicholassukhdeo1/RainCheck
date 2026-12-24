@@ -249,6 +249,18 @@ From `props.pageProps.initialState.item.detail.item`: `auctionId`, `description`
   The count of unusable pages in a row still follows the seller, as now, and a listing without a seller ID counts as usable when its `auctionId` matches.
 - A 404 stores nothing.
 
+### Made exact while the tests were written (2026-12-24)
+
+- On Yahoo's page the description is a list of lines, not one text, and the lines can hold HTML entities.
+- Two different sizes in one description give no size, even when both lines start with `サイズ`: it is a size chart, or several items.
+- The size of a model, of a parcel (`60サイズ`), or of another listing is never the listing's size.
+- The length of a strap or handle is never a bag's width or height.
+- `website.pages_to_read` also gets the configured brands, because it must know which titles give no size.
+- A page about this auction whose seller cannot be used still saves its size.
+  In the last line, `skipped` counts it, and `sizes` counts the sizes found.
+- An accessory whose title gives no size gets a page too, because a ring has a size.
+- If reading a size fails on one page, its seller is still saved, and the next pages are still read.
+
 ## Files touched
 
 | File | Piece | Change |

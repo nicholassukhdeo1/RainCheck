@@ -443,4 +443,4 @@ def test_rc34d_c31_the_command_runs_on_its_own_and_asks_nothing_before_the_first
         cwd=str(ROOT), env=environment, capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip().splitlines()[-1] == "sellers read=0 skipped=0 left=0 result=not_ready"
+    assert result.stdout.strip().splitlines()[-1] == "sellers read=0 skipped=0 left=0 sizes=0 result=not_ready"

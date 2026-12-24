@@ -48,17 +48,17 @@ def v6_path(db_path):
 # ---------------------------------------------------------------- criterion 72
 
 
-def test_rc24b_c72_schema_version_constant_is_9():
-    assert db.SCHEMA_VERSION == 9
+def test_rc24b_c72_schema_version_constant_is_10():
+    assert db.SCHEMA_VERSION == 10
 
 
-def test_rc24b_c72_schema_sql_header_says_version_9():
+def test_rc24b_c72_schema_sql_header_says_version_10():
     first_line = (ROOT / "src" / "schema.sql").read_text(encoding="utf-8").splitlines()[0]
-    assert first_line == "-- Schema version 9 (PRAGMA user_version = 9)."
+    assert first_line == "-- Schema version 10 (PRAGMA user_version = 10)."
 
 
-def test_rc24b_c72_migrations_run_from_1_to_9():
-    assert sorted(db.MIGRATIONS) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+def test_rc24b_c72_migrations_run_from_1_to_10():
+    assert sorted(db.MIGRATIONS) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 
 # ---------------------------------------------------------------- criterion 73
@@ -101,8 +101,8 @@ def _foreign_keys(path, table):
     return [(r[2], r[3], r[4], r[6]) for r in rows(path, f"PRAGMA foreign_key_list({table})")]
 
 
-def test_rc24b_c75_fresh_database_is_version_9_with_the_exact_watch_columns(v6_path):
-    assert user_version(v6_path) == 9
+def test_rc24b_c75_fresh_database_is_version_10_with_the_exact_watch_columns(v6_path):
+    assert user_version(v6_path) == 10
     cols = lambda table: [r[1] for r in rows(v6_path, f"PRAGMA table_info({table})")]
     assert cols("watch_runs") == [
         "id", "yahoo_brand_id", "config_sha256", "started_at", "finished_at", "pages_fetched",
@@ -157,8 +157,8 @@ def test_rc24b_c76_a_version_5_database_migrates_keeping_rows_and_matching_a_fre
     db.init_db()
 
     out = capsys.readouterr().out
-    assert f"Migrated database at {db_path} from schema version 5 to 9." in out
-    assert user_version(db_path) == 9
+    assert f"Migrated database at {db_path} from schema version 5 to 10." in out
+    assert user_version(db_path) == 10
     assert dump_tables(db_path, OLD_TABLES) == before
     assert all(rows(db_path, f"SELECT COUNT(*) FROM {t}") == [(0,)] for t in WATCH_TABLES + WEBSITE_TABLES)
     assert rows(db_path, "PRAGMA integrity_check") == [("ok",)]
@@ -182,8 +182,8 @@ def test_rc24b_c77_a_version_4_database_migrates_through_5_to_6_in_one_call(db_p
 
     db.init_db()
 
-    assert "from schema version 4 to 9." in capsys.readouterr().out
-    assert user_version(db_path) == 9
+    assert "from schema version 4 to 10." in capsys.readouterr().out
+    assert user_version(db_path) == 10
     after = dump_all(db_path)
     for table in OLD_TABLES:
         if table == "listing_matches":
@@ -246,7 +246,7 @@ def test_rc24b_c80_init_db_on_a_current_database_is_a_no_op(v6_path):
 
     db.init_db()
 
-    assert user_version(v6_path) == 9
+    assert user_version(v6_path) == 10
     assert dump_all(v6_path) == before
 
 
@@ -271,19 +271,19 @@ def test_rc24b_c81_a_version_5_database_is_refused_with_the_back_up_message(db_p
     build_v5_database(db_path)
     message = _refusal_message(_read_only if opener == "read_only" else opener)
     assert "schema version 5" in message
-    assert "expects version 9" in message
+    assert "expects version 10" in message
     assert BACK_UP_MESSAGE in message
     assert user_version(db_path) == 5
 
 
 @pytest.mark.parametrize("opener", [db.get_connection, "read_only"], ids=["get_connection", "get_read_only_connection"])
-def test_rc24b_c81_a_version_10_database_is_refused_as_from_a_newer_raincheck(db_path, opener):
+def test_rc24b_c81_a_version_11_database_is_refused_as_from_a_newer_raincheck(db_path, opener):
     build_v5_database(db_path)
-    set_user_version(db_path, 10)
+    set_user_version(db_path, 11)
     message = _refusal_message(_read_only if opener == "read_only" else opener)
-    assert "schema version 10" in message
+    assert "schema version 11" in message
     assert "newer RainCheck" in message
-    assert user_version(db_path) == 10
+    assert user_version(db_path) == 11
 
 
 # ---------------------------------------------------------------- criterion 82 (watch_runs constraints)

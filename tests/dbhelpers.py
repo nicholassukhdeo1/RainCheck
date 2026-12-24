@@ -21,6 +21,7 @@ TABLE_ORDER = {
     "website_first_added": "auction_id",
     "website_state": "id",
     "website_sellers": "seller_id",
+    "website_sizes": "auction_id",
 }
 
 
