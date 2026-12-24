@@ -35,16 +35,17 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   RC-34b, the server and the page (`src/website_server.py`), is merged in [PR #71](https://github.com/nicholassukhdeo1/RainCheck/pull/71) and was installed on the Mac on 2026-12-23.
   RC-34c, the price update when the page is opened, is merged in [PR #72](https://github.com/nicholassukhdeo1/RainCheck/pull/72), and the website's photo size in [PR #73](https://github.com/nicholassukhdeo1/RainCheck/pull/73).
   RC-34d (`docs/specs/RC-34d-bids-order-sellers.md`, approved on 2026-12-23) is built in two pieces.
-  RC-34d1, schema version 9, the bid count, and the order menu, is merged in [PR #74](https://github.com/nicholassukhdeo1/RainCheck/pull/74).
-  The Mac's database has been at schema version 9 since 2026-12-23.
+  RC-34d1, database version 9, the bid count, and the order menu, is merged in [PR #74](https://github.com/nicholassukhdeo1/RainCheck/pull/74).
+  The Mac's database has been at version 9 since 2026-12-23.
   RC-34d2, the seller lookup (`src/seller_lookup.py`), is merged in [PR #75](https://github.com/nicholassukhdeo1/RainCheck/pull/75) and live on the Mac since 2026-12-23.
   After the daily email the runner opens one auction page per new seller, at most 40 a night and 5 seconds apart, so names appear after the next daily check (README, "Seller names and reviews").
   RC-34e (`docs/specs/RC-34e-short-titles-and-size.md`, approved on 2026-12-23), a short title and a size under each photo, is built in two pieces.
-  RC-34e1, the title and the size that the title gives, is built, not merged, and needs no database upgrade.
-  RC-34e2, sizes from auction pages, comes later.
+  RC-34e1, the title and the size that the title gives, is merged in [PR #76](https://github.com/nicholassukhdeo1/RainCheck/pull/76).
+  RC-34e2, sizes from auction pages inside the nightly lookup, is built and not merged.
+  It needs schema version 10, and the Mac's database is still at version 9 until it is upgraded (README, "Upgrading a database to schema version 10").
   To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
 - Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
-- When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 9" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
+- When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 10" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
   Never upload a local database over the production one.
 - Settled decisions are on the Notion page "Design Decisions"; do not reopen them unless new facts come up.
 
@@ -54,10 +55,11 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - `src/yahoo_scrape.py` scrapes Yahoo and emails deals.
 - `src/local_runner.py` is the local daily runner for macOS: launchd starts it, it runs the eBay, deal, and watch jobs with per-job daily stamps, and it emails every problem (RC-25).
   It also holds `yahoo.lock`, which keeps its Yahoo jobs and a price update of the website from reading at the same time (RC-34c).
-  After a good day's watch job it starts `src/seller_lookup.py`, which learns seller usernames and review counts for the website (RC-34d2).
+  After a good day's watch job it starts `src/seller_lookup.py`, which learns seller usernames and review counts for the website (RC-34d2), and sizes that titles do not give (RC-34e2).
   `src/state_files.py` holds the small JSON files that it shares with the watch job (RC-31).
 - `src/website_server.py` serves the local website of everything still open, on `127.0.0.1:8734` (RC-34b); its box rules, order menu, and page are in `src/watch/website.py`.
 - `src/watch/short_title.py` makes the page's short title and the size from the seller's title, with the word lists in `src/watch/title_words.py` (RC-34e1).
+- `src/watch/page_size.py` reads a size from an auction page, much more strictly than from a title; both share `src/watch/size_patterns.py` (RC-34e2).
 - `src/ebay_pricing.py` computes each item's market price from the eBay Browse API and stores it.
 - `src/catalog.json` is seed input; jobs read tracked items from the database.
 - `docs/BACKLOG.md` is the prioritized feature list; `docs/specs/` holds one approved spec per feature.

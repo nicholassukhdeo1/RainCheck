@@ -28,7 +28,7 @@ OLD_LISTING = (
     "seller_id", "seller_rating", "read_at", "missing",
 )
 KEPT = OLD_TABLES + WATCH_TABLES + ("website_first_added", "website_state")
-ALL = KEPT + ("website_listings", "website_sellers")
+ALL = KEPT + ("website_listings", "website_sellers", "website_sizes")
 
 
 @pytest.fixture
@@ -78,14 +78,14 @@ def test_rc34d_c1_the_frozen_version_8_schema_is_unchanged():
     assert hashlib.sha256(SCHEMA_V8_PATH.read_bytes()).hexdigest() == SCHEMA_V8_SHA256
 
 
-def test_rc34d_c1_the_code_and_the_schema_file_are_at_version_9():
-    assert db.SCHEMA_VERSION == 9
-    assert sorted(db.MIGRATIONS) == list(range(1, 10))
+def test_rc34d_c1_the_code_and_the_schema_file_are_at_version_10():
+    assert db.SCHEMA_VERSION == 10
+    assert sorted(db.MIGRATIONS) == list(range(1, 11))
     first_line = (ROOT / "src" / "schema.sql").read_text(encoding="utf-8").splitlines()[0]
-    assert first_line == "-- Schema version 9 (PRAGMA user_version = 9)."
+    assert first_line == "-- Schema version 10 (PRAGMA user_version = 10)."
 
 
-def test_rc34d_c1_a_version_8_database_reaches_9_with_every_value_unchanged(db_path, capsys):
+def test_rc34d_c1_a_version_8_database_reaches_10_with_every_value_unchanged(db_path, capsys):
     build_v8_database(db_path)
     before = old_values(db_path)
     assert len(before[1]) == 2 and before[0]["watch_emailed_listings"]
@@ -93,8 +93,8 @@ def test_rc34d_c1_a_version_8_database_reaches_9_with_every_value_unchanged(db_p
 
     db.init_db()
 
-    assert f"Migrated database at {db_path} from schema version 8 to 9." in capsys.readouterr().out
-    assert user_version(db_path) == 9
+    assert f"Migrated database at {db_path} from schema version 8 to 10." in capsys.readouterr().out
+    assert user_version(db_path) == 10
     assert old_values(db_path) == before
     assert rows(db_path, "SELECT bid_count FROM website_listings") == [(None,), (None,)]
     assert rows(db_path, "SELECT COUNT(*) FROM website_sellers") == [(0,)]
@@ -109,7 +109,7 @@ def test_rc34d_c1_a_migrated_database_has_the_shape_of_a_fresh_one(db_path, tmp_
     fresh = tmp_path / "fresh_reference.db"
     monkeypatch.setenv("RAINCHECK_DB_PATH", str(fresh))
     db.init_db()
-    assert user_version(fresh) == user_version(db_path) == 9
+    assert user_version(fresh) == user_version(db_path) == 10
     assert table_names(fresh) == table_names(db_path) == set(ALL)
     for table in ALL:
         assert table_shape(db_path, table) == table_shape(fresh, table), table
@@ -166,7 +166,7 @@ def test_rc34d_c1_a_second_run_changes_nothing(build, db_path, capsys):
     db.init_db()
 
     assert "Migrated database" not in capsys.readouterr().out
-    assert user_version(db_path) == 9
+    assert user_version(db_path) == 10
     assert dump_tables(db_path, ALL) == before
     assert rows(db_path, "SELECT name, sql FROM sqlite_master ORDER BY name") == schema
 
@@ -189,7 +189,7 @@ def test_rc34d_c1_a_failing_migration_9_leaves_version_8_untouched(db_path, monk
 
 def test_rc34d_c1_the_new_code_refuses_a_version_8_database(db_path):
     build_v8_database(db_path)
-    with pytest.raises(db.SchemaVersionError, match="expects version 9"):
+    with pytest.raises(db.SchemaVersionError, match="expects version 10"):
         db.get_connection().close()
     assert user_version(db_path) == 8
 

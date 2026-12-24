@@ -326,7 +326,11 @@ class Days:
         self.auctions.names = {found: NAME for found in SELLERS.values()}
         monkeypatch.setattr(requests, "get", self.auctions)
         self.pages = {
-            brand: page_of(item(f"{letter}1", seller=SELLERS[brand]), item(f"{letter}2", seller=SELLERS[brand]))
+            brand: page_of(*(
+                # a title that gives its size, so no page is opened for a size (RC-34e2)
+                item(f"{letter}{number}", seller=SELLERS[brand], title=f"title {letter}{number} サイズ2")
+                for number in (1, 2)
+            ))
             for letter, brand in (("r", RICK), ("k", KAPITAL), ("u", UNDERCOVER))
         }
         world.yahoo.pages = dict(self.pages)

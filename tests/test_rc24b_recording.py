@@ -364,7 +364,7 @@ def test_rc24b_c91_a_version_5_database_raises_schema_version_error_and_is_uncha
     assert_db_is_temp(tmp_path)
     path = build_v5_database(tmp_path / "test.db")
     before = sha256(path)
-    with pytest.raises(db.SchemaVersionError, match="expects version 9"):
+    with pytest.raises(db.SchemaVersionError, match="expects version 10"):
         record()
     assert sha256(path) == before
     assert user_version(path) == 5
@@ -612,7 +612,7 @@ def test_rc24b_c95_a_version_5_database_fails_before_any_fetch_and_is_unchanged(
     result = capsys.readouterr()
     assert code == 1
     assert result.out == ""
-    assert "expects version 9" in result.err
+    assert "expects version 10" in result.err
     assert fetch_calls.urls == []
     assert review_files() == []
     assert sha256(path) == before
@@ -928,7 +928,7 @@ def test_rc24b_c96c_a_value_error_adds_no_marker_entry_even_when_the_page_write_
 # ---------------------------------------------------------------- criterion 102a (documentation)
 
 DOC_ROOT = Path(__file__).resolve().parent.parent
-README_HEADING = "## Upgrading a database to schema version 9"
+README_HEADING = "## Upgrading a database to schema version 10"
 
 
 def _upgrade_section():
@@ -986,9 +986,9 @@ def test_rc24b_c102b_the_readme_working_copy_is_made_writable(label):
 
 
 @pytest.mark.parametrize("name", ["reports.md", "database.md"])
-def test_rc24b_c102a_the_guides_mention_schema_version_9(name):
+def test_rc24b_c102a_the_guides_mention_schema_version_10(name):
     text = (DOC_ROOT / "docs" / name).read_text(encoding="utf-8")
-    assert "schema version 9" in text.lower()
+    assert "schema version 10" in text.lower()
 
 
 # ---------------------------------------------------------------- criteria 102c and 102d (documentation)

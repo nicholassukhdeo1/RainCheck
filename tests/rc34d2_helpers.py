@@ -7,7 +7,7 @@ The seams the spec leaves open, all in one place.  The tests patch exactly these
   `read_at`, the daily-check rule, and the next update's time.
 - `seller_lookup.time.sleep(seconds)`: the pause, so the module does `import time` and calls `time.sleep`
   (not `from time import sleep`).  It is called with 5 between two pages.
-- `requests.get(url, timeout=30, allow_redirects=False, ...)`: how `yahoo_source.fetch_seller` asks for a page
+- `requests.get(url, timeout=30, allow_redirects=False, ...)`: how `yahoo_source.fetch_auction_page` asks for a page
   (not `requests.request`, not a Session, not `http_retry`).  It reads `status_code` and `content` or `text`.
 - The lookup finds the lock and the stamps as `local_runner.load_settings(os.environ, Path.home())` does:
   `RAINCHECK_STATE_DIR`, and the local zone of `TZ`.  It uses the database of `RAINCHECK_DB_PATH`.
@@ -35,7 +35,9 @@ from rc34b_helpers import AUCTION, NOW, make_db, row, store
 # 09:00 in New York, hours before the daily check is due, so no stamp is needed
 START = NOW + timedelta(hours=2)
 NAME = "example_user_01"
-LAST_LINE = re.compile(r"sellers read=(\d+) skipped=(\d+) left=(\d+) result=(\w+)")
+LAST_LINE = re.compile(r"sellers read=(\d+) skipped=(\d+) left=(\d+) sizes=(\d+) result=(\w+)")
+# stands for the ID of whichever auction is asked for (RC-34e2: a page must say that it is about that auction)
+ANY_AUCTION = "__ASKED_AUCTION__"
 
 
 def seller_id(number=1):
@@ -65,8 +67,8 @@ def next_data_page(data):
 
 
 def auction_page(seller, **fields):
-    """A made-up auction page with only the fields the lookup reads."""
-    item = {"seller": seller_data(seller, **fields)}
+    """A made-up auction page with only the seller's fields and the auction's ID."""
+    item = {"auctionId": ANY_AUCTION, "seller": seller_data(seller, **fields)}
     return next_data_page({"props": {"pageProps": {"initialState": {"item": {"detail": {"item": item}}}}}})
 
 
@@ -133,7 +135,7 @@ class Auctions:
         if isinstance(answer, int):
             return Response(answer)
         if isinstance(answer, str):
-            return Response(200, answer)
+            return Response(200, answer.replace(ANY_AUCTION, url.rsplit("/", 1)[-1]))
         return answer
 
 
@@ -196,9 +198,9 @@ class Lookup:
         assert lines, "the lookup printed nothing"
         found = LAST_LINE.fullmatch(lines[-1].strip())
         assert found, f"the last line is {lines[-1]!r}"
-        read, skipped, left, result = found.groups()
+        read, skipped, left, sizes, result = found.groups()
         return SimpleNamespace(
-            code=0 if code is None else code, read=int(read), skipped=int(skipped), left=int(left), result=result,
+            code=0 if code is None else code, read=int(read), skipped=int(skipped), left=int(left), sizes=int(sizes), result=result,
             output=captured.out + captured.err + self.caplog.text,
         )
 

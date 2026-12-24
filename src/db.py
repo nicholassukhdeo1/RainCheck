@@ -23,7 +23,7 @@ CATALOG_PATH = SRC_DIR / "catalog.json"
 # the schema version this code expects. it lives inside the database file
 # itself (PRAGMA user_version), so every database knows which shape it has.
 # schema.sql always describes this version.
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 # how to upgrade an existing database, one step at a time.
 # the key is the version you END UP at, the value is the statements to get there.
@@ -171,6 +171,13 @@ MIGRATIONS = {
         "seller_id TEXT PRIMARY KEY NOT NULL, "
         "name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100), "
         "review_count INTEGER NOT NULL CHECK (review_count >= 0), "
+        "read_at TEXT NOT NULL)",
+    ),
+    10: (
+        # sizes from auction pages (RC-34e). only creates a table, so no existing row changes.
+        "CREATE TABLE website_sizes ("
+        "auction_id TEXT PRIMARY KEY NOT NULL, "
+        "size TEXT CHECK (size IS NULL OR length(size) BETWEEN 1 AND 30), "
         "read_at TEXT NOT NULL)",
     ),
 }
@@ -1549,6 +1556,8 @@ def _apply_website_changes(conn, plan, check_day: str) -> None:
         "DELETE FROM website_sellers WHERE seller_id NOT IN "
         "(SELECT seller_id FROM website_listings WHERE seller_id IS NOT NULL)"
     )
+    # so is a size, with the listing's last row; a second brand's row keeps it (RC-34e)
+    conn.execute("DELETE FROM website_sizes WHERE auction_id NOT IN (SELECT auction_id FROM website_listings)")
 
 
 def save_website_check(check_day: str, next_update_at: datetime, problem: str | None, plan) -> None:
@@ -1649,10 +1658,11 @@ def get_website_rows() -> list[dict]:
         rows = conn.execute(
             "SELECT l.yahoo_brand_id, l.auction_id, l.url, l.title, l.price_yen, l.image_url, l.end_time, l.seller_id, "
             "l.seller_rating, l.read_at, l.missing, l.bid_count, f.check_day AS added_day, s.first_check_day, s.check_day, "
-            "w.name AS seller_name, w.review_count "
+            "w.name AS seller_name, w.review_count, z.size AS page_size, z.read_at AS size_read_at "
             "FROM website_listings l "
             "LEFT JOIN website_sellers w ON w.seller_id = l.seller_id "
             "LEFT JOIN website_first_added f ON f.auction_id = l.auction_id "
+            "LEFT JOIN website_sizes z ON z.auction_id = l.auction_id "
             "LEFT JOIN website_state s ON s.id = 1"
         ).fetchall()
     return [dict(row) for row in rows]
@@ -1677,6 +1687,24 @@ def save_website_seller(seller_id: str, name: str, review_count: int, read_at: d
         conn.execute(
             "INSERT OR REPLACE INTO website_sellers (seller_id, name, review_count, read_at) VALUES (?,?,?,?)",
             (seller_id, name, review_count, stamp),
+        )
+        conn.commit()
+
+
+def save_website_size(auction_id: str, size: str | None, read_at: datetime) -> None:
+    """
+    Store what one auction's page said about its size (RC-34e). None: read, but no size found.
+
+    None never replaces a stored size: a later read that finds nothing says less than the one that found it.
+    The rule is in the statement, so no caller can get it wrong.
+    """
+    stamp = _aware_utc(read_at, "read_at").isoformat()
+    with closing(get_connection()) as conn:
+        conn.execute(
+            "INSERT INTO website_sizes (auction_id, size, read_at) VALUES (?,?,?) "
+            "ON CONFLICT (auction_id) DO UPDATE SET size = excluded.size, read_at = excluded.read_at "
+            "WHERE excluded.size IS NOT NULL",
+            (auction_id, size, stamp),
         )
         conn.commit()
 

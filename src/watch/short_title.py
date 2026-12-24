@@ -11,6 +11,9 @@ import unicodedata
 
 from watch import title_words as words
 from watch.item_type import TypeRule
+# the size of an auction's page is in its own module; the page and the lookup reach it through this one
+from watch.page_size import page_size  # noqa: F401
+from watch.size_patterns import FOOT_LENGTH, FRACTION, LETTERS, NEVER_A_SIZE, NUMBER, VALUE, ignoring_case
 
 # The rule of the spec: a longer title is not a title any more.
 MAX_PRODUCT_WORDS = 7
@@ -269,6 +272,18 @@ def short_title(title: str, brand, partners) -> str:
     return " ".join(part for part in (brand.name, partner, *shown, season) if part)
 
 
+def is_bag(title: str, brand) -> bool:
+    """True when the title's type is a bag, whose measurements are its size (RC-34e2)."""
+    _, kinds = _find_types(_plain_text(title), brand)
+    return kinds == {"bags"}
+
+
+def may_be_shoes(title: str, brand) -> bool:
+    """False when the title's type is clearly something else than shoes, so centimeters are no size (RC-34e2)."""
+    _, kinds = _find_types(_plain_text(title), brand)
+    return not kinds or "shoes" in kinds
+
+
 def takes_a_size(title: str, brand) -> bool:
     """False for a bag, an accessory, or an object, which get no "Size unknown" line. Unclear counts as True."""
     _, kinds = _find_types(_plain_text(title), brand)
@@ -280,70 +295,28 @@ def takes_a_size(title: str, brand) -> bool:
 # A wrong size is worse than no size. So first everything that only looks like a size is blanked, then the
 # forms are tried from the surest to the least sure, and a number on its own must visibly stand as a size.
 
-_LETTERS = "[2-5]xl|xxxl|xxl|xl|xs|s|m|l"  # "2xl", "m"
-_FRACTION = "[1357]/[248]"  # "1/2", "3/8"
-_NUMBER = rf"[1-5]?[0-9](?:\.5| {_FRACTION})?"  # "42", "9.5", "43 1/2"
-_VALUE = rf"(?:{_LETTERS}|{_NUMBER})"
-_ANY_SIZE = rf"(?<![a-z0-9])(?:{_LETTERS}|\d\d?)"  # where one starts, inside the patterns below
-
-
-def _ignoring_case(pattern: str) -> re.Pattern:
-    return re.compile(pattern, re.IGNORECASE)
-
-
-_SLEEVES_AND_SEASONS = tuple(_ignoring_case(form.pattern) for form in (_SLEEVES, *_SEASON_FORMS))
-
-# What is blanked before any form is tried. The order matters: a measurement goes before "実寸" is looked at.
-_NEVER_A_SIZE = (
-    # "肩幅45", "着丈約70", "股下 28cm", "裾幅：22": a measurement of the garment or bag
-    _ignoring_case(
-        r"(?:肩幅|身幅|着丈|袖丈|総丈|股下|股上|ウエスト|裾|渡り|長さ|全長|ヒール|高さ|幅|マチ|丈|縦|横|胸囲)"
-        r"(?:幅|約|は| |:|】)*\d+(?:\.\d+)?(?: ?cm)?"
-    ),
-    # "47x37cm", "47×37×12 cm": the sides of a bag
-    _ignoring_case(r"\d+(?:\.\d+)?(?: ?cm)?(?: ?x ?\d+(?:\.\d+)?)+ ?cm"),
-    # "¥9,800", "1円スタート", "1万円": a price
-    re.compile(r"¥ ?\d[\d,]*|(?<![\d,])\d[\d,]* ?[万千]? ?円"),
-    # "ランクs", "状態s", "sランク", "s級": how good the condition is
-    _ignoring_case(r"(?:ランク|状態|評価) ?:? ?s(?![a-z]| ?(?:サイズ|size))|(?<![a-z0-9])s ?(?:ランク|級)"),
-    # "11号帆布": how heavy the canvas is
-    re.compile(r"\d+号(?=帆布|キャンバス)"),
-    # "1サイズ大きめ": how much bigger it fits
-    _ignoring_case(r"\d ?サイズ(?:大き|小さ|アップ|ダウン|up|down)"),
-    # "m/l", "s〜m", "42~44": a range names no one size
-    _ignoring_case(rf"(?<![a-z0-9/])(?:{_LETTERS}) ?[/~〜\-] ?(?:{_LETTERS})(?![a-z])|\d+ ?[~〜] ?\d+"),
-    # "25-26cm": the same with a plain dash, which without "cm" can be a product code
-    _ignoring_case(r"(?<![\d.])\d+(?:\.\d)? ?- ?\d+(?:\.\d)? ?cm"),
-    # "実寸m", "実寸lサイズ": what it measures like
-    _ignoring_case(rf"実寸 ?:?(?:サイズ)? ?(?:{_LETTERS}|\d\d?)(?:サイズ)?(?:相当)?"),
-    # "m相当", "lサイズ相当", "mより大きめ": what it fits like
-    _ignoring_case(rf"{_ANY_SIZE} ?(?:サイズ)? ?(?:相当|程度|くらい|ぐらい|位|より)"),
-    # "l字ファスナー", "sロゴ", "s logo": the shape of a letter; "m様": a buyer called M
-    _ignoring_case(r"(?<![a-z0-9])[sml](?: ?[字型様]|ロゴ|(?<!サイズ.)(?<!size .) logo)"),
-    # "1/2 zip": a fraction without a whole number before it
-    re.compile(rf"(?<![0-9] )(?<![0-9]){_FRACTION}(?![0-9])"),
-)
+_SLEEVES_AND_SEASONS = tuple(ignoring_case(form.pattern) for form in (_SLEEVES, *_SEASON_FORMS))
 
 # "lサイズ", "32サイズ": glued to its label, so a number after the label is something else ("lサイズ 3枚")
-_GLUED_TO_LABEL = _ignoring_case(rf"(?<![a-z0-9.\-])(?P<size>{_VALUE})サイズ")
+_GLUED_TO_LABEL = ignoring_case(rf"(?<![a-z0-9.\-])(?P<size>{VALUE})サイズ")
 # "サイズ2", "size:50", "size us 9", "サイズ表記48", "表記m"
-_AFTER_LABEL = _ignoring_case(
+_AFTER_LABEL = ignoring_case(
     rf"(?:サイズ表記|表記サイズ|表記|サイズ|(?<![a-z])size)[ :】\]]*"
-    rf"(?:(?P<region>us|uk|eu|it|jp) ?)?(?P<size>{_VALUE})(?![a-wyz0-9.])"
+    rf"(?:(?P<region>us|uk|eu|it|jp) ?)?(?P<size>{VALUE})(?![a-wyz0-9.])"
 )
 # "m サイズ", "2xl size"
-_BEFORE_LABEL = _ignoring_case(rf"(?<![a-z0-9.\-])(?P<size>{_VALUE}) ?(?:サイズ|size(?![a-z]))")
+_BEFORE_LABEL = ignoring_case(rf"(?<![a-z0-9.\-])(?P<size>{VALUE}) ?(?:サイズ|size(?![a-z]))")
 # Read with capitals kept: "US 9" is a size and "us" is a word.
 _REGION_FORM = re.compile(
-    rf"(?<![A-Za-z0-9])(?P<region>US|UK|EU|IT|JP) ?(?P<size>\d\d?(?:\.5| {_FRACTION})?|XXL|XL|XS|S|M|L)(?![A-Za-z0-9.\-])"
+    rf"(?<![A-Za-z0-9])(?P<region>US|UK|EU|IT|JP) ?(?P<size>\d\d?(?:\.5| {FRACTION})?|XXL|XL|XS|S|M|L)(?![A-Za-z0-9.\-])"
 )
 # "28.5cm": from 22 to 32, the length of a foot
-_CENTIMETERS = re.compile(r"(?<![0-9.])(?P<size>(?:2[2-9]|3[01])(?:\.[05])?|32(?:\.0)?) ?(?:cm|CM)")
+_CENTIMETERS = re.compile(rf"(?<![0-9.])(?P<size>{FOOT_LENGTH}) ?(?:cm|CM)")
 # "21号" or "9.5号", a ring
 _JAPANESE_NUMBER = re.compile(r"(?<![0-9.])(?P<size>\d\d?(?:\.5)?)号")
 # "43 1/2" without a label; "1/2 zip" is a zipper
-_HALF_SIZE = _ignoring_case(
-    rf"(?<![0-9./])(?P<size>(?:[4-9]|[1-4]\d) {_FRACTION})(?![0-9])(?! ?(?:zip|ジップ))"
+_HALF_SIZE = ignoring_case(
+    rf"(?<![0-9./])(?P<size>(?:[4-9]|[1-4]\d) {FRACTION})(?![0-9])(?! ?(?:zip|ジップ))"
 )
 # "M" standing alone, in capitals: the m of "n(n)" is not a size
 _LETTER_ALONE = re.compile(r"(?<![A-Za-z0-9.'&\-])(?P<size>[2-5]XL|XXXL|XXL|XL|XS|S|M|L)(?![A-Za-z0-9.'&\-/])")
@@ -356,7 +329,7 @@ _NOT_PART_OF_MORE_AFTER = r"(?![A-Za-z0-9\-])(?![.,]\d)"
 _NUMBER_ALONE = re.compile(_NOT_PART_OF_MORE_BEFORE + _SIZE_NUMBER + _NOT_PART_OF_MORE_AFTER)
 
 # Numbers that belong to a model's name or to two sides. Blanked after the label forms: "サイズ4×32" is a 4.
-_NUMBER_OF_SOMETHING_ELSE = _ignoring_case(
+_NUMBER_OF_SOMETHING_ELSE = ignoring_case(
     r"(?:jordan|ジョーダン|air force|エアフォース|air max|エアマックス|ナンバー|number|no\.) ?\d+"
     r"|(?<![\d.])\d+(?:\.\d+)?(?: ?cm)? ?x ?\d+(?:\.\d+)?"
 )
@@ -365,9 +338,9 @@ _NUMBER_OF_SOMETHING_ELSE = _ignoring_case(
 _BRAND_MARK = "§"
 _COLOR = "|".join(map(re.escape, words.COLORS))
 # looked for right after a number
-_SIZE_FOLLOWS = _ignoring_case("|".join(map(re.escape, (_BRAND_MARK, *words.AFTER_A_SIZE))) + "|" + _COLOR)
-_SOMETHING_COUNTED = _ignoring_case("|".join(map(re.escape, words.COUNTED)))
-_COLOR_PRECEDES = _ignoring_case(rf"(?:{_COLOR}) ?$")
+_SIZE_FOLLOWS = ignoring_case("|".join(map(re.escape, (_BRAND_MARK, *words.AFTER_A_SIZE))) + "|" + _COLOR)
+_SOMETHING_COUNTED = ignoring_case("|".join(map(re.escape, words.COUNTED)))
+_COLOR_PRECEDES = ignoring_case(rf"(?:{_COLOR}) ?$")
 _DIVIDERS = tuple("/|()[]【】「」,、")
 
 
@@ -409,7 +382,7 @@ def _without_what_only_looks_like_a_size(title: str, brand) -> str:
     # sleeves and seasons first: "サイズL19AW"
     for pattern in _SLEEVES_AND_SEASONS:
         text = pattern.sub(" ", text)
-    for pattern in _NEVER_A_SIZE:
+    for pattern in NEVER_A_SIZE:
         text = pattern.sub(" ", text)
     return text
 
