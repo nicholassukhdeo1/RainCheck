@@ -237,10 +237,12 @@ def dump(path):
 
 
 def add_test_login(database):
-    """RC-37a: a made-up admin and one session with TOKEN, when the database is at version 12."""
+    """RC-37a: a made-up admin and one session with TOKEN, when the database is at the code's version."""
+    import db
+
     conn = sqlite3.connect(database, timeout=5)
     try:
-        if conn.execute("PRAGMA user_version").fetchone()[0] != 12:
+        if conn.execute("PRAGMA user_version").fetchone()[0] != db.SCHEMA_VERSION:
             return
         with conn:
             conn.execute(
@@ -330,9 +332,18 @@ class Clock:
 
 
 @contextlib.contextmanager
-def serving(monkeypatch, database, clock):
-    """A real server on a free port, never 8734, in a thread of this process."""
+def serving(monkeypatch, database, clock, *, cleanup=False):
+    """
+    A real server on a free port, never 8734, in a thread of this process.
+
+    RC-38a: the server's background thread deletes old account rows when it starts. A test that breaks the
+    database would race with it for the log, so it does nothing here unless `cleanup` is True.
+    """
+    import db
     import website_server
+
+    if not cleanup:
+        monkeypatch.setattr(db, "clean_website_accounts", lambda now: None, raising=False)
 
     monkeypatch.setattr(website_server, "utc_now", clock)
     if Path(database).is_file():

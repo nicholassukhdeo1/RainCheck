@@ -4,6 +4,7 @@ import smtplib
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
+from email.utils import formataddr
 
 from dotenv import load_dotenv
 
@@ -24,12 +25,16 @@ def is_dry_run():
     return value not in ("", "0", "false", "no", "off")
 
 
-def send_email(subject, html_body, text_body, *, inline_images=()):
-    """Sends a text + HTML email. Returns True if sent (or dry run), False if sending failed."""
+def send_email(subject, html_body, text_body, *, inline_images=(), to=None):
+    """
+    Sends a text + HTML email. Returns True if sent (or dry run), False if sending failed.
+    Without `to` it goes to RECEIVER_EMAIL, or to the sender; with `to`, to that one address only.
+    """
     # dry run returns before we touch SMTP or SENDER_PASSWORD, so it works with no credentials
     if is_dry_run():
         recipient = (
-            os.environ.get("RECEIVER_EMAIL")
+            to if to is not None
+            else os.environ.get("RECEIVER_EMAIL")
             or os.environ.get("SENDER_EMAIL")
             or "(not configured)"
         )
@@ -46,10 +51,11 @@ def send_email(subject, html_body, text_body, *, inline_images=()):
     sender_password = os.environ["SENDER_PASSWORD"]
 
     # default to emailing myself if no separate receiver is set
-    receiver_email = os.environ.get("RECEIVER_EMAIL", sender_email)
+    receiver_email = to if to is not None else os.environ.get("RECEIVER_EMAIL", sender_email)
 
     msg = MIMEMultipart("alternative")
-    msg['From'] = sender_email
+    # an email to somebody else (the website's, RC-38) says who it is from
+    msg['From'] = formataddr(("raincheck", sender_email)) if to is not None else sender_email
     msg['To'] = receiver_email
     msg['Subject'] = subject
 

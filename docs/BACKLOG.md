@@ -485,3 +485,15 @@ A training run takes 1 to 3 hours on one A100, plus the wait in CARC's queue.
 - **RC-37b:** the fades after a login.
 - **RC-37c1:** normal accounts, the limit of 3, the references, and the hidden seller names and titles (merged).
 - **RC-37c2:** the bouncing hand (merged).
+
+### RC-38: Create an account, and forgot password
+
+- **Size:** L, in four pull requests (RC-38a, RC-38b, RC-38c, RC-38d)
+- **Depends on:** RC-37 merged
+- **Touches:** see docs/specs/RC-38-create-account-and-forgot-password.md; `src/schema.sql`, `src/db.py`, `src/sendemail.py`, new `src/website_mail.py`, `src/website_accounts.py`, `src/website_server.py`, `src/watch/website.py`, tests
+- **Why:** Only a command on the Mac makes accounts and changes passwords.
+- **Scope:** Anybody can ask for an account, which the admin approves or declines on the website, and a user can set a new password with a 6-digit code that comes by email (D141 to D145).
+- **RC-38a:** schema version 13, the address check, sending to a chosen address, the background sender, and storing and checking codes; the website looks the same.
+- **RC-38b:** `forgot password`.
+- **RC-38c:** the admin's page `/requests`, `approve` and `decline`, and the line for a person who is waiting.
+- **RC-38d:** `create account`.

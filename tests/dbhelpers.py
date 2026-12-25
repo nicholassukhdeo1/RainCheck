@@ -26,6 +26,8 @@ TABLE_ORDER = {
     "website_users": "id",
     "website_sessions": "token_hash",
     "website_clicks": "user_id, auction_id",
+    "website_codes": "token_hash",
+    "website_requests": "request_key",
 }
 
 

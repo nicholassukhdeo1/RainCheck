@@ -58,8 +58,12 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   RC-37c1, normal accounts, the limit of 3, the references, and the hidden seller names and titles, is merged in [PR #85](https://github.com/nicholassukhdeo1/RainCheck/pull/85) and live on the Mac since 2026-12-25.
   RC-37c2, the hand, is merged in [PR #86](https://github.com/nicholassukhdeo1/RainCheck/pull/86) and live on the Mac since 2026-12-25.
   The header, a drawing and the tab's picture on the open and sold pages (D140), is in its own pull request after it.
+- RC-38 (`docs/specs/RC-38-create-account-and-forgot-password.md`, approved on 2026-12-25), creating an account and forgot password, is built in four pieces (D141 to D145).
+  RC-38a, database version 13, the address check, sending to a chosen address, the background sender (`src/website_mail.py`), and storing and checking codes, is in its pull request, not merged or live.
+  The website looks the same with it, and the Mac's database stays at version 12 until the merge and the upgrade.
+  RC-38b (`forgot password`) and RC-38c (the admin's page of requests) come next, and RC-38d (`create account`) last.
 - Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
-- When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 12" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
+- When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 13" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
   Never upload a local database over the production one.
 - Settled decisions are on the Notion page "Design Decisions"; do not reopen them unless new facts come up.
 
@@ -73,6 +77,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   `src/state_files.py` holds the small JSON files that it shares with the watch job (RC-31).
 - `src/website_server.py` serves the local website of everything still open, on `127.0.0.1:8734` (RC-34b), and the sold listings at `/sold` (RC-35b); its box rules, order menu, and pages are in `src/watch/website.py`.
 - `src/website_accounts.py` holds the website's password hashes, `check_login`, and the command that makes accounts (RC-37a); every page needs a login, and `src/website_server.py` keeps the sessions.
+- `src/website_mail.py` holds the words of the website's emails and the one background thread that sends them and deletes old codes and requests (RC-38a).
 - A normal account's clicks (RC-37c) are spent at `POST /open` in `src/website_server.py`; what such a user may see is decided in `src/watch/website.py`, where a row becomes HTML.
 - `src/watch/hand.py` holds the bouncing hand that shows a normal user's clicks left: its style, script, and size, and the addresses of its four pictures (RC-37c2).
 - `src/watch/short_title.py` makes the page's short title and the size from the seller's title, with the word lists in `src/watch/title_words.py` (RC-34e1).

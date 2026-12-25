@@ -11,14 +11,14 @@ import pytest
 import db
 from conftest import assert_db_is_temp
 from dbhelpers import rows, user_version
-from rc24b_db import ACCOUNT_TABLES, OLD_TABLES, WATCH_TABLES, build_v5_database, dump_tables, table_names, table_shape
+from rc24b_db import ACCOUNT_TABLES, CODE_TABLES, OLD_TABLES, WATCH_TABLES, build_v5_database, dump_tables, table_names, table_shape
 from rc24c1_helpers import build_v6_database
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_V7_PATH = ROOT / "tests" / "fixtures" / "db" / "schema_v7.sql"
 SCHEMA_V7_SHA256 = "9862757f9411e02fd89f5fd0fa72e912701232ef7ce384a72cac0ac43650b0fc"
 WEBSITE_TABLES = ("website_listings", "website_first_added", "website_state", "website_sellers", "website_sizes", "website_sold")
-ALL = OLD_TABLES + WATCH_TABLES + WEBSITE_TABLES + ACCOUNT_TABLES
+ALL = OLD_TABLES + WATCH_TABLES + WEBSITE_TABLES + ACCOUNT_TABLES + CODE_TABLES
 
 
 @pytest.fixture
@@ -51,14 +51,14 @@ def test_rc34_c2_the_frozen_version_7_schema_is_unchanged_and_has_no_website_tab
     assert "website_" not in SCHEMA_V7_PATH.read_text(encoding="utf-8")
 
 
-def test_rc34_c2_the_code_and_the_schema_file_are_at_version_12():
-    assert db.SCHEMA_VERSION == 12
-    assert sorted(db.MIGRATIONS) == list(range(1, 13))
+def test_rc34_c2_the_code_and_the_schema_file_are_at_version_13():
+    assert db.SCHEMA_VERSION == 13
+    assert sorted(db.MIGRATIONS) == list(range(1, 14))
     first_line = (ROOT / "src" / "schema.sql").read_text(encoding="utf-8").splitlines()[0]
-    assert first_line == "-- Schema version 12 (PRAGMA user_version = 12)."
+    assert first_line == "-- Schema version 13 (PRAGMA user_version = 13)."
 
 
-def test_rc34_c2_a_version_7_database_reaches_11_with_every_row_unchanged_and_empty_new_tables(db_path, capsys):
+def test_rc34_c2_a_version_7_database_reaches_13_with_every_row_unchanged_and_empty_new_tables(db_path, capsys):
     build_v7_database(db_path)
     before = dump_tables(db_path, OLD_TABLES + WATCH_TABLES)
     assert before["watch_emailed_listings"] and before["watch_runs"]
@@ -66,8 +66,8 @@ def test_rc34_c2_a_version_7_database_reaches_11_with_every_row_unchanged_and_em
 
     db.init_db()
 
-    assert f"Migrated database at {db_path} from schema version 7 to 12." in capsys.readouterr().out
-    assert user_version(db_path) == 12
+    assert f"Migrated database at {db_path} from schema version 7 to 13." in capsys.readouterr().out
+    assert user_version(db_path) == 13
     assert dump_tables(db_path, OLD_TABLES + WATCH_TABLES) == before
     assert table_names(db_path) == set(ALL)
     assert all(rows(db_path, f"SELECT COUNT(*) FROM {table}") == [(0,)] for table in WEBSITE_TABLES)
@@ -75,15 +75,15 @@ def test_rc34_c2_a_version_7_database_reaches_11_with_every_row_unchanged_and_em
     assert rows(db_path, "PRAGMA foreign_key_check") == []
 
 
-def test_rc34_c2_a_version_5_database_reaches_10_in_one_run_with_every_row_unchanged(db_path, capsys):
+def test_rc34_c2_a_version_5_database_reaches_13_in_one_run_with_every_row_unchanged(db_path, capsys):
     build_v5_database(db_path)
     before = dump_tables(db_path, OLD_TABLES)
     capsys.readouterr()
 
     db.init_db()
 
-    assert f"Migrated database at {db_path} from schema version 5 to 12." in capsys.readouterr().out
-    assert user_version(db_path) == 12
+    assert f"Migrated database at {db_path} from schema version 5 to 13." in capsys.readouterr().out
+    assert user_version(db_path) == 13
     assert dump_tables(db_path, OLD_TABLES) == before
     assert table_names(db_path) == set(ALL)
 
@@ -95,7 +95,7 @@ def test_rc34_c2_a_migrated_database_has_the_shape_of_a_fresh_one(build, db_path
     fresh = tmp_path / "fresh_reference.db"
     monkeypatch.setenv("RAINCHECK_DB_PATH", str(fresh))
     db.init_db()
-    assert user_version(fresh) == 12
+    assert user_version(fresh) == 13
     assert table_names(fresh) == table_names(db_path) == set(ALL)
     for table in ALL:
         assert table_shape(db_path, table) == table_shape(fresh, table), table
@@ -114,7 +114,7 @@ def test_rc34_c2_a_second_run_changes_nothing(build, db_path, capsys):
     db.init_db()
 
     assert "Migrated database" not in capsys.readouterr().out
-    assert user_version(db_path) == 12
+    assert user_version(db_path) == 13
     assert dump_tables(db_path, tables) == before
     assert rows(db_path, "SELECT name, sql FROM sqlite_master ORDER BY name") == schema
 
@@ -135,7 +135,7 @@ def test_rc34_c2_a_failing_migration_8_leaves_version_7_untouched(db_path, monke
 
 def test_rc34_c2_the_new_code_refuses_a_version_7_database(db_path):
     build_v7_database(db_path)
-    with pytest.raises(db.SchemaVersionError, match="expects version 12"):
+    with pytest.raises(db.SchemaVersionError, match="expects version 13"):
         db.get_connection().close()
     assert user_version(db_path) == 7
 
