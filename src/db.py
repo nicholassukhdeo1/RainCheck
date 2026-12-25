@@ -1924,20 +1924,26 @@ def remove_website_user(email: str) -> bool:
 
 
 def add_website_session(
-    token_hash: str, user_id: int, now: datetime, expires_at: datetime, *, replaces: str | None = None
-) -> None:
+    token_hash: str, user_id: int, now: datetime, expires_at: datetime, *,
+    password_hash: str, replaces: str | None = None,
+) -> bool:
     """
-    Store a new login. In the same transaction, sessions that are over are deleted, and so is the one
-    that the browser had before (replaces), which its new cookie overwrites.
+    Store a new login, if password_hash, which the password was checked against, is still the account's.
+    False when the password changed or the account was removed meanwhile; then nothing changes.
+    In the same transaction, sessions that are over are deleted, and so is the one that the browser had
+    before (replaces), which its new cookie overwrites.
     """
     now_stamp, expires_stamp = _seconds_stamp(now, "now"), _seconds_stamp(expires_at, "expires_at")
     with _account_transaction() as conn:
-        # "token_hash = NULL" matches nothing, so a browser without an earlier session needs no other statement
-        conn.execute("DELETE FROM website_sessions WHERE expires_at <= ? OR token_hash = ?", (now_stamp, replaces))
-        conn.execute(
-            "INSERT INTO website_sessions (token_hash, user_id, expires_at) VALUES (?,?,?)",
-            (token_hash, user_id, expires_stamp),
-        )
+        stored = conn.execute(
+            "INSERT INTO website_sessions (token_hash, user_id, expires_at) "
+            "SELECT ?, id, ? FROM website_users WHERE id = ? AND password_hash = ?",
+            (token_hash, expires_stamp, user_id, password_hash),
+        ).rowcount
+        if stored:
+            # "token_hash = NULL" matches nothing, so a browser without an earlier session needs no other statement
+            conn.execute("DELETE FROM website_sessions WHERE expires_at <= ? OR token_hash = ?", (now_stamp, replaces))
+    return bool(stored)
 
 
 def delete_website_session(token_hash: str) -> None:

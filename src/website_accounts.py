@@ -57,15 +57,17 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, stored: str) -> bool:
     """Whether this password made this hash. A hash of another shape matches nothing."""
+    # only reading the stored text may fail quietly. an error of scrypt itself, such as no memory, is not
+    # a wrong password, so it goes on to the caller
     try:
         name, n, r, p, salt, key = stored.split("$")
-        if name != "scrypt":
-            return False
-        found = _scrypt(password, bytes.fromhex(salt), int(n), int(r), int(p))
-        # compare_digest takes the same time wherever the first difference is
-        return hmac.compare_digest(found, bytes.fromhex(key))
+        n, r, p, salt, key = int(n), int(r), int(p), bytes.fromhex(salt), bytes.fromhex(key)
     except ValueError:
         return False
+    if name != "scrypt":
+        return False
+    # compare_digest takes the same time wherever the first difference is
+    return hmac.compare_digest(_scrypt(password, salt, n, r, p), key)
 
 
 def normal_email(email: str) -> str:
@@ -73,11 +75,15 @@ def normal_email(email: str) -> str:
     return email.strip().lower()
 
 
-def check_login(email: str, password: str) -> int | None:
-    """The user's ID, or None. It always runs one scrypt, so the time does not tell who has an account."""
+def check_login(email: str, password: str) -> dict | None:
+    """
+    The account's id and the password_hash that was checked, or None. It always runs one scrypt, so the time
+    does not tell who has an account. The hash is given back so that the session is only stored while it is
+    still the account's: the password may change while scrypt runs.
+    """
     user = db.get_website_user(normal_email(email))
     correct = verify_password(password, _NOBODY if user is None else user["password_hash"])
-    return user["id"] if correct and user is not None else None
+    return user if correct and user is not None else None
 
 
 # ---- The command -----------------------------------------------------------------------------------
@@ -121,6 +127,9 @@ def _run(args) -> str:
     shortest, longest = EMAIL_LENGTHS
     if not shortest <= len(email) <= longest:
         raise _Refused(f"an email has {shortest} to {longest} characters, so nothing was changed.")
+    # catches a password typed where the email belongs, before anything is stored
+    if "@" not in email:
+        raise _Refused("an email has an @, so nothing was changed.")
     # asked before the password, so that nobody types one for nothing
     exists = db.get_website_user(email) is not None
     if args.command == "add":

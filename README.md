@@ -551,8 +551,8 @@ There is no sign-up page: accounts are made on the Mac, from the main checkout:
 
 `add` and `password` ask for the password twice, without showing it, and there is no option for it, so it never reaches the shell's history.
 A password has 12 to 200 characters.
-An email is stored in lowercase.
-`password` also logs that account out of every browser, and `remove` deletes it.
+An email needs an `@`, and is stored in lowercase.
+`password` also logs that account out of every browser, including a login with the old password that is still being checked, and `remove` deletes it.
 For now every account must be an admin, so `add` without `--admin` is refused; normal accounts with a limit of clicks come with RC-37c.
 
 A login lasts 30 days in that browser, whether you visit or not.

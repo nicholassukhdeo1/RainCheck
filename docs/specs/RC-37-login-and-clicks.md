@@ -436,10 +436,11 @@ Production goes from 5 to 12 in one run when AWS returns, and its website tables
 ## Interfaces
 
 - `website_accounts.hash_password(password) -> str` and `verify_password(password, stored) -> bool`.
-- `website_accounts.check_login(email, password) -> int | None` gives the user's ID, and always runs one scrypt.
+- `website_accounts.check_login(email, password) -> dict | None` gives the account's `id` and the `password_hash` that was checked, and always runs one scrypt.
 - `website_accounts.main(argv=None) -> int` is the command.
 - `db.add_website_user(...)`, `db.set_website_password(...)`, and `db.remove_website_user(email)` each use one transaction.
-- `db.add_website_session(token_hash, user_id, now, expires_at)` also deletes sessions that are over, and `db.delete_website_session(token_hash)` ends one.
+- `db.add_website_session(token_hash, user_id, now, expires_at, *, password_hash, replaces=None) -> bool` stores the session only if `password_hash` is still the account's, so that a login cannot survive a password change made while it was checked; the server answers `False` like a wrong login.
+  When it stores one, it also deletes the browser's earlier session (`replaces`) and sessions that are over, and `db.delete_website_session(token_hash)` ends one.
 - `db.get_session_user(token_hash, now) -> dict | None` gives `id`, `is_admin`, and `link_key`, read-only, and closes the database before it returns.
 - `website.click_returns_at(end_time, read_at) -> datetime` is the one place for the rule of the table above.
   `WebsiteRow` offers it for its own values, so that `db._apply_website_changes` can store it without importing the rules.

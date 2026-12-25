@@ -440,9 +440,12 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(413)  # without waiting for the body
             return None
         try:
+            body = self._read_body(int(length[0]))
+            if len(body) < int(length[0]):
+                raise ValueError("the body ended early")  # half a password is not a try
             # strict: anything that is not exactly a form of two fields is refused
             pairs = parse_qsl(
-                self._read_body(int(length[0])).decode("ascii"),
+                body.decode("ascii"),
                 keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=2,
             )
         except ValueError:
@@ -483,13 +486,15 @@ class _Handler(BaseHTTPRequestHandler):
             return
         wrong = False
         try:
-            user_id = website_accounts.check_login(*fields)
-            wrong = user_id is None
+            user = website_accounts.check_login(*fields)
+            wrong = user is None
             if not wrong:
                 token = secrets.token_urlsafe(32)
                 earlier = self._token()
-                db.add_website_session(
-                    _token_hash(token), user_id, now, now + SESSION_LIFETIME,
+                # False: the password changed while it was checked, so what was typed is wrong by now
+                wrong = not db.add_website_session(
+                    _token_hash(token), user["id"], now, now + SESSION_LIFETIME,
+                    password_hash=user["password_hash"],
                     replaces=None if earlier is None else _token_hash(earlier),
                 )
         except Exception as error:
