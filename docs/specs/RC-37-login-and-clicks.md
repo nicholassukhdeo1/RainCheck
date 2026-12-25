@@ -125,6 +125,7 @@ The session is checked before anything else is read or looked at.
 | `GET /login` | 303 to `/` | 303 to `/` |
 | `POST /logout` | 303 to `/` | Ends the session, then 303 to `/` |
 | `POST /open` (RC-37c) | 303 to `/` | See RC-37c |
+| `GET /tab-picture.png` (D137) | The picture in the browser tab | The same |
 | Anything else | 404 | 404 |
 
 - `Host` is checked for every request and `Origin` for every `POST`, as today, so another website can neither log anybody in or out nor spend a click.
@@ -172,7 +173,8 @@ It is a button in a small form, because no `GET` changes anything here.
 ### The security policy
 
 `form-action` changes from `'none'` to `'self'`, which the login and `log out` need.
-Everything else stays: scripts and the style only by hash, `connect-src 'self'`, photos only from Yahoo's photo host, no frames.
+`img-src` gets `'self'` for the picture in the browser tab (D137).
+Everything else stays: scripts and the style only by hash, `connect-src 'self'`, listing photos only from Yahoo's photo host, no frames.
 No page uses a `style="..."` attribute or a script inside a tag, because the policy blocks both.
 
 ### When the database cannot be read
@@ -325,7 +327,7 @@ It has no words, and it replaces the hand of D135.
   Whether their license allows the files in this public repository must be settled before RC-37c is built.
   If it does not, they stay on the Mac outside the repository, and without them the page shows no hand, while the limit works all the same.
 - **Serving:** our own server sends them at four fixed addresses, only with a session, and never builds a file's path from the address.
-  The security policy's `img-src` gets `'self'`.
+  The security policy's `img-src` has `'self'` since the tab picture (D137).
   All four are loaded with the page, so that the hand never disappears while it changes.
 - **Size:** 140 pixels tall on every screen, also at 375 pixels, and so about 80 wide.
   The height is one constant, `HAND_HEIGHT`.

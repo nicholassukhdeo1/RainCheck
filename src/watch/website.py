@@ -557,12 +557,17 @@ def _menu_line(choices: dict, chosen: str, link: str) -> str:
 MENU = _menu_line(MENU_WORDS, "ending", '<a href="/sold">sold</a>')
 
 
+# the picture in the browser tab (D137); the server sends the file
+TAB_PICTURE_ADDRESS = "/tab-picture.png"
+
+
 def _document(body: str, *scripts: str) -> str:
     """What both pages share: the head with the one style, and the scripts at the end."""
     scripts = "".join(f"<script>{script}</script>\n" for script in scripts)
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width">\n<title>RainCheck</title>\n'
+        f'<link rel="icon" type="image/png" href="{TAB_PICTURE_ADDRESS}">\n'
         f"<style>{STYLE}</style>\n</head>\n<body>\n{body}\n{scripts}</body>\n</html>\n"
     )
 

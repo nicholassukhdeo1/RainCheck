@@ -93,6 +93,9 @@ FORM_MAX_BYTES = 4096
 FORM_SECONDS = 10
 FORM_TYPE = "application/x-www-form-urlencoded"
 
+# The picture in the browser tab (D137), on every page.
+TAB_PICTURE = Path(website.__file__).resolve().parent / "tab_picture.png"
+
 # What stands for the content of a page when the database cannot be read.
 UNREADABLE = "<p>The listings could not be read.</p>"
 SOLD_UNREADABLE = "<p>The sold listings could not be read.</p>"
@@ -119,7 +122,7 @@ HEADERS = (
         f"default-src 'none'; style-src {_source_hash(website.STYLE)}; "
         f"script-src {_source_hash(website.SCRIPT)} {_source_hash(website.PHOTO_SCRIPT)} "
         f"{_source_hash(website.SOLD_MENU_SCRIPT)}; "
-        f"img-src https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        f"img-src 'self' https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     ),
     # Yahoo is told nothing about where a click or a photo request came from
     ("Referrer-Policy", "same-origin"),
@@ -314,6 +317,9 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/login":
             self._redirect("/")
             return
+        if path == website.TAB_PICTURE_ADDRESS:
+            self._send_tab_picture()
+            return
         if path not in ("/", "/listings", "/status", "/sold"):
             self.send_error(404)
             return
@@ -337,6 +343,16 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_status(self.server.updater.status)
         else:
             self._send_listings(path)
+
+    def _send_tab_picture(self):
+        """For everybody, because the login page shows it too. It says nothing about the listings."""
+        try:
+            picture = TAB_PICTURE.read_bytes()
+        except OSError:
+            self.send_error(404)  # the tab then shows the browser's own sign, and the page works as before
+            return
+        # another website could load it to see that RainCheck runs on this Mac
+        self._send(200, picture, "image/png", (("Cross-Origin-Resource-Policy", "same-origin"),))
 
     def _send_unreadable(self, path, query, error):
         """It is not known who asks, so no login page and no `log out`: only the line, as for any failed read."""
@@ -539,8 +555,8 @@ class _Handler(BaseHTTPRequestHandler):
         # the standard error page repeats parts of the request, so send only the code's own words
         self._send(code, f"<p>{self.responses[code][0]}</p>")
 
-    def _send(self, status, text, content_type="text/html; charset=utf-8", headers=()):
-        body = text.encode("utf-8")
+    def _send(self, status, content, content_type="text/html; charset=utf-8", headers=()):
+        body = content if isinstance(content, bytes) else content.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         for name, value in (*HEADERS, *headers):

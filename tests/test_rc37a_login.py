@@ -1275,7 +1275,7 @@ def test_rc37a_c56_the_security_policy_differs_only_in_form_action(site_with_acc
         assert policy["form-action"] == "'self'"
         assert policy["default-src"] == "'none'" and policy["connect-src"] == "'self'"
         assert policy["frame-ancestors"] == "'none'" and policy["base-uri"] == "'none'"
-        assert policy["img-src"] == "https://auc-pctr.c.yimg.jp"
+        assert sorted(policy["img-src"].split()) == ["'self'", "https://auc-pctr.c.yimg.jp"]  # D137
         assert "unsafe" not in policy["style-src"] + policy["script-src"]
         assert answer.header("referrer-policy") == "same-origin"
         assert answer.header("x-content-type-options") == "nosniff"

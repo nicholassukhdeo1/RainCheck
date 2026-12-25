@@ -321,7 +321,7 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-Your Mac is at version 11 until you run these steps for RC-37a.
+Your Mac has been at version 12 since 2026-12-25 (RC-37a), so these steps are for an older database file.
 Do them once, and not between 18:30 (19:30 in summer) and the end of that day's check and its lookup.
 The hourly runner and the website both use the main checkout, so pulling the new code first would make every start of the runner fail its database check and send an email, and the website could not read the listings.
 Run these in order:
@@ -523,6 +523,7 @@ A menu named `order` at the top sorts the page (RC-34d1):
 Equal listings are ordered by ending soonest, and in the three orders that use bids, a listing with unknown bids comes last.
 The menu only reorders what is already on the page, so it asks Yahoo for nothing, and your browser remembers the choice.
 Only this Mac can open it, and every page needs a login (RC-37a).
+The picture in the browser tab is `src/watch/tab_picture.png` (D137).
 After the login it shows the stored listings at once, and opening the page starts a price update.
 Every word on this page and on the page of sold listings is lowercase (D124); holding the pointer over a title shows the seller's own letters.
 Holding the pointer over a price shows when it was read.

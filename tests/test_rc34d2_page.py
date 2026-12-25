@@ -137,8 +137,10 @@ def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(se
     named = policy.split("script-src ")[1].split(";")[0]
     assert len(sold_scripts) == 2
     assert sorted(named.split()) == sorted(map(hashed, [website.SCRIPT, *sold_scripts]))
+    # D137 added 'self' to img-src; the two sources may stand in either order
+    policy = policy.replace("img-src 'self' https://auc-pctr.c.yimg.jp;", "img-src https://auc-pctr.c.yimg.jp 'self';")
     assert policy == (
         f"default-src 'none'; style-src {hashed(website.STYLE)}; script-src {named}; "
-        "img-src https://auc-pctr.c.yimg.jp; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+        "img-src https://auc-pctr.c.yimg.jp 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
         "form-action 'self'"
     )
