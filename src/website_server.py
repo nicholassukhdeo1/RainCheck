@@ -351,7 +351,8 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             self.send_error(404)  # the tab then shows the browser's own sign, and the page works as before
             return
-        self._send(200, picture, "image/png")
+        # another website could load it to see that RainCheck runs on this Mac
+        self._send(200, picture, "image/png", (("Cross-Origin-Resource-Policy", "same-origin"),))
 
     def _send_unreadable(self, path, query, error):
         """It is not known who asks, so no login page and no `log out`: only the line, as for any failed read."""

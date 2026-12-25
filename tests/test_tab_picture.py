@@ -82,6 +82,10 @@ def test_d137_the_picture_is_sent_with_and_without_a_session(served, session):
     assert [name for name, _ in answer.pairs if name == "set-cookie"] == []
 
 
+def test_d137_another_website_cannot_load_the_picture_to_see_that_raincheck_runs_here(served):
+    assert served.get(ADDRESS).header("cross-origin-resource-policy") == "same-origin"
+
+
 def test_d137_the_picture_has_the_headers_of_the_other_answers_and_is_cached_for_a_day_at_most(served):
     answer, page = served.get(ADDRESS), served.get("/")
     assert_is_the_picture(answer)
