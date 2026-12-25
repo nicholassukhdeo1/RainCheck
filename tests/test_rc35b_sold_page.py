@@ -725,7 +725,8 @@ def test_rc35b_c33_the_menu_the_filter_and_the_range_stand_above_the_listings(sh
     document = view(shop)
     everything = list(body_of(document).walk())
     (back,) = [node for node in document.all("a") if node.text.casefold() == "open"]
-    first_line = next(node for node in body_of(document).children if not isinstance(node, str))
+    header, first_line = [node for node in body_of(document).children if not isinstance(node, str)][:2]
+    assert header.tag == "header"  # D140
     assert back in list(first_line.walk()) and first_line.all("select"), "the menu and `open` are the first line"
     every = next(node for node in everything if not isinstance(node, str) and node.text.casefold() == "all (101)")
     older = next(node for node in document.all("a") if node.text.casefold() == "older")
@@ -1006,8 +1007,8 @@ def test_rc35b_c38_a_photo_that_does_not_load_shows_photo_unavailable(shop, zone
         ((document, requests_made),) = run_script(text, broken_images=True)
     else:
         (before, _), (document, requests_made) = run_script(text, steps=[{"failImages": True}])
-        assert len(before.all("img")) == 2
-    assert document.all("img") == []
+        assert len(before.photos()) == 2
+    assert document.photos() == []
     for entry in listings(document):
         assert entry.one("a", "photo").one("span", "none").text == "Photo unavailable"
         assert [node.text for node in classes_box(entry)] == ["sold"]

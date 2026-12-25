@@ -719,7 +719,10 @@ Object.defineProperty(document, "scrollingElement", { get: () => documentElement
 Object.defineProperty(document, "body", { get: () => documentElement.querySelector("body") });
 Object.defineProperty(document, "head", { get: () => documentElement.querySelector("head") });
 Object.defineProperty(document, "images", { get: () => documentElement.querySelectorAll("img") });
-const photos = documentElement.querySelectorAll("img");
+// the header's two pictures (D140) have arrived already, so the steps count the other pictures
+const inHeader = img => !!img.closest("header");
+for (const img of documentElement.querySelectorAll("img").filter(inHeader)) Object.assign(img, { complete: true, naturalWidth: input.brokenImages ? 0 : 110 });
+const photos = documentElement.querySelectorAll("img").filter(img => !inHeader(img));
 for (const img of photos) Object.assign(img, { complete: !!input.brokenImages || !!input.cachedImages, naturalWidth: input.cachedImages ? 122 : 0 });
 
 const requests = [];

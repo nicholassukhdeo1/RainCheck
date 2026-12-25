@@ -483,5 +483,5 @@ A training run takes 1 to 3 hours on one A100, plus the wait in CARC's queue.
 - **Scope:** A login, and at most 3 listings open at a time for each normal user; a click comes back when the auction ends (D128 to D138).
 - **RC-37a:** accounts, the login page, and sessions of 30 days (schema version 12).
 - **RC-37b:** the fades after a login.
-- **RC-37c1:** normal accounts, the limit of 3, the references, and the hidden seller names and titles (in its pull request).
-- **RC-37c2:** the bouncing hand (in its pull request).
+- **RC-37c1:** normal accounts, the limit of 3, the references, and the hidden seller names and titles (merged).
+- **RC-37c2:** the bouncing hand (merged).

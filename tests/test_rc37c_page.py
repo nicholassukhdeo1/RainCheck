@@ -217,7 +217,7 @@ def test_rc37c_c56_the_menu_orders_a_normal_users_listings_and_log_out_stays_bel
         assert all(order.index(found) < order.index(log_out) for found in entries(moment.document))
         assert moment.errors == []
     broken = moments(html, broken_images=True)[0]
-    assert broken.errors == [] and broken.document.all("img") == []
+    assert broken.errors == [] and broken.document.photos() == []
     assert all("Photo unavailable" in found.text and buttons(found, "photo") for found in entries(broken.document))
 
 

@@ -332,13 +332,13 @@ def test_rc37c_c53_it_is_no_live_region_and_the_policy_blocks_nothing_of_it():
 def test_rc37c_c52_when_one_picture_fails_there_is_no_hand_and_the_page_works(served, number):
     content = real_content(served, row("a1"), row("a2"))
     html = page(3, content, "showHand(1)", "showHand(0)")
-    # the hand's pictures are the first on the page
-    assert [img.attrs["src"] for img in parse(html).all("img")][number] == f"/hand{number}.png"
+    # the hand's pictures are the first below the header
+    assert [img.attrs["src"] for img in parse(html).photos()][number] == f"/hand{number}.png"
     start, failed, later = moments(html, {"fail": [number]}, {"advance": 3000})
     assert len(hands(start.document)) == 1 and start.frames == 1
     for moment in (failed, later):
         assert hands(moment.document) == [] and moment.fixed == []
-        assert len(listings(moment.document)) == 2 and len(moment.document.all("img")) == 2
+        assert len(listings(moment.document)) == 2 and len(moment.document.photos()) == 2
         assert "Photo unavailable" not in moment.document.one("body").text
         assert moment.errors == []
     assert later.frames == 0, "it still animates what nobody can see"
