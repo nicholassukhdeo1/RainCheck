@@ -54,7 +54,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - RC-37 (`docs/specs/RC-37-login-and-clicks.md`, approved on 2026-12-25), a login page and a limit of 3 clicks per user, is built in three pieces.
   RC-37a, accounts, the login page, sessions, `log out`, and database version 12, is merged in [PR #82](https://github.com/nicholassukhdeo1/RainCheck/pull/82) and live on the Mac since 2026-12-25.
   The Mac's database has been at version 12 since 2026-12-25, and the user's admin account exists.
-  RC-37b, the fades after a login, is in its pull request, not merged or live.
+  RC-37b, the fades after a login, is merged in [PR #84](https://github.com/nicholassukhdeo1/RainCheck/pull/84) and live on the Mac since 2026-12-25.
   RC-37c (normal accounts, the limit, and the hand) comes after it.
 - Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 12" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.

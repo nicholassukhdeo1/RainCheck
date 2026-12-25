@@ -51,6 +51,10 @@ It replaces D109 of RC-34, which had chosen no accounts.
 | **RC-37b** | The fades | Nick sees the login as in the preview | None |
 | **RC-37c** | Normal accounts, the limit of 3, and the hand | Nick can try the 3 clicks with a second account | None |
 
+RC-37c is built in two pull requests, so that each can be read in one sitting:
+**RC-37c1** is the limit, normal accounts, the references, and the hidden names (criteria 31 to 47 and 57 to 59), and **RC-37c2** is the hand (criteria 48 to 54, except that c1 already checks 54).
+`/status` gives `clicks` and `opened` from c1 on, and until c2 a normal user reads the number only at 0 clicks.
+
 RC-37b and RC-37c each need only RC-37a, but both change `src/watch/website.py`, so they are built one after the other.
 RC-37a creates every table at once, so that the database is upgraded once.
 It refuses to make a normal account, because such an account would have no limit until RC-37c.
@@ -324,9 +328,8 @@ A cut-out photo of a hand bounces around like the DVD logo and shows 3, 2, 1, or
 It has no words, and it replaces the hand of D135.
 
 - **Pictures:** four PNG files with a transparent background, `hand3.png` to `hand0.png`, 250 by 440 pixels each, with the wrist at the bottom edge, so the hand does not jump when the number changes.
-  The user says that they are paid for.
-  Whether their license allows the files in this public repository must be settled before RC-37c is built.
-  If it does not, they stay on the Mac outside the repository, and without them the page shows no hand, while the limit works all the same.
+  They are paid for, and the user confirmed that they may be in this public repository (D139).
+  Without one of the files the page shows no hand, while the limit works all the same.
 - **Serving:** our own server sends them at four fixed addresses, only with a session, and never builds a file's path from the address.
   The security policy's `img-src` has `'self'` since the tab picture (D137).
   All four are loaded with the page, so that the hand never disappears while it changes.
