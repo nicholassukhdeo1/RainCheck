@@ -433,7 +433,7 @@ def test_rc37b_c56_a_script_in_the_head_runs_before_the_page_is_drawn(site):
 
 
 def test_rc37b_c56_the_security_policy_names_the_two_new_scripts_and_still_nothing_else(site):
-    from watch import website
+    from watch import hand, website
 
     def hashed(text):
         return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii") + "'"
@@ -444,6 +444,7 @@ def test_rc37b_c56_the_security_policy_names_the_two_new_scripts_and_still_nothi
     assert early != at_login and website.SCRIPT in scripts_of(listings)
     every = {hashed(text) for answer in (outside, listings, sold) for text in scripts_of(answer)}
     assert len(every) == 5
+    every.add(hashed(hand.SCRIPT))  # RC-37c2: only on a normal user's page
     for answer in (outside, listings, sold, login(site.port, password=WRONG), login(site.port)):
         policy = dict(part.strip().split(" ", 1) for part in answer.header("content-security-policy").split(";"))
         assert sorted(policy["script-src"].split()) == sorted(every)

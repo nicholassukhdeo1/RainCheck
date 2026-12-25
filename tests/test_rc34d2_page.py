@@ -125,7 +125,7 @@ def test_rc34d_c34_the_pages_script_keeps_the_sellers_lines(served):
 
 
 def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(served):
-    from watch import website
+    from watch import hand, website
 
     def hashed(text):
         return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii") + "'"
@@ -138,8 +138,9 @@ def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(se
     assert len(sold_scripts) == 2
     # RC-37b: also the fade's two scripts, on the login page and in the head of the listings page
     others = ["".join(block.children) for cookie in (None, TOKEN) for block in served.get("/", cookie=cookie).document.all("script")]
-    every = {hashed(script) for script in [website.SCRIPT, *sold_scripts, *others]}
-    assert len(every) == 5 and sorted(named.split()) == sorted(every)
+    # RC-37c2: the hand's script, which only a normal user's page has
+    every = {hashed(script) for script in [website.SCRIPT, *sold_scripts, *others, hand.SCRIPT]}
+    assert len(every) == 6 and sorted(named.split()) == sorted(every)
     # D137 added 'self' to img-src; the two sources may stand in either order
     policy = policy.replace("img-src 'self' https://auc-pctr.c.yimg.jp;", "img-src https://auc-pctr.c.yimg.jp 'self';")
     assert policy == (

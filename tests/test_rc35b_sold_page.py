@@ -1016,6 +1016,8 @@ def test_rc35b_c38_a_photo_that_does_not_load_shows_photo_unavailable(shop, zone
 
 
 def test_rc35b_c38_both_pages_use_the_one_script_for_photos_and_the_policy_names_each_script(shop, zone):
+    from watch import hand
+
     shop.store(listing("open1", VISVIM, JACKET, end=timedelta(days=1)))
     sell(shop)
     sold_view, normal = sold_answer(shop), shop.page()
@@ -1026,8 +1028,10 @@ def test_rc35b_c38_both_pages_use_the_one_script_for_photos_and_the_policy_names
     assert photo.strip() in whole, "the normal page does not use the same code"
     for words in ("fetch", "setInterval", "setTimeout", "localStorage", "/update", "/status"):
         assert words not in photo and words not in menu, words
+    # RC-37c2: the hand's script, which only a normal user's page has
+    every = sorted(map(hashed, [photo, menu, whole, fade, login, hand.SCRIPT]))
     for answer in (sold_view, normal):
-        assert sorted(directives(answer)["script-src"]) == sorted(map(hashed, [photo, menu, whole, fade, login]))
+        assert sorted(directives(answer)["script-src"]) == every
 
 
 # ---------------------------------------------------------------- criterion 39: it only reads
