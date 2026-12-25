@@ -23,6 +23,9 @@ TABLE_ORDER = {
     "website_sellers": "seller_id",
     "website_sizes": "auction_id",
     "website_sold": "auction_id",
+    "website_users": "id",
+    "website_sessions": "token_hash",
+    "website_clicks": "user_id, auction_id",
 }
 
 

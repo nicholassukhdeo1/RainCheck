@@ -25,6 +25,7 @@ It is Python 3 with a SQLite database.
   It also holds `yahoo.lock`, which keeps its Yahoo jobs and a price update of the website from reading at the same time (RC-34c).
   After a good day's watch job it starts `src/seller_lookup.py`, which learns seller usernames and review counts for the website (RC-34d2), sizes that titles do not give (RC-34e2), and which listings sold, at what price (RC-35a).
 - `src/website_server.py` serves the local website of everything still open, on `127.0.0.1:8734` (RC-34b), and the sold listings at `/sold` (RC-35b); its box rules, order menu, and pages are in `src/watch/website.py`.
+- `src/website_accounts.py` holds the website's password hashes, `check_login`, and the command that makes accounts (RC-37a); every page needs a login, and `src/website_server.py` keeps the sessions.
 - `src/watch/short_title.py` makes the page's short title and the size from the seller's title, with the word lists in `src/watch/title_words.py` (RC-34e1).
 - `src/watch/page_size.py` reads a size from an auction page, much more strictly than from a title; both share `src/watch/size_patterns.py` (RC-34e2).
 - `scripts/capture_fixtures.py` records live Yahoo and eBay fixtures; only a human runs it (it needs real credentials).
@@ -178,14 +179,18 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-34e2, sizes from auction pages inside the nightly lookup, is merged in [PR #78](https://github.com/nicholassukhdeo1/RainCheck/pull/78).
      The Mac's database has been at version 11 since 2026-12-24.
      RC-35 (`docs/specs/RC-35-sold-listings.md`, approved on 2026-12-24), a page of sold listings with their final price, is built in two pieces (D123).
-     RC-35a, schema version 11 and saving each sale, comes first; RC-35b, the page, comes second.
+     RC-35a, database version 11 and saving each sale, comes first; RC-35b, the page, comes second.
      RC-35a is merged in [PR #79](https://github.com/nicholassukhdeo1/RainCheck/pull/79) and live on the Mac since 2026-12-24.
      It also raises the nightly lookup's cap from 40 to 60 auction pages.
      RC-35b, the page at `/sold` with its brand filter and order menu, is merged in [PR #80](https://github.com/nicholassukhdeo1/RainCheck/pull/80) and live on the Mac since 2026-12-24.
      With it, the two pages link to each other as `sold` and `open` at the right end of the menu's line, and every word on the website is lowercase (D124).
      To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
+     RC-37 (`docs/specs/RC-37-login-and-clicks.md`, approved on 2026-12-25), a login page and a limit of 3 clicks per user, is built in three pieces.
+     RC-37a, accounts, the login page, sessions, `log out`, and database version 12, is in its pull request, not merged or live.
+     Once it is merged, the Mac's database needs the README's upgrade steps and an admin account before the runner and the website are installed again.
+     RC-37b (the fades) and RC-37c (normal accounts, the limit, and the hand) come after it.
      Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
-  3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 11" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
+  3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 12" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.
   The user, not you, decides every open design choice: give at least two viable options with a concrete RainCheck example each, and share any lean only after they choose.
   The user's prompt edit, description data, and type experiment are saved on the local branch `wip-local-notes-and-eval`; do not push it, because the description data's photo links can identify sellers.

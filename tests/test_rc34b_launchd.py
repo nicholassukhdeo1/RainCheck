@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from rc25_helpers import RecordingCommands
-from rc34b_helpers import ROOT, ask, make_db, row, store, SELLER_ID, AUCTION
+from rc34b_helpers import add_test_login, ROOT, ask, make_db, row, store, SELLER_ID, AUCTION
 
 LABEL = "com.raincheck.website"
 
@@ -175,6 +175,7 @@ def running(tmp_path):
     database = make_db()
     # the process has the real clock, so the listing must end far in the future
     store(database, row("a1", end=datetime(2099, 1, 1, tzinfo=timezone.utc)))
+    add_test_login(database)  # RC-37a: the listings are shown to the admin
     server = Running(tmp_path)
     try:
         server.wait_until_serving()

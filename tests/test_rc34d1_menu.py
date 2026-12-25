@@ -11,7 +11,8 @@ from datetime import timedelta
 import pytest
 
 from rc34_helpers import DAY1, FAR_END
-from rc34b_helpers import (  # noqa: F401
+from rc34b_helpers import (
+    controls, logout_forms,  # noqa: F401
     DAY2, SELLER_ID, auction_ids, body_of, boxes, by_id, css_rules, listings, menu_parts, page_words, price_of,
     served, squeezed, style_of,
 )
@@ -74,7 +75,8 @@ def test_rc34d_c5_the_page_has_one_menu_with_the_six_choices_and_no_other_form_c
     assert first.menus == [{"options": CHOICES, "chosen": ENDING}]
     assert len(first.document.all("select")) == 1
     for tag in ("input", "button", "form", "textarea", "datalist"):
-        assert first.document.all(tag) == [], tag
+        assert controls(first.document, tag) == [], tag
+    assert len(logout_forms(first.document)) == 1  # RC-37a: and `log out`
     assert order(first) == ORDERS[ENDING]
 
 
@@ -421,7 +423,7 @@ def test_rc34d_c17_the_score_appears_nowhere_in_the_visible_text(served, choice)
 
 POLICY = (
     "default-src 'none'; style-src {style}; script-src {script}; img-src https://auc-pctr.c.yimg.jp; "
-    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 
 

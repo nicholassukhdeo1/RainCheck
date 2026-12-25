@@ -339,6 +339,8 @@ FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 # The text is in Supreme's font, at 12px because its letters are wide; only the countdown keeps Yahoo's look.
 # A title takes at most 4 lines, and a long word breaks instead of touching the next column (RC-34e).
 # A photo without a safe address is an <a> without href, which must not look like a link.
+# The login page (RC-37a) has its two fields in the middle row of three, so that they are exactly in the center.
+# Its button is see-through until the Tab key reaches it: a form of two fields needs one for Enter to submit.
 # Every visible word is lowercase (D124). The style does it, so stored words and hover titles stay as they are;
 # a menu does not inherit it. The first line has the order menu at its left end and the other page's link at its right.
 STYLE = """
@@ -369,6 +371,15 @@ a:not([href]){color:inherit;text-decoration:none}
 .left{color:#e9173d;font:14px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
 .seller span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;padding:3px 26px 3px 8px;border:1px solid #ccc;border-radius:3px;appearance:none;background:linear-gradient(45deg,transparent 50%,#6c6a69 50%) right 13px center/5px 5px no-repeat,linear-gradient(135deg,#6c6a69 50%,transparent 50%) right 8px center/5px 5px no-repeat #fff}
+#login{grid-column:1/-1;display:grid;grid-template-rows:1fr auto 1fr;justify-items:center;height:calc(100vh - 16px)}
+#login section{display:flex;flex-direction:column;align-items:center;gap:8px}
+#login section:first-child{grid-row:2}
+#login section:last-child{grid-row:3;align-self:start;margin-top:8px}
+#login input{font:inherit;color:inherit;width:200px;padding:3px 8px;border:1px solid #ccc;border-radius:3px}
+#login button{font:inherit;color:inherit;padding:3px 8px;border:1px solid #ccc;border-radius:3px;background:#fff;opacity:0}
+#login button:focus-visible{opacity:1}
+.out{grid-column:1/-1}
+.out button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
 """
 
 # A photo that does not load says so. Both pages use this; the sold page has it as a script of its own.
@@ -402,8 +413,9 @@ function arrange() {
   const key = listing => name in listing.dataset ? way * listing.dataset[name] : Number.MAX_VALUE;
   const listings = [...document.querySelectorAll("div")];
   listings.sort((a, b) => key(a) - key(b) || a.dataset.ending - b.dataset.ending);
-  // before the script, which never moves, so this works whatever order they are in now
-  document.querySelector("script").before(...listings);
+  // before `log out`, which never moves, so this works whatever order they are in now.
+  // a page without it, because the database could not be read, has no listings and only its script
+  (document.querySelector("form") || document.querySelector("script")).before(...listings);
 }
 // the browser may block its storage; the menu then works, and a reload starts with Ending soonest
 let stored = null;
@@ -451,6 +463,11 @@ setInterval(tick, 1000);
 async function ask(path, method = "GET") {
   try {
     const answer = await fetch(path, {method});
+    // the login has ended: show the login page, and never answer, so that nothing else runs meanwhile
+    if (answer.status === 401) {
+      location.replace("/");
+      return new Promise(() => {});
+    }
     if (answer.ok) return await (path === "/listings" ? answer.text() : answer.json());
   } catch (error) {}
   return null;
@@ -471,7 +488,7 @@ function replaceListings(html, state) {
     .filter(([href, place]) => href && place.bottom > 0);
   const fresh = document.createElement("template");
   fresh.innerHTML = html;
-  const kept = old => old === menuLine || old === box || old.localName === "script";
+  const kept = old => old === menuLine || old === box || old.localName === "form" || old.localName === "script";
   for (const old of [...document.body.children]) if (!kept(old)) old.remove();
   box.after(fresh.content);
   // before the window's place is restored below, which looks at where each listing now is
@@ -550,10 +567,35 @@ def _document(body: str, *scripts: str) -> str:
     )
 
 
-def page_html(content: str, *, start_update: bool) -> str:
+# a button in a form, because no GET changes anything here. it stands below the last listing, at the left
+LOG_OUT = '<form class="out" method="post" action="/logout"><button>log out</button></form>'
+
+
+def login_html(line: str = "") -> str:
+    """The login page (RC-37a): two fields, and after a refused login one line. It has no script.
+
+    It never holds anything that was typed, or anything about listings or accounts.
+    """
+    said = f"<p>{escape(line)}</p>" if line else ""
+    return _document(
+        '<form id="login" method="post" action="/login">\n'
+        '<section>\n'
+        '<input name="email" type="text" inputmode="email" autocapitalize="off" autocomplete="username" '
+        'aria-label="email" placeholder="email">\n'
+        '<input name="password" type="password" autocomplete="current-password" '
+        'aria-label="password" placeholder="password">\n'
+        '</section>\n'
+        # the line comes before the see-through button, so that it stands right under the fields
+        f'<section>{said}<button>log in</button></section>\n'
+        '</form>'
+    )
+
+
+def page_html(content: str, *, start_update: bool, log_out: bool = True) -> str:
     """The whole page around the listings, or around one line that replaces them.
 
     With start_update, loading it asks for a price update; otherwise only for the line at the top.
+    log_out is False when it is not known who asks, because the database cannot be read.
     """
     start = ' data-start="1"' if start_update else ""
     # hidden until the script has something to say
@@ -561,6 +603,8 @@ def page_html(content: str, *, start_update: bool) -> str:
         f'<section id="update" hidden{start}><label for="bar"></label>'
         '<progress id="bar" value="0" max="1" hidden></progress></section>'
     )
+    if log_out:
+        content = f"{content}\n{LOG_OUT}"
     return _document(f"{MENU}\n{update}\n{content}", SCRIPT)
 
 
@@ -748,9 +792,11 @@ def sold_address(query: str) -> tuple[str | None, str, int] | None:
     return values.get("brand"), order, int(page) if len(page) <= PAGE_NUMBER_DIGITS else 10**PAGE_NUMBER_DIGITS
 
 
-def sold_shell(content: str, order: str) -> str:
+def sold_shell(content: str, order: str, *, log_out: bool = True) -> str:
     """The sold page around its content. Its scripts handle photos and the menu, and fetch nothing."""
     line = _menu_line(SOLD_MENU_WORDS, order, '<a href="/">open</a>')
+    if log_out:
+        content = f"{content}\n{LOG_OUT}"
     return _document(f"{line}\n{content}", PHOTO_SCRIPT, SOLD_MENU_SCRIPT)
 
 

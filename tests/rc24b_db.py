@@ -16,6 +16,9 @@ OLD_TABLES = ("brands", "items", "item_keywords", "listings", "listing_matches",
 WATCH_TABLES = ("watch_runs", "watch_run_listings", "watch_gate_results", "watch_emailed_listings")
 # versions 8, 9, and 10 (RC-34)
 WEBSITE_TABLES = ("website_listings", "website_first_added", "website_state", "website_sellers", "website_sizes", "website_sold")
+# version 12 (RC-37a)
+ACCOUNT_TABLES = ("website_users", "website_sessions", "website_clicks")
+WEBSITE_TABLES += ACCOUNT_TABLES
 ALL_TABLES = OLD_TABLES + WATCH_TABLES + WEBSITE_TABLES
 
 AUCTION = "https://auctions.yahoo.co.jp/jp/auction/"

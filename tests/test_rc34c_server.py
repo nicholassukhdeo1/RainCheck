@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from rc34_helpers import DAY1
-from rc34b_helpers import AUCTION, PHOTO, SELLER_PAGE, ask, serving, store, row, Clock as PageClock
+from rc34b_helpers import add_test_login, AUCTION, PHOTO, SELLER_PAGE, ask, serving, store, row, Clock as PageClock
 from rc34c_helpers import *  # noqa: F401,F403
 from test_rc34b_launchd import Running, free_port
 
@@ -309,6 +309,7 @@ class Updating(Running):
 @pytest.fixture
 def updating(four):
     assert four.check(DAY1) == 0
+    add_test_login(four.db)  # RC-37a: this server runs in its own process, without serving()
     four.clock.forward(hours=1)
     child = Child(four.tmp_path / "gated", four.config_path, pages=pages_of_four(), now=four.clock.now, gated=True)
     server = Updating(four.tmp_path, child, four.clock.now, four.config_path)

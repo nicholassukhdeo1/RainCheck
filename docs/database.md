@@ -63,7 +63,7 @@ They require an initialized, current-version database.
   Do not run the local-file steps above against production.
 - Schema version 6 (RC-24b2) adds the `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables, which store each watch run and a snapshot of its listings with bids.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 5 database until it is upgraded.
-  Follow the backup-first steps in [Upgrading a database to schema version 11](../README.md#upgrading-a-database-to-schema-version-11), including the separate production procedure.
+  Follow the backup-first steps in [Upgrading a database to schema version 12](../README.md#upgrading-a-database-to-schema-version-12), including the separate production procedure.
 - Schema version 7 (RC-24c1) adds the `watch_emailed_listings` table, which remembers which listings the bids email already sent, so each listing is emailed once, whichever brand finds it.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 6 database until it is upgraded.
   A version 5 database reaches 7 in one run of `src/db.py`.
@@ -91,6 +91,14 @@ They require an initialized, current-version database.
   `page_tries` counts the nights on which an ended or uncertain auction's page could not be used.
   An ended listing now stays in `website_listings`, invisible on the website, until the lookup has settled it, at most 30 days.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 10 database until it is upgraded.
+- Schema version 12 (RC-37a) adds the `website_users`, `website_sessions`, and `website_clicks` tables for the local website's accounts.
+  `website_users` holds each account's email, salted scrypt password hash, whether it is an admin, a secret random key, and when it was made.
+  `website_sessions` holds one row per logged-in browser: the SHA-256 of its token, the account, and when it ends.
+  `website_clicks` will hold which listings a user has opened (RC-37c), and nothing writes it yet.
+  Removing an account deletes its rows in the other two.
+  Accounts are made with `src/website_accounts.py`.
+  Git ignores the database, but a backup of it does contain emails and password hashes.
+  Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 11 database until it is upgraded.
 - To back it up safely, run `sqlite3 src/raincheck.db ".backup '<destination>'"`.
   This makes a consistent copy even if another process is writing, so store it outside the repository.
 - Warning: checking out a commit from before this change (before the RC-02 merge) replaces your local database with the old committed copy without asking.

@@ -1,4 +1,4 @@
--- Schema version 11 (PRAGMA user_version = 11).
+-- Schema version 12 (PRAGMA user_version = 12).
 -- This file always describes the LATEST version, and it is only used to create
 -- a brand new database. An existing database is upgraded by MIGRATIONS in
 -- db.py instead, because CREATE TABLE IF NOT EXISTS cannot add a column to a
@@ -229,4 +229,32 @@ CREATE TABLE IF NOT EXISTS website_sold (
     planned_end_at  TEXT,
     page_size       TEXT CHECK (page_size IS NULL OR length(page_size) BETWEEN 1 AND 30),
     read_at         TEXT NOT NULL
+);
+
+-- website_users: who may log in (RC-37). Emails and password hashes; never logged or printed.
+-- link_key is secret: it makes the references that stand for auction IDs on a normal user's page.
+CREATE TABLE IF NOT EXISTS website_users (
+    id             INTEGER PRIMARY KEY,
+    email          TEXT NOT NULL UNIQUE CHECK (length(email) BETWEEN 3 AND 254 AND email = lower(email)),
+    password_hash  TEXT NOT NULL,
+    is_admin       INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
+    link_key       BLOB NOT NULL CHECK (typeof(link_key) = 'blob' AND length(link_key) = 32),
+    created_at     TEXT NOT NULL
+);
+
+-- website_sessions: one row per logged-in browser. Only the SHA-256 of its token is stored.
+CREATE TABLE IF NOT EXISTS website_sessions (
+    token_hash  TEXT PRIMARY KEY NOT NULL CHECK (length(token_hash) = 64),
+    user_id     INTEGER NOT NULL REFERENCES website_users(id) ON DELETE CASCADE,
+    expires_at  TEXT NOT NULL
+);
+
+-- website_clicks: the listings a user has opened (RC-37c). A click is held until returns_at.
+-- It does not refer to website_listings, because those rows can leave before the auction ends.
+CREATE TABLE IF NOT EXISTS website_clicks (
+    user_id     INTEGER NOT NULL REFERENCES website_users(id) ON DELETE CASCADE,
+    auction_id  TEXT NOT NULL,
+    opened_at   TEXT NOT NULL,
+    returns_at  TEXT NOT NULL,
+    PRIMARY KEY (user_id, auction_id)
 );

@@ -34,6 +34,7 @@ import requests
 
 from rc34_helpers import DAY1, RICK, UNDERCOVER, item, page_of, query, site  # noqa: F401
 from rc34b_helpers import (
+    controls, logout_forms,
     AUCTION, NOW, PHOTO, Clock, auction_ids, body_of, by_id, css_rules, dump, listings, price_of,
     run_script, serving, spec_block, squeezed, style_of,
 )
@@ -429,7 +430,8 @@ def test_rc35b_c30_there_is_no_countdown_clock_seller_menu_or_update_line(shop, 
     (entry,) = listings(document)
     assert len(document.all("select")) == 1, "the order menu, and no other control"
     for tag in ("svg", "progress", "section", "input", "button", "form"):
-        assert document.all(tag) == [], tag
+        assert controls(document, tag) == [], tag
+    assert len(logout_forms(document)) == 1  # RC-37a: and `log out`
     assert [node for node in document.walk() if "data-end" in node.attrs or "data-start" in node.attrs] == []
     assert document.all(cls="left") == [] and document.all(cls="seller") == [] and document.all(cls="time") == []
     assert len(entry.all("a")) == 1, "the photo is the only link of a listing"

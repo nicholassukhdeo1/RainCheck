@@ -140,5 +140,5 @@ def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(se
     assert policy == (
         f"default-src 'none'; style-src {hashed(website.STYLE)}; script-src {named}; "
         "img-src https://auc-pctr.c.yimg.jp; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
-        "form-action 'none'"
+        "form-action 'self'"
     )

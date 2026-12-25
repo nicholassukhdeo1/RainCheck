@@ -473,3 +473,14 @@ Lambda stops after 15 minutes, so a long night needs batches.
 A training run takes 1 to 3 hours on one A100, plus the wait in CARC's queue.
 
 **Still to decide or check in the spec:** the source of the photos (step 2) and the labeling (step 3), which the user has not confirmed one by one; which model; its license; current AWS prices and limits; and when the AWS credits expire.
+
+### RC-37: A login page, and 3 clicks per user
+
+- **Size:** L, in three pull requests (RC-37a, RC-37b, RC-37c)
+- **Depends on:** RC-35b merged
+- **Touches:** see docs/specs/RC-37-login-and-clicks.md; `src/schema.sql`, `src/db.py`, `src/website_server.py`, `src/watch/website.py`, new `src/website_accounts.py`, tests
+- **Why:** The listings are great deals, and nobody should hog them to resell.
+- **Scope:** A login, and at most 3 listings open at a time for each normal user; a click comes back when the auction ends (D128 to D138).
+- **RC-37a:** accounts, the login page, and sessions of 30 days (schema version 12).
+- **RC-37b:** the fades after a login.
+- **RC-37c:** normal accounts, the limit of 3, the hidden seller names, and the bouncing hand.
