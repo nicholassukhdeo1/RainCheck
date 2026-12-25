@@ -23,7 +23,7 @@ CATALOG_PATH = SRC_DIR / "catalog.json"
 # the schema version this code expects. it lives inside the database file
 # itself (PRAGMA user_version), so every database knows which shape it has.
 # schema.sql always describes this version.
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 # how to upgrade an existing database, one step at a time.
 # the key is the version you END UP at, the value is the statements to get there.
@@ -195,6 +195,26 @@ MIGRATIONS = {
         "planned_end_at TEXT, "
         "page_size TEXT CHECK (page_size IS NULL OR length(page_size) BETWEEN 1 AND 30), "
         "read_at TEXT NOT NULL)",
+    ),
+    12: (
+        # the website's accounts (RC-37a). only creates tables, so no existing value changes.
+        "CREATE TABLE website_users ("
+        "id INTEGER PRIMARY KEY, "
+        "email TEXT NOT NULL UNIQUE CHECK (length(email) BETWEEN 3 AND 254 AND email = lower(email)), "
+        "password_hash TEXT NOT NULL, "
+        "is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)), "
+        "link_key BLOB NOT NULL CHECK (typeof(link_key) = 'blob' AND length(link_key) = 32), "
+        "created_at TEXT NOT NULL)",
+        "CREATE TABLE website_sessions ("
+        "token_hash TEXT PRIMARY KEY NOT NULL CHECK (length(token_hash) = 64), "
+        "user_id INTEGER NOT NULL REFERENCES website_users(id) ON DELETE CASCADE, "
+        "expires_at TEXT NOT NULL)",
+        "CREATE TABLE website_clicks ("
+        "user_id INTEGER NOT NULL REFERENCES website_users(id) ON DELETE CASCADE, "
+        "auction_id TEXT NOT NULL, "
+        "opened_at TEXT NOT NULL, "
+        "returns_at TEXT NOT NULL, "
+        "PRIMARY KEY (user_id, auction_id))",
     ),
 }
 
@@ -1843,6 +1863,102 @@ def add_page_try(auction_id: str) -> None:
     with closing(get_connection()) as conn:
         conn.execute("UPDATE website_listings SET page_tries = page_tries + 1 WHERE auction_id = ?", (auction_id,))
         conn.commit()
+
+
+# ---- The website's accounts and sessions (RC-37a). Times are stored as UTC texts with whole seconds,
+# so that comparing the texts compares the times.
+
+
+def _seconds_stamp(value: datetime, label: str) -> str:
+    return _aware_utc(value, label).isoformat(timespec="seconds")
+
+
+@contextmanager
+def _account_transaction():
+    """One write transaction for the account tables: all of it is saved, or none of it."""
+    with closing(get_connection()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield conn
+            conn.commit()
+        except BaseException:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+
+def get_website_user(email: str) -> dict | None:
+    """The account's id and password hash, read-only; the database is closed before the slow check starts."""
+    with closing(get_read_only_connection()) as conn:
+        row = conn.execute("SELECT id, password_hash FROM website_users WHERE email = ?", (email,)).fetchone()
+    return None if row is None else dict(row)
+
+
+def add_website_user(email: str, password_hash: str, *, is_admin: bool, link_key: bytes, created_at: datetime) -> None:
+    """Make one account. An email that is already used raises sqlite3.IntegrityError."""
+    stamp = _seconds_stamp(created_at, "created_at")
+    with _account_transaction() as conn:
+        conn.execute(
+            "INSERT INTO website_users (email, password_hash, is_admin, link_key, created_at) VALUES (?,?,?,?,?)",
+            (email, password_hash, int(is_admin), link_key, stamp),
+        )
+
+
+def set_website_password(email: str, password_hash: str) -> bool:
+    """A new password ends every session of the account, in the same transaction. False without such an account."""
+    with _account_transaction() as conn:
+        changed = conn.execute(
+            "UPDATE website_users SET password_hash = ? WHERE email = ?", (password_hash, email)
+        ).rowcount
+        conn.execute(
+            "DELETE FROM website_sessions WHERE user_id IN (SELECT id FROM website_users WHERE email = ?)", (email,)
+        )
+    return bool(changed)
+
+
+def remove_website_user(email: str) -> bool:
+    """Delete an account; its sessions and clicks go with it (ON DELETE CASCADE). False without such an account."""
+    with _account_transaction() as conn:
+        removed = conn.execute("DELETE FROM website_users WHERE email = ?", (email,)).rowcount
+    return bool(removed)
+
+
+def add_website_session(
+    token_hash: str, user_id: int, now: datetime, expires_at: datetime, *, replaces: str | None = None
+) -> None:
+    """
+    Store a new login. In the same transaction, sessions that are over are deleted, and so is the one
+    that the browser had before (replaces), which its new cookie overwrites.
+    """
+    now_stamp, expires_stamp = _seconds_stamp(now, "now"), _seconds_stamp(expires_at, "expires_at")
+    with _account_transaction() as conn:
+        # "token_hash = NULL" matches nothing, so a browser without an earlier session needs no other statement
+        conn.execute("DELETE FROM website_sessions WHERE expires_at <= ? OR token_hash = ?", (now_stamp, replaces))
+        conn.execute(
+            "INSERT INTO website_sessions (token_hash, user_id, expires_at) VALUES (?,?,?)",
+            (token_hash, user_id, expires_stamp),
+        )
+
+
+def delete_website_session(token_hash: str) -> None:
+    """Log one browser out."""
+    with _account_transaction() as conn:
+        conn.execute("DELETE FROM website_sessions WHERE token_hash = ?", (token_hash,))
+
+
+def get_session_user(token_hash: str, now: datetime) -> dict | None:
+    """
+    Who holds this session: id, is_admin, and link_key, or None. It only reads, so visiting a page never
+    writes, and the database is closed before this returns.
+    """
+    now_stamp = _seconds_stamp(now, "now")
+    with closing(get_read_only_connection()) as conn:
+        row = conn.execute(
+            "SELECT u.id, u.is_admin, u.link_key FROM website_sessions s "
+            "JOIN website_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+            (token_hash, now_stamp),
+        ).fetchone()
+    return None if row is None else dict(row)
 
 
 def get_known_listing_urls(urls: Iterable[str]) -> set[str]:
