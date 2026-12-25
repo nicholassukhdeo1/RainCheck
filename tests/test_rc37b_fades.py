@@ -406,7 +406,9 @@ def test_rc37b_c29_with_blocked_storage_the_login_works_and_the_listings_show_at
 def test_rc37b_c29_with_reduced_motion_the_login_works_and_nothing_fades(site, tabs):
     tab = tabs(site, reducedMotion=True)
     tab.log_in()
-    for moment in tab.wait(1000):
+    moments = tab.wait(1000)
+    assert next(m["t"] - moments[0]["t"] for m in moments if m["navigations"]) <= STEP, "it did not leave at once"
+    for moment in moments:
         for level in moment["seen"]["fields"].values():
             assert level in (0, 1), "a field faded"
     left_for_home(tab.navigations)
@@ -446,3 +448,163 @@ def test_rc37b_c56_the_security_policy_names_the_two_new_scripts_and_still_nothi
         policy = dict(part.strip().split(" ", 1) for part in answer.header("content-security-policy").split(";"))
         assert sorted(policy["script-src"].split()) == sorted(every)
         assert policy["connect-src"] == "'self'" and policy["form-action"] == "'self'"
+
+
+# ---------------------------------------------------------------- added after the review
+
+
+def posts(tab):
+    return paths(tab.requests).count(("POST", "/login"))
+
+
+def advance(tab, milliseconds):
+    tab._send({"advance": milliseconds})
+    return tab
+
+
+def assert_ready(tab, line):
+    """The fields can be seen and are empty, the line says `line`, or there is none when it is None."""
+    assert tab.seen["fields"] == {"email": 1, "password": 1}
+    assert tab.seen["values"] == {"email": "", "password": ""}
+    assert tab.seen["lines"] == ([] if line is None else [[line, 1]])
+
+
+def test_rc37b_c24_a_second_submit_while_the_first_is_awaited_sends_nothing(site, tabs):
+    tab = tabs(site)
+    tab._send({"hold": True})
+    tab._send({"type": RIGHT})
+    tab._send({"press": 2})
+    tab._send({"press": True})
+    assert posts(tab) == 1 and tab.navigations == []
+    tab._send({"answer": True})
+    advance(tab, 1000)
+    left_for_home(tab.navigations)
+    assert posts(tab) == 1 and len(sessions_of(site.db)) == 1
+
+
+@pytest.mark.parametrize("reduced", [False, True])
+def test_rc37b_c24_a_second_submit_after_the_answer_and_before_the_page_is_left_sends_nothing(site, tabs, reduced):
+    tab = tabs(site, reducedMotion=reduced)
+    tab.log_in()
+    for _ in range(3):
+        advance(tab, 100)
+        tab._send({"type": RIGHT})
+        tab._send({"press": True})
+    advance(tab, 1000)
+    assert posts(tab) == 1 and len(sessions_of(site.db)) == 1
+    left_for_home(tab.navigations)
+
+
+def test_rc37b_c28_coming_back_from_the_page_cache_shows_empty_fields_that_can_be_sent_again(site, tabs):
+    tab = tabs(site)
+    tab.log_in()
+    advance(tab, 1000)
+    left_for_home(tab.navigations)
+    tab._send({"back": True})
+    assert_ready(tab, None)
+    # nothing that was waiting for the listings to load may speak up on the page that came back
+    advance(tab, 11000)
+    assert_ready(tab, None)
+    tab.log_in()
+    assert posts(tab) == 2, "the form could not be sent again"
+    advance(tab, 1000)
+    assert [(n["url"], n["how"]) for n in tab.navigations] == [(HOME, "replace")] * 2
+
+
+def test_rc37b_c27_a_login_without_an_answer_is_given_up_after_20_s(site, tabs):
+    tab = tabs(site)
+    tab._send({"hold": True})
+    tab.log_in()
+    advance(tab, 19500)
+    assert tab.seen["lines"] == [] and posts(tab) == 1, "it was given up too early"
+    assert tab.seen["fields"] == {"email": 1, "password": 1}
+    advance(tab, 1000)
+    assert_ready(tab, NO_ANSWER_LINE)
+    assert tab.navigations == []
+    tab._send({"hold": False})
+    assert_logs_in(tab)
+    assert posts(tab) == 2
+
+
+def assert_no_answer_then_works(tab):
+    advance(tab, 1000)
+    assert_ready(tab, NO_ANSWER_LINE)
+    assert tab.navigations == []
+    assert_logs_in(tab)
+
+
+def test_rc37b_c27_a_503_shows_no_answer(site, tabs):
+    tab = tabs(site)
+    away = site.db.with_suffix(".away")
+    site.db.rename(away)
+    try:
+        assert login(site.port).status == 503
+        tab.log_in()
+        advance(tab, 1000)
+    finally:
+        away.replace(site.db)
+    assert_no_answer_then_works(tab)
+
+
+# the second is shaped like the server's own error page, which has lines of its own
+@pytest.mark.parametrize("body", ["", "<!doctype html><html><body><h1>Error</h1><p>Error code: 500</p></body></html>"])
+def test_rc37b_c27_a_500_shows_no_answer_and_never_an_empty_line(site, tabs, body):
+    tab = tabs(site)
+    tab._send({"instead": {"status": 500, "body": body}})
+    tab.log_in()
+    assert_no_answer_then_works(tab)
+
+
+@pytest.mark.parametrize("reduced", [False, True])
+def test_rc37b_c26_if_the_listings_have_not_come_10_s_after_the_fade_the_fields_come_back(site, tabs, reduced):
+    tab = tabs(site, reducedMotion=reduced)
+    tab.log_in()
+    if not reduced:
+        advance(tab, 300)
+        assert tab.seen["values"] == RIGHT, "the words are gone before they have faded out"
+    for _ in range(100):
+        if tab.navigations:
+            break
+        advance(tab, STEP)
+    left_for_home(tab.navigations)
+    assert tab.seen["values"] == {"email": "", "password": ""}, "the form is emptied when the fade is over"
+    note = tab.moment["session"]
+    assert note
+    advance(tab, 9500)
+    assert tab.seen["lines"] == [] and tab.moment["session"] == note, "given up too early"
+    assert set(tab.seen["fields"].values()) == ({1} if reduced else {0})
+    advance(tab, 1000)
+    assert_ready(tab, NO_ANSWER_LINE)
+    assert tab.moment["session"] == {}, "the next page opened in this tab would fade"
+    tab.log_in()
+    advance(tab, 1000)
+    assert posts(tab) == 2
+    assert [(n["url"], n["how"]) for n in tab.navigations] == [(HOME, "replace")] * 2
+
+
+# ---------------------------------------------------------------- the line is read out
+
+
+def alerts(document):
+    return [node.text for node in document.walk() if node.attrs.get("role") == "alert"]
+
+
+def test_rc37b_c27_the_servers_line_is_an_alert_and_a_page_without_a_line_has_none(site):
+    assert alerts(site.get("/", cookie=None).document) == []
+    refused = login(site.port, password=WRONG)
+    assert refused.status == 401 and alerts(refused.document) == [WRONG_LINE]
+    for _ in range(30):
+        refused = login(site.port, password=WRONG)
+        if refused.status == 429:
+            break
+    assert refused.status == 429 and alerts(refused.document) == [TOO_MANY_LINE]
+
+
+@pytest.mark.parametrize("how, line", [({"offline": True}, NO_ANSWER_LINE), ({}, WRONG_LINE)])
+def test_rc37b_c27_the_scripts_line_is_an_alert(site, tabs, how, line):
+    tab = tabs(site)
+    assert alerts(tab.document) == []
+    tab._send(how)
+    tab.log_in(BAD)
+    advance(tab, 500)
+    assert alerts(tab.document) == [line]

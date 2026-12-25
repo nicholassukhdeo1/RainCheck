@@ -7,7 +7,9 @@
 // url (RC-35b) is the page's address; where the script sends the browser is recorded in navigations, and nothing loads.
 // RC-37b: session is sessionStorage (a dictionary or "blocked"), reducedMotion answers matchMedia, and noScripts
 // leaves every script unrun. A step or a command may be {type: {email, password}}, {press: true} (the form's button),
-// {offline: true or false}, {load: [photo numbers]} or {fail: [photo numbers]}. A form that the script does not stop
+// {offline: true or false}, {press: 2} (twice before any answer; a disabled button does nothing), {hold: true or false}
+// (requests made while true wait, until {answer: true} sends them or the script gives them up), {instead: {status, body}}
+// (what the next request gets, in place of the server's answer), {load: [photo numbers]} or {fail: [photo numbers]}. A form that the script does not stop
 // is recorded in navigations with how "form". With fade: true the stylesheet's opacity, visibility, transitions, and
 // animations are followed on the fake clock, photos are on their way until a step answers them, the window's load
 // event waits for them, and each moment also has seen (how much of each part can be seen, 0 to 1) and t.
@@ -289,6 +291,7 @@ function askToSubmit(form, submitter) {
   if (dispatch(form, "submit", { submitter }) !== false) sendForm(form);
 }
 function press(button) {
+  if (button.disabled) return;
   if (dispatch(button, "click") !== false && button.form && button.type !== "button") askToSubmit(button.form, button);
 }
 Object.assign(Element.prototype, {
@@ -692,7 +695,8 @@ const requests = [];
 const windowTarget = new Target();
 
 // ---- requests that really reach the test server
-let pending = 0, offline = false;
+let pending = 0, offline = false, holding = false, instead = null;
+let held = [];
 let cookie = live ? input.live.cookie || "" : "";
 function ask(url, method, headers, body) {
   const target = new URL(url, "http://127.0.0.1:8734/");
@@ -729,6 +733,19 @@ const liveFetch = async (url, options = {}) => {
   const method = (options.method || "GET").toUpperCase();
   requests.push({ url: String(url), method });
   if (offline) throw new TypeError("Failed to fetch");
+  if (instead) {
+    const { status, body: page } = instead;
+    instead = null;
+    return { ok: status < 300, status, type: "basic", redirected: false, headers: { get: () => null },
+      text: async () => page, json: async () => JSON.parse(page) };
+  }
+  if (holding) await new Promise((resolve, reject) => {
+    held.push(resolve);
+    if (options.signal) options.signal.addEventListener("abort", () => {
+      held = held.filter(other => other !== resolve);
+      reject(new DOMException("This operation was aborted", "AbortError"));
+    });
+  });
   const [body, type] = encoded(options.body);
   const headers = { ...(type ? { "content-type": type } : {}), ...Object.fromEntries(new Headers(options.headers || {})) };
   let answer = await ask(String(url), method, headers, body);
@@ -814,7 +831,13 @@ const sandbox = {
   performance: { now: () => now - input.now },
   fetch: (url, options) => { requests.push({ url: String(url), method: (options && options.method) || "GET" }); return new Promise(() => {}); },
   XMLHttpRequest: class { open(method, url) { requests.push({ url: String(url), method }); } send() {} setRequestHeader() {} addEventListener() {} },
-  AbortController, DOMParser: class {
+  AbortController, DOMException, AbortSignal: {
+    timeout: milliseconds => {
+      const control = new AbortController();
+      addTimer(() => control.abort(), milliseconds, false, []);
+      return control.signal;
+    },
+  }, DOMParser: class {
     parseFromString(html) {
       const holder = new Element("#holder");
       parseInto(holder, String(html));
@@ -951,6 +974,9 @@ function act(step) {
   if (step.choose !== undefined) choose(step.choose);
   if (step.back) pageShow(true);
   if (step.offline !== undefined) offline = step.offline;
+  if (step.hold !== undefined) holding = step.hold;
+  if (step.instead) instead = step.instead;
+  if (step.answer) held.splice(0).forEach(resolve => resolve());
   if (step.type) for (const [name, words] of Object.entries(step.type)) {
     const field = documentElement.querySelectorAll("input").find(i => i.name === name);
     if (!field) throw new Error("the page has no field " + name);
@@ -961,7 +987,7 @@ function act(step) {
   if (step.press) {
     const button = documentElement.querySelectorAll("form button").find(b => b.type !== "button");
     if (!button) throw new Error("the form has no button");
-    press(button);
+    for (let times = 0; times < Number(step.press); times++) press(button);
   }
   for (const [numbers, width] of [[step.load, 122], [step.fail, 0]]) for (const number of numbers || [])
     answerPhoto(photos[number], width);
