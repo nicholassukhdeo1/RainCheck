@@ -1273,7 +1273,8 @@ def test_rc37a_c56_the_security_policy_differs_only_in_form_action(site_with_acc
             "default-src", "style-src", "script-src", "img-src", "connect-src", "frame-ancestors", "base-uri",
             "form-action",
         }
-        assert policy["form-action"] == "'self'"
+        # RC-37c: a normal user's form is answered by a redirect to Yahoo
+        assert policy["form-action"] == "'self' https://auctions.yahoo.co.jp https://paypayfleamarket.yahoo.co.jp"
         assert policy["default-src"] == "'none'" and policy["connect-src"] == "'self'"
         assert policy["frame-ancestors"] == "'none'" and policy["base-uri"] == "'none'"
         assert sorted(policy["img-src"].split()) == ["'self'", "https://auc-pctr.c.yimg.jp"]  # D137

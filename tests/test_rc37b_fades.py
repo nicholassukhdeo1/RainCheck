@@ -447,7 +447,9 @@ def test_rc37b_c56_the_security_policy_names_the_two_new_scripts_and_still_nothi
     for answer in (outside, listings, sold, login(site.port, password=WRONG), login(site.port)):
         policy = dict(part.strip().split(" ", 1) for part in answer.header("content-security-policy").split(";"))
         assert sorted(policy["script-src"].split()) == sorted(every)
-        assert policy["connect-src"] == "'self'" and policy["form-action"] == "'self'"
+        # RC-37c added Yahoo's two hosts, where a normal user's form is redirected
+        assert policy["connect-src"] == "'self'"
+        assert policy["form-action"] == "'self' https://auctions.yahoo.co.jp https://paypayfleamarket.yahoo.co.jp"
 
 
 # ---------------------------------------------------------------- added after the review

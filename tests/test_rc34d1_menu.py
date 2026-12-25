@@ -423,7 +423,9 @@ def test_rc34d_c17_the_score_appears_nowhere_in_the_visible_text(served, choice)
 
 POLICY = (
     "default-src 'none'; style-src {style}; script-src {script}; img-src https://auc-pctr.c.yimg.jp 'self'; "
-    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+    # RC-37c: a normal user's form is answered by a redirect to Yahoo
+    "form-action 'self' https://auctions.yahoo.co.jp https://paypayfleamarket.yahoo.co.jp"
 )
 
 
