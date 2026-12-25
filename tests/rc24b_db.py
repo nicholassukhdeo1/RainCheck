@@ -19,6 +19,9 @@ WEBSITE_TABLES = ("website_listings", "website_first_added", "website_state", "w
 # version 12 (RC-37a)
 ACCOUNT_TABLES = ("website_users", "website_sessions", "website_clicks")
 WEBSITE_TABLES += ACCOUNT_TABLES
+# version 13 (RC-38a)
+CODE_TABLES = ("website_codes", "website_requests")
+WEBSITE_TABLES += CODE_TABLES
 ALL_TABLES = OLD_TABLES + WATCH_TABLES + WEBSITE_TABLES
 
 AUCTION = "https://auctions.yahoo.co.jp/jp/auction/"

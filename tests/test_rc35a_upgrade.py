@@ -1,4 +1,4 @@
-"""RC-35a criteria 1 and 2: schema version 12, and the copy that goes to AWS.
+"""RC-35a criteria 1 and 2: schema version 13, and the copy that goes to AWS.
 
 The version 10 database is the frozen version 9 one with version 10's table written out here,
 never anything from src/.
@@ -13,14 +13,14 @@ import pytest
 import db
 from conftest import assert_db_is_temp
 from dbhelpers import rows, user_version
-from rc24b_db import ACCOUNT_TABLES, OLD_TABLES, WATCH_TABLES, dump_tables, table_names, table_shape
+from rc24b_db import ACCOUNT_TABLES, CODE_TABLES, OLD_TABLES, WATCH_TABLES, dump_tables, table_names, table_shape
 from test_rc24b_upgrade import _run_db_script, _upgrade_section
 from test_rc34e2_upgrade import build_v9_database
 
 ROOT = Path(__file__).resolve().parent.parent
 # website_listings gains a column, so it is compared by its old columns
 UNCHANGED = OLD_TABLES + WATCH_TABLES + ("website_first_added", "website_state", "website_sellers", "website_sizes")
-ALL = UNCHANGED + ("website_listings", "website_sold") + ACCOUNT_TABLES
+ALL = UNCHANGED + ("website_listings", "website_sold") + ACCOUNT_TABLES + CODE_TABLES
 V10_LISTING = (
     "yahoo_brand_id", "auction_id", "url", "title", "price_yen", "image_url", "end_time", "seller_id",
     "seller_rating", "read_at", "missing", "bid_count",
@@ -54,15 +54,15 @@ def old_values(path):
     return dump_tables(path, UNCHANGED), listings
 
 
-def test_rc35a_c01_the_code_and_the_schema_file_are_at_version_12():
-    assert db.SCHEMA_VERSION == 12
-    assert sorted(db.MIGRATIONS) == list(range(1, 13))
+def test_rc35a_c01_the_code_and_the_schema_file_are_at_version_13():
+    assert db.SCHEMA_VERSION == 13
+    assert sorted(db.MIGRATIONS) == list(range(1, 14))
     first_line = (ROOT / "src" / "schema.sql").read_text(encoding="utf-8").splitlines()[0]
-    assert first_line == "-- Schema version 12 (PRAGMA user_version = 12)."
+    assert first_line == "-- Schema version 13 (PRAGMA user_version = 13)."
 
 
 @pytest.mark.parametrize("build, version", [(build_v9_database, 9), (build_v10_database, 10)], ids=["v9", "v10"])
-def test_rc35a_c01_an_older_database_reaches_11_with_every_value_unchanged(build, version, db_path, capsys):
+def test_rc35a_c01_an_older_database_reaches_13_with_every_value_unchanged(build, version, db_path, capsys):
     build(db_path)
     unchanged = tuple(table for table in UNCHANGED if table in table_names(db_path))
     before = dump_tables(db_path, unchanged)
@@ -73,8 +73,8 @@ def test_rc35a_c01_an_older_database_reaches_11_with_every_value_unchanged(build
 
     db.init_db()
 
-    assert f"Migrated database at {db_path} from schema version {version} to 12." in capsys.readouterr().out
-    assert user_version(db_path) == 12
+    assert f"Migrated database at {db_path} from schema version {version} to 13." in capsys.readouterr().out
+    assert user_version(db_path) == 13
     assert dump_tables(db_path, unchanged) == before
     assert rows(db_path, f"SELECT {', '.join(V10_LISTING)} FROM website_listings ORDER BY auction_id") == listings
     assert {table: table_shape(db_path, table) for table in unchanged} == shapes
@@ -91,7 +91,7 @@ def test_rc35a_c01_a_migrated_database_has_the_shape_of_a_fresh_one(db_path, tmp
     fresh = tmp_path / "fresh_reference.db"
     monkeypatch.setenv("RAINCHECK_DB_PATH", str(fresh))
     db.init_db()
-    assert user_version(fresh) == user_version(db_path) == 12
+    assert user_version(fresh) == user_version(db_path) == 13
     assert table_names(fresh) == table_names(db_path) == set(ALL)
     for table in ALL:
         assert table_shape(db_path, table) == table_shape(fresh, table), table
@@ -148,7 +148,7 @@ def test_rc35a_c01_a_second_run_changes_nothing(build, db_path, capsys):
     if build:
         build(db_path)
     db.init_db()
-    assert user_version(db_path) == 12
+    assert user_version(db_path) == 13
     before = dump_tables(db_path, ALL)
     schema = rows(db_path, "SELECT name, sql FROM sqlite_master ORDER BY name")
     capsys.readouterr()
@@ -156,7 +156,7 @@ def test_rc35a_c01_a_second_run_changes_nothing(build, db_path, capsys):
     db.init_db()
 
     assert "Migrated database" not in capsys.readouterr().out
-    assert user_version(db_path) == 12
+    assert user_version(db_path) == 13
     assert dump_tables(db_path, ALL) == before
     assert rows(db_path, "SELECT name, sql FROM sqlite_master ORDER BY name") == schema
 
@@ -179,7 +179,7 @@ def test_rc35a_c01_a_failing_migration_11_leaves_version_10_untouched(db_path, m
 
 def test_rc35a_c01_the_new_code_refuses_a_version_10_database(db_path):
     build_v10_database(db_path)
-    with pytest.raises(db.SchemaVersionError, match="expects version 12"):
+    with pytest.raises(db.SchemaVersionError, match="expects version 13"):
         db.get_connection().close()
     assert user_version(db_path) == 10
 
@@ -196,7 +196,7 @@ def test_rc35a_c01_rehearsal_of_the_macs_upgrade_from_version_10(tmp_path):
     result = _run_db_script(working)
 
     assert result.returncode == 0, result.stderr
-    assert "from schema version 10 to 12." in result.stdout
+    assert "from schema version 10 to 13." in result.stdout
     assert old_values(working) == old_values(original)
     assert rows(working, "SELECT COUNT(*) FROM website_sold") == [(0,)]
     assert original.read_bytes() == original_bytes
@@ -204,7 +204,7 @@ def test_rc35a_c01_rehearsal_of_the_macs_upgrade_from_version_10(tmp_path):
 
 def test_rc35a_c01_the_upgrade_section_names_the_step_to_11_and_what_to_check():
     section = _upgrade_section()  # the README's section for the current version
-    for needle in ("from schema version 10 to 12.", "website_sold", "page_tries"):
+    for needle in ("from schema version 12 to 13.", "website_sold", "page_tries"):
         assert needle in section, needle
 
 

@@ -12,7 +12,7 @@ import pytest
 import db
 from conftest import assert_db_is_temp
 from dbhelpers import rows, user_version
-from rc24b_db import ACCOUNT_TABLES, OLD_TABLES, WATCH_TABLES, dump_tables, table_names, table_shape
+from rc24b_db import ACCOUNT_TABLES, CODE_TABLES, OLD_TABLES, WATCH_TABLES, dump_tables, table_names, table_shape
 from rc34_helpers import (  # noqa: F401
     DAY1, DAY2, KAPITAL, RICK, SELLER_ID, UNDERCOVER, break_table, default_pages, item, listing_rows, page_of, query,
     repair, site,
@@ -28,7 +28,7 @@ OLD_LISTING = (
     "seller_id", "seller_rating", "read_at", "missing",
 )
 KEPT = OLD_TABLES + WATCH_TABLES + ("website_first_added", "website_state")
-ALL = KEPT + ("website_listings", "website_sellers", "website_sizes", "website_sold") + ACCOUNT_TABLES
+ALL = KEPT + ("website_listings", "website_sellers", "website_sizes", "website_sold") + ACCOUNT_TABLES + CODE_TABLES
 
 
 @pytest.fixture
@@ -78,14 +78,14 @@ def test_rc34d_c1_the_frozen_version_8_schema_is_unchanged():
     assert hashlib.sha256(SCHEMA_V8_PATH.read_bytes()).hexdigest() == SCHEMA_V8_SHA256
 
 
-def test_rc34d_c1_the_code_and_the_schema_file_are_at_version_12():
-    assert db.SCHEMA_VERSION == 12
-    assert sorted(db.MIGRATIONS) == list(range(1, 13))
+def test_rc34d_c1_the_code_and_the_schema_file_are_at_version_13():
+    assert db.SCHEMA_VERSION == 13
+    assert sorted(db.MIGRATIONS) == list(range(1, 14))
     first_line = (ROOT / "src" / "schema.sql").read_text(encoding="utf-8").splitlines()[0]
-    assert first_line == "-- Schema version 12 (PRAGMA user_version = 12)."
+    assert first_line == "-- Schema version 13 (PRAGMA user_version = 13)."
 
 
-def test_rc34d_c1_a_version_8_database_reaches_11_with_every_value_unchanged(db_path, capsys):
+def test_rc34d_c1_a_version_8_database_reaches_13_with_every_value_unchanged(db_path, capsys):
     build_v8_database(db_path)
     before = old_values(db_path)
     assert len(before[1]) == 2 and before[0]["watch_emailed_listings"]
@@ -93,8 +93,8 @@ def test_rc34d_c1_a_version_8_database_reaches_11_with_every_value_unchanged(db_
 
     db.init_db()
 
-    assert f"Migrated database at {db_path} from schema version 8 to 12." in capsys.readouterr().out
-    assert user_version(db_path) == 12
+    assert f"Migrated database at {db_path} from schema version 8 to 13." in capsys.readouterr().out
+    assert user_version(db_path) == 13
     assert old_values(db_path) == before
     assert rows(db_path, "SELECT bid_count FROM website_listings") == [(None,), (None,)]
     assert rows(db_path, "SELECT COUNT(*) FROM website_sellers") == [(0,)]
@@ -109,7 +109,7 @@ def test_rc34d_c1_a_migrated_database_has_the_shape_of_a_fresh_one(db_path, tmp_
     fresh = tmp_path / "fresh_reference.db"
     monkeypatch.setenv("RAINCHECK_DB_PATH", str(fresh))
     db.init_db()
-    assert user_version(fresh) == user_version(db_path) == 12
+    assert user_version(fresh) == user_version(db_path) == 13
     assert table_names(fresh) == table_names(db_path) == set(ALL)
     for table in ALL:
         assert table_shape(db_path, table) == table_shape(fresh, table), table
@@ -167,7 +167,7 @@ def test_rc34d_c1_a_second_run_changes_nothing(build, db_path, capsys):
     db.init_db()
 
     assert "Migrated database" not in capsys.readouterr().out
-    assert user_version(db_path) == 12
+    assert user_version(db_path) == 13
     assert dump_tables(db_path, ALL) == before
     assert rows(db_path, "SELECT name, sql FROM sqlite_master ORDER BY name") == schema
 
@@ -190,7 +190,7 @@ def test_rc34d_c1_a_failing_migration_9_leaves_version_8_untouched(db_path, monk
 
 def test_rc34d_c1_the_new_code_refuses_a_version_8_database(db_path):
     build_v8_database(db_path)
-    with pytest.raises(db.SchemaVersionError, match="expects version 12"):
+    with pytest.raises(db.SchemaVersionError, match="expects version 13"):
         db.get_connection().close()
     assert user_version(db_path) == 8
 
