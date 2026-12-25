@@ -76,6 +76,19 @@ def click_returns_at(end_time: datetime | None, read_at: datetime) -> datetime:
     return end_time + EXPIRY_GRACE
 
 
+def opening_returns_at(end_time: datetime | None, read_at: datetime, now: datetime) -> datetime | None:
+    """
+    When a click spent now comes back, or None when the listing has left the page.
+
+    Nothing may have read the listing for so long that the rule's moment has passed, and such a click would
+    open the listing for free. Then the rule counts from the opening instead.
+    """
+    returns_at = click_returns_at(end_time, read_at)
+    if returns_at <= now:
+        returns_at = click_returns_at(end_time, now)
+    return returns_at if returns_at > now else None
+
+
 @dataclass(frozen=True)
 class RowChanges:
     """Rows are named by (brand ID, auction ID). Apply in this order, so a delete wins."""
@@ -742,7 +755,7 @@ def _menu_line(choices: dict, chosen: str, link: str) -> str:
         f'<option value="{value}"{" selected" if value == chosen else ""}>{words}</option>'
         for value, words in choices.items()
     )
-    return f'<p class="top"><label>order <select autocomplete="off">{options}</select></label>{link}</p>'
+    return f'<p class="top"><label>order <select name="order" autocomplete="off">{options}</select></label>{link}</p>'
 
 
 # the script sorts by the value; "ending" is the order the listings are sent in

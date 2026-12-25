@@ -337,3 +337,132 @@ def test_rc37c_c47_four_held_clicks_show_as_0_and_lose_nothing(served, user):
     assert open_thing(served, others[3]).status == 403
     for thing in others[:3]:
         spent(served, thing)
+
+
+# ---------------------------------------------------------------- added after the review: counting from the opening
+
+
+@pytest.mark.parametrize("end, read_ago, days", [
+    (None, 8, 7), (datetime(2099, 1, 1, tzinfo=timezone.utc), 31, 30),
+], ids=["no end time", "an end in 2099"])
+def test_rc37c_c45_a_listing_not_read_for_long_counts_from_the_opening(served, user, end, read_ago, days):
+    listed = [Thing(number, end=end, read_at=NOON - read_ago * DAY) for number in (1, 2, 3, 4)]
+    put(served, *listed)
+    wanted = stamp(NOON + days * DAY)
+    for left, thing in zip((2, 1, 0), listed):
+        spent(served, thing)
+        assert clicks(served.db, user)[thing.auction_id]["returns_at"] == wanted
+        assert status(served)["clicks"] == left
+    refused = open_thing(served, listed[3])
+    assert (refused.status, refused.header("location")) == (403, "")
+    assert len(status(served)["opened"]) == 3
+    # opening again is free, and moves nothing
+    at(served, NOON + DAY)
+    spent(served, listed[0])
+    assert {found["returns_at"] for found in clicks(served.db, user).values()} == {wanted}
+    at(served, NOON + days * DAY - timedelta(seconds=1))
+    assert status(served)["clicks"] == 0
+    at(served, NOON + days * DAY)
+    assert status(served)["clicks"] == 3 and status(served)["opened"] == {}
+
+
+def moved_just_before_spending(served, monkeypatch, thing, end):
+    """A check saves a new end time after the server has looked at the listing and before it spends the click."""
+    import db
+
+    real, saves = db.spend_click, []
+
+    def spend(*args, **kwargs):
+        if not saves:
+            saves.append(end)
+            check_save(served, read_of(VISVIM, served.clock.now, passing=[listing_read(thing.auction_id, end=end)]))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(db, "spend_click", spend)
+    return saves
+
+
+def test_rc37c_c42_an_end_moved_while_the_click_is_spent_is_not_missed(served, user, monkeypatch):
+    at(served, NOON - 30 * MINUTE)
+    one = one_ending_at(served, NOON)
+    put(served, one)
+    saves = moved_just_before_spending(served, monkeypatch, one, NOON + 20 * MINUTE)
+    spent(served, one)
+    assert saves, "the save did not happen between the two"
+    assert clicks(served.db, user)[one.auction_id]["returns_at"] == stamp(NOON + 35 * MINUTE)
+    at(served, NOON + 34 * MINUTE)
+    assert held(served) == {one.auction_id}
+
+
+def test_rc37c_c38_a_listing_found_to_have_ended_while_the_click_is_spent_costs_nothing(served, user, monkeypatch):
+    one = one_ending_at(served, NOON + DAY)
+    put(served, one)
+    saves = moved_just_before_spending(served, monkeypatch, one, NOON - 60 * MINUTE)
+    answer = open_thing(served, one)
+    assert saves and (answer.status, answer.header("location")) == (404, "")
+    assert clicks(served.db) == {}
+
+
+# ---------------------------------------------------------------- opening_returns_at
+
+
+SECOND = timedelta(seconds=1)
+FAR = datetime(2099, 1, 1, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("end, read_at, wanted", [
+    # as long as the saves' rule gives a later moment, that is the one
+    (NOON + DAY, NOON - DAY, NOON + DAY + 15 * MINUTE),
+    (None, NOON - DAY, NOON + 6 * DAY),
+    (None, NOON - 7 * DAY + SECOND, NOON + SECOND),
+    (FAR, NOON - DAY, NOON + 29 * DAY),
+    (FAR, NOON - 30 * DAY + SECOND, NOON + SECOND),
+    # it has passed, also when it is this very moment: count from the opening
+    (None, NOON - 7 * DAY, NOON + 7 * DAY),
+    (None, NOON - 400 * DAY, NOON + 7 * DAY),
+    (FAR, NOON - 30 * DAY, NOON + 30 * DAY),
+    (FAR, NOON - 400 * DAY, NOON + 30 * DAY),
+    # the end only looked wrong from the old read; from now it is believable
+    (NOON + 2 * DAY, NOON - 40 * DAY, NOON + 2 * DAY + 15 * MINUTE),
+    # within the 15 minutes after the end, the listing is still on the page
+    (NOON - 10 * MINUTE, NOON - DAY, NOON + 5 * MINUTE),
+    (NOON - 15 * MINUTE + SECOND, NOON - DAY, NOON + SECOND),
+    # and after them it has left
+    (NOON - 15 * MINUTE, NOON - DAY, None),
+    (NOON - DAY, NOON - 2 * DAY, None),
+    (NOON - 60 * MINUTE, NOON - 40 * DAY, None),
+])
+def test_rc37c_c45_the_rule_for_an_opening(end, read_at, wanted):
+    from watch import website
+
+    assert website.opening_returns_at(end, read_at, NOON) == wanted
+
+
+def test_rc37c_c42_spending_works_the_moment_out_from_the_row_the_page_shows(served, user):
+    import db
+
+    # found by two brands: the one that found it beats the one that did not, though that one was read later
+    found = Thing(1, end=NOON + DAY, read_at=NOON - 3 * MINUTE)
+    lost = Thing(1, brand="999999", end=NOON + 2 * DAY, read_at=NOON - MINUTE, missing=1)
+    put(served, found, lost)
+    asked = []
+
+    def rule(end_time, read_at, now):
+        asked.append((end_time, read_at, now))
+        return NOON + 3 * DAY
+
+    assert db.spend_click(user, found.auction_id, NOON, 3, returns_at=rule) == "opened"
+    assert asked == [(NOON + DAY, NOON - 3 * MINUTE, NOON)]
+    assert all(moment.utcoffset() is not None for moment in asked[0])
+    assert clicks(served.db, user)[found.auction_id]["returns_at"] == stamp(NOON + 3 * DAY)
+
+
+def test_rc37c_c38_spending_on_a_listing_that_the_rule_says_has_left_writes_nothing(served, user):
+    import db
+
+    one = Thing(1, end=None)
+    put(served, one)
+    before = everything(served.db)
+    outcome = db.spend_click(user, one.auction_id, NOON, 3, returns_at=lambda end_time, read_at, now: None)
+    assert outcome == "gone" and everything(served.db) == before
+

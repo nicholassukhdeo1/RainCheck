@@ -489,14 +489,13 @@ class _Handler(BaseHTTPRequestHandler):
             found = website.find_listing(db.get_website_rows(), now=now, link_key=user["link_key"], wanted=wanted)
             address = None
             if found is not None:
-                end, row = found
+                _, row = found
                 # only an address that passes the checks that the admin's links pass
                 address = (
                     listing_images.safe_listing_url(row["url"]) if what == "photo" else website.seller_address(row)
                 )
             outcome = "gone" if address is None else db.spend_click(
-                user["id"], row["auction_id"],
-                website.click_returns_at(end, dt.datetime.fromisoformat(row["read_at"])), now, CLICK_LIMIT,
+                user["id"], row["auction_id"], now, CLICK_LIMIT, returns_at=website.opening_returns_at,
             )
         except Exception as error:
             self._log_failure("could not open a listing", error)

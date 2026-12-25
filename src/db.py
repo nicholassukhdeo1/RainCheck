@@ -1988,15 +1988,17 @@ def get_session_user(token_hash: str, now: datetime) -> dict | None:
 # ---- The clicks of normal users (RC-37c). A click is held while the current time is before returns_at.
 
 
-def spend_click(user_id: int, auction_id: str, returns_at: datetime, now: datetime, limit: int) -> str:
+def spend_click(user_id: int, auction_id: str, now: datetime, limit: int, *, returns_at) -> str:
     """
-    Open one listing for a user: "opened", "none_left", or "gone" when it left website_listings meanwhile.
+    Open one listing for a user: "opened", "none_left", or "gone" when it has left the page.
+
+    returns_at(end_time, read_at, now) is the rule for when the click comes back, and gives None for a listing
+    that has left the page. It is asked here, under the lock, so that a save cannot move the end in between.
 
     Counting and writing happen under one write lock (BEGIN IMMEDIATE), so two requests at the same moment
     cannot both take the last click. A listing that is already held costs nothing.
     """
     now_stamp = _seconds_stamp(now, "now")
-    returns_stamp = _seconds_stamp(returns_at, "returns_at")
     with _account_transaction() as conn:
         # rows that came back more than a day ago can never be held again, so they are of no more use
         conn.execute(
@@ -2010,8 +2012,22 @@ def spend_click(user_id: int, auction_id: str, returns_at: datetime, now: dateti
         }
         if auction_id in held:
             return "opened"
-        if conn.execute("SELECT 1 FROM website_listings WHERE auction_id = ?", (auction_id,)).fetchone() is None:
+        rows = conn.execute(
+            "SELECT end_time, read_at, missing FROM website_listings WHERE auction_id = ? ORDER BY rowid",
+            (auction_id,),
+        ).fetchall()
+        if not rows:
             return "gone"
+        # the row that the page shows: a brand that found it beats one that did not, then the later read
+        row = sorted(rows, key=lambda row: (not row["missing"], datetime.fromisoformat(row["read_at"])))[-1]
+        end = None if row["end_time"] is None else datetime.fromisoformat(row["end_time"])
+        returns = returns_at(end, datetime.fromisoformat(row["read_at"]), now)
+        if returns is None:
+            return "gone"
+        # times are stored in whole seconds, and a click must be held for at least the rest of this one
+        returns_stamp = max(
+            _seconds_stamp(returns, "returns_at"), _seconds_stamp(now + timedelta(seconds=1), "now")
+        )
         if len(held) >= limit:
             return "none_left"
         # REPLACE, because a row of this listing whose click has come back may still be there

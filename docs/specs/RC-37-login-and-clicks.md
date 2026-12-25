@@ -459,9 +459,10 @@ Production goes from 5 to 12 in one run when AWS returns, and its website tables
 - `db.get_session_user(token_hash, now) -> dict | None` gives `id`, `is_admin`, and `link_key`, read-only, and closes the database before it returns.
 - `website.click_returns_at(end_time, read_at) -> datetime` is the one place for the rule of the table above.
   `WebsiteRow` offers it for its own values, so that `db._apply_website_changes` can store it without importing the rules.
+- `website.opening_returns_at(end_time, read_at, now)` is the same rule for a click spent now: it counts from `now` when the moment from `read_at` has passed, and gives None for a listing that has left the page.
 - `db._apply_website_changes` sets `returns_at` for each saved row's auction, on clicks that came back at most a day before the read.
 - `db._delete_auction` also deletes the clicks on that auction, so `save_website_sold` and `delete_website_listing` both do.
-- `db.spend_click(user_id, auction_id, returns_at, now, limit) -> "opened" | "none_left" | "gone"` counts and writes under one write lock.
+- `db.spend_click(user_id, auction_id, now, limit, *, returns_at) -> "opened" | "none_left" | "gone"` reads the listing, counts, and writes under one write lock; `returns_at` is `website.opening_returns_at`.
   `gone` means that the listing left `website_listings` meanwhile.
 - `db.get_clicks(user_id, now) -> list[str]` gives the auction IDs of the held clicks.
 - `website.page_html` and `website.listings_html` get an optional argument for a normal user's clicks.

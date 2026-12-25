@@ -10,8 +10,11 @@ Names and shapes that the spec leaves open, fixed here for the implementer:
 - `/status` for a normal user adds `clicks`, the number left, and `opened`, an object:
   {reference: {"name": the seller's full name or null, "title": the full original title}}, only for listings that
   are on the page and whose click is held. The admin's `/status` keeps its four keys.
-- `db.spend_click(user_id, auction_id, returns_at, now, limit)` takes aware datetimes.
-- `website.click_returns_at(end_time, read_at)` takes aware datetimes, `end_time` also None.
+- `db.spend_click(user_id, auction_id, now, limit, *, returns_at)`: `returns_at(end_time, read_at, now)` is called with
+  aware datetimes (`end_time` may be None) for the row that the page would show, and gives the moment, or None when
+  the listing has left the page, which makes the outcome "gone".
+- `website.click_returns_at(end_time, read_at)`, for the saves, and `website.opening_returns_at(end_time, read_at, now)`,
+  for an opening, take aware datetimes, `end_time` also None.
 
 Every account, seller, title, and auction ID here is made up: the repository is public.
 """
