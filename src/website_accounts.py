@@ -1,7 +1,8 @@
 """The website's accounts (RC-37a): password hashes, checking a login, and the command that makes accounts.
 
 Run on the Mac, from the main checkout:
-    python src/website_accounts.py add <email> --admin    make an account; asks for the password twice
+    python src/website_accounts.py add <email> --admin    make an account without a limit; asks for the password twice
+    python src/website_accounts.py add <email>            make a normal account, with a limit of clicks (RC-37c)
     python src/website_accounts.py password <email>       change its password, which also logs it out everywhere
     python src/website_accounts.py remove <email>         delete it
 
@@ -24,6 +25,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 import db
+from watch.website import CLICK_LIMIT
 
 # about 0.17 seconds and 128 MB a check: unnoticed once a month, slow for someone who guesses.
 # they are written into each hash, so they can be raised later without breaking old passwords
@@ -120,9 +122,6 @@ def _new_password() -> str:
 
 def _run(args) -> str:
     """Do what was asked and return the line to print."""
-    if args.command == "add" and not args.admin:
-        # a normal account would have no limit of clicks until RC-37c
-        raise _Refused("only admin accounts can be made yet, so add --admin. Normal accounts come with RC-37c.")
     email = normal_email(args.email)
     shortest, longest = EMAIL_LENGTHS
     if not shortest <= len(email) <= longest:
@@ -136,10 +135,12 @@ def _run(args) -> str:
         if exists:
             raise _Refused("there is already an account with that email.")
         db.add_website_user(
-            email, hash_password(_new_password()), is_admin=True, link_key=secrets.token_bytes(32),
+            email, hash_password(_new_password()), is_admin=args.admin, link_key=secrets.token_bytes(32),
             created_at=dt.datetime.now(dt.timezone.utc),
         )
-        return "Added the admin account."
+        if args.admin:
+            return "Added the admin account."
+        return f"Added a normal account. It can have {CLICK_LIMIT} listings open at a time."
     unknown = "there is no account with that email."
     if not exists:
         raise _Refused(unknown)

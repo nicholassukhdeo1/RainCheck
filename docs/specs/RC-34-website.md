@@ -86,6 +86,10 @@ a:hover{text-decoration:underline}
 .waiting body{visibility:hidden;opacity:0}
 .appear body{animation:appear 1.2s linear}
 @keyframes appear{from{opacity:0}}
+.go{font:inherit;color:#0f55e8;text-transform:lowercase;text-align:left;padding:0;border:0;background:none;cursor:pointer}
+.go:hover{text-decoration:underline}
+button.photo{width:100%}
+.seller .go{display:block;width:100%}
 ```
 
 ```html

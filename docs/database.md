@@ -94,7 +94,10 @@ They require an initialized, current-version database.
 - Schema version 12 (RC-37a) adds the `website_users`, `website_sessions`, and `website_clicks` tables for the local website's accounts.
   `website_users` holds each account's email, salted scrypt password hash, whether it is an admin, a secret random key, and when it was made.
   `website_sessions` holds one row per logged-in browser: the SHA-256 of its token, the account, and when it ends.
-  `website_clicks` will hold which listings a user has opened (RC-37c), and nothing writes it yet.
+  `website_clicks` holds which listings a normal user has opened (RC-37c): the account, the auction ID, when it was opened, and when the click comes back.
+  A click is held while the current time is before `returns_at`.
+  The server writes a row when a listing is opened, a check or lookup that reads a new end time moves `returns_at` in the same transaction, and saving that an auction is over deletes its rows.
+  A user's rows that came back more than a day ago are deleted when that user next opens a listing.
   Removing an account deletes its rows in the other two.
   Accounts are made with `src/website_accounts.py`.
   Git ignores the database, but a backup of it does contain emails and password hashes.

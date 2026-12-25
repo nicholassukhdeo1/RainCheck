@@ -8,6 +8,9 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from html import escape
+import hashlib
+import hmac
+import json
 import re
 
 from watch import short_title
@@ -17,6 +20,14 @@ from watch.listing import Listing, is_rating
 EXPIRY_GRACE = timedelta(minutes=15)
 # An ended auction's row waits for its page to say whether it sold (RC-35), but not for ever.
 SALE_WAIT = timedelta(days=30)
+# A click on a listing without an end time comes back this long after the last read that found it (RC-37c).
+CLICK_WITHOUT_END = timedelta(days=7)
+# No auction runs this long after it was read, so a later end time is an error and does not hold a click.
+CLICK_LONGEST = timedelta(days=30)
+# A normal user holds at most this many listings at a time, and reads this line when they hold them all.
+CLICK_LIMIT = 3
+NO_CLICKS_LINE = "0 clicks. one comes back when an auction you opened ends."
+GONE_LINE = "this listing is no longer here."
 # A page that could not be used on this many nights is given up.
 MAX_PAGE_TRIES = 3
 AUCTION_PAGE_URL = "https://auctions.yahoo.co.jp/jp/auction/"
@@ -48,6 +59,21 @@ class WebsiteRow:
     seller_rating: str | None
     read_at: str
     bid_count: int | None
+
+    def click_returns_at(self) -> datetime:
+        """The rule for this row's own values, so that db.py can store it without knowing the rule."""
+        end = None if self.end_time is None else datetime.fromisoformat(self.end_time)
+        return click_returns_at(end, datetime.fromisoformat(self.read_at))
+
+
+def click_returns_at(end_time: datetime | None, read_at: datetime) -> datetime:
+    """When a click on a listing comes back (RC-37c). The one place for the rule."""
+    if end_time is None:
+        return read_at + CLICK_WITHOUT_END
+    if end_time - read_at > CLICK_LONGEST:
+        return read_at + CLICK_LONGEST
+    # the moment at which the listing leaves the page: at the planned end a late bid may still extend it
+    return end_time + EXPIRY_GRACE
 
 
 @dataclass(frozen=True)
@@ -339,6 +365,7 @@ FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 # The text is in Supreme's font, at 12px because its letters are wide; only the countdown keeps Yahoo's look.
 # A title takes at most 4 lines, and a long word breaks instead of touching the next column (RC-34e).
 # A photo without a safe address is an <a> without href, which must not look like a link.
+# A normal user's photo and seller are buttons (.go), which look like the links that the admin has (RC-37c).
 # The login page (RC-37a) has its two fields in the middle row of three, so that they are exactly in the center.
 # Its button is see-through until the Tab key reaches it: a form of two fields needs one for Enter to submit.
 # Every visible word is lowercase (D124). The style does it, so stored words and hover titles stay as they are;
@@ -384,6 +411,10 @@ select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;paddi
 .waiting body{visibility:hidden;opacity:0}
 .appear body{animation:appear 1.2s linear}
 @keyframes appear{from{opacity:0}}
+.go{font:inherit;color:#0f55e8;text-transform:lowercase;text-align:left;padding:0;border:0;background:none;cursor:pointer}
+.go:hover{text-decoration:underline}
+button.photo{width:100%}
+.seller .go{display:block;width:100%}
 """
 
 # A photo that does not load says so. Both pages use this; the sold page has it as a script of its own.
@@ -419,7 +450,7 @@ function arrange() {
   listings.sort((a, b) => key(a) - key(b) || a.dataset.ending - b.dataset.ending);
   // before `log out`, which never moves, so this works whatever order they are in now.
   // a page without it, because the database could not be read, has no listings and only its script
-  (document.querySelector("form") || document.querySelector("body script")).before(...listings);
+  (document.querySelector(".out") || document.querySelector("body script")).before(...listings);
 }
 // the browser may block its storage; the menu then works, and a reload starts with Ending soonest
 let stored = null;
@@ -435,6 +466,7 @@ menu.addEventListener("change", () => {
   scrollTo(0, 0);
 });
 const two = n => String(n).padStart(2, "0");
+const NO_CLICKS_LINE = """ + json.dumps(NO_CLICKS_LINE) + """;
 """ + PHOTO_SCRIPT + """function tick() {
   for (const left of document.querySelectorAll(".left")) {
     const listing = left.closest("div");
@@ -485,7 +517,11 @@ function show(state) {
 }
 // put the new listings in without a reload, and keep the one at the top of the window where it is
 function replaceListings(html, state) {
-  const address = listing => listing.querySelector("a.photo").getAttribute("href");
+  // the admin's photo is a link, and a normal user's a button with the listing's reference
+  const address = listing => {
+    const photo = listing.querySelector(".photo");
+    return photo.getAttribute("href") || photo.getAttribute("value");
+  };
   // a window that is not scrolled stays at the top, so new listings that end soonest are in sight
   const anchors = !scrollY ? [] : [...document.querySelectorAll("div")]
     .map(listing => [address(listing), listing.getBoundingClientRect()])
@@ -526,6 +562,58 @@ async function follow(path, method) {
   }
   if (listings) replaceListings(listings, state);
   else show(state);
+}
+// only a normal user's page has this form. it asks our own server how many clicks are left and what is opened,
+// which reads the database and never asks Yahoo
+const openForm = document.querySelector("#open");
+function reveal(state) {
+  let line = document.querySelector(".noclicks");
+  if (state.clicks > 0) {
+    if (line) line.remove();
+  } else if (!line) {
+    line = document.createElement("p");
+    line.className = "noclicks";
+    line.textContent = NO_CLICKS_LINE;
+    box.after(line);
+  }
+  for (const listing of document.querySelectorAll("div")) {
+    const button = listing.querySelector("button");
+    const opened = button && state.opened[button.getAttribute("value")];
+    let mark = listing.querySelector(".opened");
+    if (!opened) {
+      // a name and a title that were already shown may stay until the next load
+      if (mark) mark.remove();
+      continue;
+    }
+    if (!mark) {
+      mark = document.createElement("p");
+      mark.className = mark.textContent = "opened";
+      listing.append(mark);
+    }
+    // textContent and attributes only, because these are a stranger's words
+    const name = listing.querySelector(".seller span");
+    if (name && opened.name !== null) {
+      name.textContent = opened.name;
+      name.setAttribute("title", opened.name);
+    }
+    const title = listing.querySelector(".title");
+    if (title) {
+      title.setAttribute("title", opened.title);
+      if (title.dataset.untitled) title.textContent = opened.title;
+    }
+    const photo = listing.querySelector("img");
+    if (photo) photo.setAttribute("alt", opened.title);
+  }
+}
+async function refresh() {
+  const state = await ask("/status");
+  if (state) reveal(state);
+}
+if (openForm) {
+  // a second later, the new tab's request has spent the click
+  openForm.addEventListener("submit", () => setTimeout(refresh, 1000));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  setInterval(refresh, 60000);
 }
 // once per load: coming back to an open tab asks for nothing
 if (box.dataset.start) follow("/update", "POST");
@@ -702,11 +790,105 @@ def login_html(line: str = "") -> str:
     )
 
 
-def page_html(content: str, *, start_update: bool, log_out: bool = True) -> str:
+# ---- What a normal user is shown (RC-37c) ----------------------------------------------------------
+#
+# Their page holds no address of a listing or seller and no ID, and no full name or title before they open the
+# listing. What they may not see never leaves the server, so it is decided here, where a row becomes HTML.
+
+
+@dataclass(frozen=True)
+class Viewer:
+    """A normal user. The admin is None everywhere below, and sees everything."""
+
+    link_key: bytes
+    opened: frozenset[str]  # the auction IDs of the clicks they hold
+
+    @property
+    def clicks_left(self) -> int:
+        # never negative: a late extension can hold a click again, and so make 4
+        return max(0, CLICK_LIMIT - len(self.opened))
+
+
+def reference(link_key: bytes, auction_id: str) -> str:
+    """
+    What stands for an auction ID on a normal user's page. A plain hash would not do, because auction IDs
+    are short enough to try them all.
+    """
+    return hmac.new(link_key, auction_id.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def _sees_all(row, viewer: Viewer | None) -> bool:
+    return viewer is None or row["auction_id"] in viewer.opened
+
+
+def _shown_name(row, viewer: Viewer | None) -> str:
+    # always 8 asterisks, so that the length of a name is not given away
+    return row["seller_name"] if _sees_all(row, viewer) else row["seller_name"][:3] + "*" * 8
+
+
+def seller_address(row) -> str | None:
+    """The seller's page on Yahoo, or None for a seller who is not a link."""
+    seller_id = row["seller_id"]
+    if not _is_linkable_id(seller_id) or row["url"].startswith(FLEA_MARKET_URL):
+        return None
+    return SELLER_URL + seller_id
+
+
+def _page_rows(stored, now: datetime) -> list:
+    """(end or None, row) of every listing that the page shows, the one ending soonest first."""
+    shown = []
+    for row in _shown_rows(stored).values():
+        end = None if row["end_time"] is None else datetime.fromisoformat(row["end_time"])
+        if not _expired(end, now):
+            # no end time sorts last
+            shown.append(((end is None, 0 if end is None else end.timestamp(), row["auction_id"]), end, row))
+    shown.sort(key=lambda entry: entry[0])
+    return [(end, row) for _, end, row in shown]
+
+
+def find_listing(stored, *, now: datetime, link_key: bytes, wanted: str):
+    """(end or None, row) of the listing on the page that this reference stands for, or None."""
+    for end, row in _page_rows(stored, now):
+        # compare_digest takes the same time wherever the first difference is. bytes, because it
+        # refuses a str that is not ASCII
+        if hmac.compare_digest(reference(link_key, row["auction_id"]).encode(), wanted.encode("utf-8")):
+            return end, row
+    return None
+
+
+def opened_details(stored, *, now: datetime, viewer: Viewer) -> dict:
+    """reference -> the full name and title of each listing on the page that the user has opened."""
+    return {
+        reference(viewer.link_key, row["auction_id"]): {
+            "name": None if seller_address(row) is None or row["seller_name"] is None else _shown_name(row, viewer),
+            "title": row["title"],
+        }
+        for _, row in _page_rows(stored, now)
+        if row["auction_id"] in viewer.opened
+    }
+
+
+def _button(what: str, row, viewer: Viewer, content: str, css_class: str = "go") -> str:
+    """A button of the one hidden form of /open: it says what to open, and of which listing."""
+    value = reference(viewer.link_key, row["auction_id"])
+    return f'<button class="{css_class}" form="open" name="{what}" value="{value}">{content}</button>'
+
+
+# hidden, because the buttons belong to it from where they stand. the new tab gets no access to ours
+OPEN_FORM = '<form id="open" method="post" action="/open" target="_blank" rel="noopener" hidden></form>'
+
+
+def refusal_html(line: str) -> str:
+    """What the new tab shows when a listing is not opened, with a way back to the listings."""
+    return _document(f'<p>{escape(line)}</p>\n<p><a href="/">open</a></p>')
+
+
+def page_html(content: str, *, start_update: bool, log_out: bool = True, viewer: Viewer | None = None) -> str:
     """The whole page around the listings, or around one line that replaces them.
 
     With start_update, loading it asks for a price update; otherwise only for the line at the top.
     log_out is False when it is not known who asks, because the database cannot be read.
+    A normal user's page also has the form that its buttons send.
     """
     start = ' data-start="1"' if start_update else ""
     # hidden until the script has something to say
@@ -716,36 +898,34 @@ def page_html(content: str, *, start_update: bool, log_out: bool = True) -> str:
     )
     if log_out:
         content = f"{content}\n{LOG_OUT}"
+    if viewer is not None:
+        update = f"{OPEN_FORM}\n{update}"
     return _document(f"{MENU}\n{update}\n{content}", SCRIPT, early=ARRIVE_SCRIPT)
 
 
-def listings_html(stored, *, now: datetime, brands, safe_listing_url, safe_image_url) -> str:
+def listings_html(stored, *, now: datetime, brands, safe_listing_url, safe_image_url, viewer=None) -> str:
     """
     Every open listing, the one ending soonest first. Each carries its numbers for the other orders.
 
     stored holds the rows of db.get_website_rows, and brands the watch config's brands; a row of a brand
     that is not in them shows no title and size. The two checks return a safe address or None.
+    Without a viewer it is the admin's page.
     """
-    listings = _shown_rows(stored)
-
-    shown = []
-    for row in listings.values():
-        end = None if row["end_time"] is None else datetime.fromisoformat(row["end_time"])
-        if not _expired(end, now):
-            # no end time sorts last
-            shown.append(((end is None, 0 if end is None else end.timestamp(), row["auction_id"]), end, row))
-    shown.sort(key=lambda entry: entry[0])
+    shown = _page_rows(stored, now)
 
     # worked out here rather than in the browser, where the rule would be harder to test
-    wanted = {row["auction_id"]: place for place, row in enumerate(most_wanted([row for _, _, row in shown]))}
+    wanted = {row["auction_id"]: place for place, row in enumerate(most_wanted([row for _, row in shown]))}
     brands_by_id = {brand.yahoo_brand_id: brand for brand in brands.values()}
-    return "\n".join(
+    listings = "\n".join(
         _listing_html(
             row, end, now, safe_listing_url, safe_image_url, ending=place, wanted=wanted[row["auction_id"]],
-            title_lines=_title_lines(row, brands_by_id.get(row["yahoo_brand_id"]), brands.values()),
+            title=_title_and_size(row, brands_by_id.get(row["yahoo_brand_id"]), brands.values()), viewer=viewer,
         )
-        for place, (_, end, row) in enumerate(shown)
+        for place, (end, row) in enumerate(shown)
     ) or "<p>No open listings.</p>"
+    if viewer is not None and not viewer.clicks_left:
+        return f'<p class="noclicks">{NO_CLICKS_LINE}</p>\n{listings}'
+    return listings
 
 
 def _link(url: str | None, content: str, css_class: str = "") -> str:
@@ -764,20 +944,24 @@ def _box(row, end: datetime | None, now: datetime) -> str:
     return '<span class="new">new</span>' if new else ""
 
 
-def _seller_html(row) -> str:
+def _seller_html(row, viewer: Viewer | None) -> str:
     """The seller's paragraph: two lines once the username is known (RC-34d), otherwise one."""
     rating = row["seller_rating"] if row["seller_rating"] and is_rating(row["seller_rating"]) else None
-    seller_id = row["seller_id"]
-    linked = _is_linkable_id(seller_id) and not row["url"].startswith(FLEA_MARKET_URL)
-    if linked and row["seller_name"] is not None:
-        name = escape(row["seller_name"])
+    address = seller_address(row)
+
+    def opens(content):
+        # the admin has a link; a normal user a button, without the address
+        return _link(address, content) if viewer is None else _button("seller", row, viewer, content)
+
+    if address is not None and row["seller_name"] is not None:
+        name = escape(_shown_name(row, viewer))
         numbers = f"({row['review_count']:,})" + (f" {escape(rating)}" if rating else "")
         # a span, not a div, because the script treats every div as a listing. title shows a cut name in full
         content = f'<span title="{name}">{name}</span>{numbers}'
-        return f'<p class="seller">{_link(SELLER_URL + seller_id, content)}</p>'
+        return f'<p class="seller">{opens(content)}</p>'
     words = f"Seller {rating}" if rating else "Seller"
-    if linked:
-        return f"<p>{_link(SELLER_URL + seller_id, escape(words))}</p>"
+    if address is not None:
+        return f"<p>{opens(escape(words))}</p>"
     return f"<p>{escape(words) if rating else 'Seller unknown'}</p>"
 
 
@@ -787,42 +971,62 @@ def _bids(count: int | None) -> str:
     return f"{count:,} bid{'' if count == 1 else 's'}"
 
 
-def _title_lines(row, brand, partners, unwatched_title: str | None = None) -> str:
+def _title_and_size(row, brand, partners, unwatched_title: str | None = None) -> tuple[str | None, str | None]:
     """
     The short title and the size (RC-34e), worked out now so that a corrected word fixes every listing.
 
     Without a brand, which the config no longer has or could not be read, there are no rules for the title:
-    unwatched_title stands for it with the auction page's size, and without one there are no lines.
+    unwatched_title stands for it with the auction page's size, and without one there is neither.
     """
     if brand is None:
         if unwatched_title is None:
-            return ""
-        title, size = unwatched_title, row["page_size"]
-    else:
-        try:
-            title = short_title.short_title(row["title"], brand, partners)
-            # the title's size is the brand's own, in the seller's words; the auction page's comes second
-            size = short_title.title_size(row["title"], brand) or row["page_size"]
-            if size is None and short_title.takes_a_size(row["title"], brand):
-                size = "unknown"
-        except Exception:
-            # one strange title must not take the page down; nothing is logged, because the text is a stranger's
-            title, size = brand.name, None
+            return None, None
+        return unwatched_title, row["page_size"]
+    try:
+        title = short_title.short_title(row["title"], brand, partners)
+        # the title's size is the brand's own, in the seller's words; the auction page's comes second
+        size = short_title.title_size(row["title"], brand) or row["page_size"]
+        if size is None and short_title.takes_a_size(row["title"], brand):
+            size = "unknown"
+    except Exception:
+        # one strange title must not take the page down; nothing is logged, because the text is a stranger's
+        title, size = brand.name, None
+    return title, size
+
+
+def _hover_title(row, short: str | None, viewer: Viewer | None) -> str:
+    """The text over the title and the photo's alt text: the seller's own title only for who may see it."""
+    return row["title"] if _sees_all(row, viewer) else short or "untitled"
+
+
+def _title_lines(row, title: str | None, size: str | None, viewer: Viewer | None = None) -> str:
     # both titles are a seller's text, so both are escaped; the full one shows while the pointer is over it
-    lines = f'<p class="title" title="{escape(row["title"])}">{escape(title)}</p>\n'
+    hover = escape(_hover_title(row, title, viewer))
+    if title is not None:
+        lines = f'<p class="title" title="{hover}">{escape(title)}</p>\n'
+    elif viewer is None:
+        return ""
+    elif _sees_all(row, viewer):
+        lines = f'<p class="title" title="{hover}">{hover}</p>\n'
+    else:
+        lines = '<p class="title" data-untitled="1">untitled</p>\n'
     if size is not None:
         lines += f"<p>Size {escape(size)}</p>\n"
     return lines
 
 
-def _photo_link(row, url: str | None, box: str, safe_listing_url, safe_image_url) -> str:
+def _photo_link(row, url: str | None, box: str, safe_listing_url, safe_image_url, *, alt: str, viewer=None) -> str:
     """The photo with its box, which opens the auction. Both addresses are checked here."""
     image_url = safe_image_url(row["image_url"])
     if image_url is None:
         photo = '<span class="none">Photo unavailable</span>'
     else:
-        photo = f'<img src="{escape(image_url)}" alt="{escape(row["title"])}">'
-    return _link(safe_listing_url(url), f'<span class="frame">{photo}{box}</span>', "photo")
+        photo = f'<img src="{escape(image_url)}" alt="{escape(alt)}">'
+    content = f'<span class="frame">{photo}{box}</span>'
+    address = safe_listing_url(url)
+    if viewer is not None and address is not None:
+        return _button("photo", row, viewer, content, "photo go")
+    return _link(address, content, "photo")
 
 
 def _price(price_yen: int, hover: str = "") -> str:
@@ -831,9 +1035,13 @@ def _price(price_yen: int, hover: str = "") -> str:
 
 
 def _listing_html(
-    row, end, now, safe_listing_url, safe_image_url, *, ending: int, wanted: int, title_lines: str
+    row, end, now, safe_listing_url, safe_image_url, *, ending: int, wanted: int, title, viewer: Viewer | None
 ) -> str:
-    photo = _photo_link(row, row["url"], _box(row, end, now), safe_listing_url, safe_image_url)
+    short, size = title
+    photo = _photo_link(
+        row, row["url"], _box(row, end, now), safe_listing_url, safe_image_url,
+        alt=_hover_title(row, short, viewer), viewer=viewer,
+    )
     # this Mac's own time; only shown while the pointer is over the price
     read = datetime.fromisoformat(row["read_at"]).astimezone().strftime("read %Y-%m-%d %H:%M")
     if end is None:
@@ -848,12 +1056,14 @@ def _listing_html(
     return (
         f"<div {numbers}>\n"
         f"{photo}\n"
-        f"{title_lines}"
+        f"{_title_lines(row, short, size, viewer)}"
         f"{_price(row['price_yen'], read)}\n"
         f"<p>{_bids(row['bid_count'])}</p>\n"
         f'<p class="time">{CLOCK}{time_left}</p>\n'
-        f"{_seller_html(row)}\n"
-        "</div>"
+        f"{_seller_html(row, viewer)}\n"
+        # so that a user sees what is free to open again
+        + ("<p class=\"opened\">opened</p>\n" if viewer is not None and row["auction_id"] in viewer.opened else "")
+        + "</div>"
     )
 
 
@@ -965,13 +1175,15 @@ def sold_page_html(
 def _sold_listing_html(row, brand, partners, safe_listing_url, safe_image_url) -> str:
     # only the auction ID is stored; the address passes the same check as on the normal page
     url = AUCTION_PAGE_URL + row["auction_id"]
-    photo = _photo_link(row, url, '<span class="new sold">sold</span>', safe_listing_url, safe_image_url)
+    photo = _photo_link(
+        row, url, '<span class="new sold">sold</span>', safe_listing_url, safe_image_url, alt=row["title"]
+    )
     # this Mac's own date, with the time while the pointer is over it. the style does not reach a hover title
     sold = datetime.fromisoformat(row["sold_at"]).astimezone()
     return (
         "<div>\n"
         f"{photo}\n"
-        f"{_title_lines(row, brand, partners, unwatched_title=row['brand_name'])}"
+        f"{_title_lines(row, *_title_and_size(row, brand, partners, unwatched_title=row['brand_name']))}"
         f"{_price(row['price_yen'])}\n"
         f"<p>{_bids(row['bid_count'])}</p>\n"
         f'<p title="sold {sold:%Y-%m-%d %H:%M}">Sold {sold:%Y-%m-%d}</p>\n'

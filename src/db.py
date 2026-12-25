@@ -1583,6 +1583,19 @@ def _apply_website_changes(conn, plan, check_day: str) -> None:
         "DELETE FROM website_listings WHERE yahoo_brand_id = ? AND auction_id = ?",
         changes.delete,
     )
+    # a read can move an auction's end, and the clicks on it move with it, in the same transaction (RC-37c).
+    # one that came back up to a day before the read is held again, because the auction is known to be open
+    conn.executemany(
+        "UPDATE website_clicks SET returns_at = ? WHERE auction_id = ? AND returns_at >= ?",
+        [
+            (
+                _seconds_stamp(row.click_returns_at(), "returns_at"),
+                row.auction_id,
+                _seconds_stamp(datetime.fromisoformat(row.read_at) - timedelta(days=1), "read_at"),
+            )
+            for row in changes.save
+        ],
+    )
     # a listing keeps its first day for good, so one that returns later is not new again
     conn.executemany(
         "INSERT INTO website_first_added (auction_id, check_day) VALUES (?,?) "
@@ -1806,8 +1819,13 @@ def save_website_size(auction_id: str, size: str | None, read_at: datetime) -> N
 
 
 def _delete_auction(conn, auction_id: str) -> None:
-    """Every brand's row of one auction, with its size and an unneeded seller. The caller holds the write lock."""
+    """
+    Every brand's row of one auction, with its size and an unneeded seller. The caller holds the write lock.
+
+    The auction is over, so every click on it comes back now (RC-37c).
+    """
     conn.execute("DELETE FROM website_listings WHERE auction_id = ?", (auction_id,))
+    conn.execute("DELETE FROM website_clicks WHERE auction_id = ?", (auction_id,))
     _forget_unneeded(conn)
 
 
@@ -1965,6 +1983,53 @@ def get_session_user(token_hash: str, now: datetime) -> dict | None:
             (token_hash, now_stamp),
         ).fetchone()
     return None if row is None else dict(row)
+
+
+# ---- The clicks of normal users (RC-37c). A click is held while the current time is before returns_at.
+
+
+def spend_click(user_id: int, auction_id: str, returns_at: datetime, now: datetime, limit: int) -> str:
+    """
+    Open one listing for a user: "opened", "none_left", or "gone" when it left website_listings meanwhile.
+
+    Counting and writing happen under one write lock (BEGIN IMMEDIATE), so two requests at the same moment
+    cannot both take the last click. A listing that is already held costs nothing.
+    """
+    now_stamp = _seconds_stamp(now, "now")
+    returns_stamp = _seconds_stamp(returns_at, "returns_at")
+    with _account_transaction() as conn:
+        # rows that came back more than a day ago can never be held again, so they are of no more use
+        conn.execute(
+            "DELETE FROM website_clicks WHERE user_id = ? AND returns_at < ?",
+            (user_id, _seconds_stamp(now - timedelta(days=1), "now")),
+        )
+        held = {
+            row["auction_id"] for row in conn.execute(
+                "SELECT auction_id FROM website_clicks WHERE user_id = ? AND returns_at > ?", (user_id, now_stamp)
+            )
+        }
+        if auction_id in held:
+            return "opened"
+        if conn.execute("SELECT 1 FROM website_listings WHERE auction_id = ?", (auction_id,)).fetchone() is None:
+            return "gone"
+        if len(held) >= limit:
+            return "none_left"
+        # REPLACE, because a row of this listing whose click has come back may still be there
+        conn.execute(
+            "INSERT OR REPLACE INTO website_clicks (user_id, auction_id, opened_at, returns_at) VALUES (?,?,?,?)",
+            (user_id, auction_id, now_stamp, returns_stamp),
+        )
+    return "opened"
+
+
+def get_clicks(user_id: int, now: datetime) -> list[str]:
+    """The auction IDs of the clicks that the user holds now. It only reads."""
+    now_stamp = _seconds_stamp(now, "now")
+    with closing(get_read_only_connection()) as conn:
+        rows = conn.execute(
+            "SELECT auction_id FROM website_clicks WHERE user_id = ? AND returns_at > ?", (user_id, now_stamp)
+        ).fetchall()
+    return [row["auction_id"] for row in rows]
 
 
 def get_known_listing_urls(urls: Iterable[str]) -> set[str]:
