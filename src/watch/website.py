@@ -576,7 +576,8 @@ async function follow(path, method) {
   if (listings) replaceListings(listings, state);
   else show(state);
   // the update may have found an auction over, so that a click came back
-  if ("clicks" in state) reveal(state);
+  // asked anew, because state can be half a minute old by now
+  if (ran && openForm) refresh();
 }
 // only a normal user's page has this form. it asks our own server how many clicks are left and what is opened,
 // which reads the database and never asks Yahoo
