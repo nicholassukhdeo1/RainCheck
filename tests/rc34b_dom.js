@@ -17,7 +17,8 @@
 // broken_scripts: true makes every script at the end of the page throw, and errors are recorded, as in a browser.
 // RC-37c2: a window of 375 by 800 that {resize: [width, height]} changes, frame (milliseconds between two frames, 16 if
 // not given), {away: milliseconds} (the tab was hidden that long, so no frame came), and {reduce: true or false} (the
-// person changes the setting for reduced motion). Each moment has fixed: where each part with position: fixed is.
+// person changes the setting for reduced motion). Each moment has fixed: where each part with position: fixed is, and
+// frames: how many animation frames are asked for.
 // With the argument "live" (RC-34c): the first line of stdin is that object plus live: {port, host, cookie}, and fetch
 // really asks that server, with that session cookie (RC-37a) if there is one. Each further line is one command, and every line is answered by one line with the page as it is then.
 "use strict";
@@ -447,7 +448,7 @@ function serialize(node, visibleOnly) {
 
 // ---- the fake clock
 let now = input.now, sequence = 0;
-const timers = new Map();
+const timers = new Map(), frames = new Set();
 const addTimer = (fn, delay, interval, args) => {
   const id = ++sequence;
   const wait = Math.max(Number(delay) || 0, interval ? 1 : 0);
@@ -856,8 +857,12 @@ const sandbox = {
   setTimeout: (fn, d, ...a) => addTimer(fn, d, false, a),
   setInterval: (fn, d, ...a) => addTimer(fn, d, true, a),
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
-  requestAnimationFrame: fn => addTimer(() => fn(now - input.now), input.frame || 16, false, []),
-  cancelAnimationFrame: id => timers.delete(id),
+  requestAnimationFrame: fn => {
+    const id = addTimer(() => { frames.delete(id); fn(now - input.now); }, input.frame || 16, false, []);
+    frames.add(id);
+    return id;
+  },
+  cancelAnimationFrame: id => { timers.delete(id); frames.delete(id); },
   queueMicrotask, Promise,
   performance: { now: () => now - input.now },
   fetch: (url, options) => { requests.push({ url: String(url), method: (options && options.method) || "GET" }); return new Promise(() => {}); },
@@ -877,7 +882,7 @@ const sandbox = {
         querySelectorAll: s => holder.querySelectorAll(s), getElementById: id => holder.descendants().find(e => e.getAttribute("id") === id) || null };
     }
   },
-  navigator: { sendBeacon: url => { requests.push({ url: String(url), method: "POST" }); return true; } }, history: {}, scrollX: 0, scrollTo, scrollBy, scroll: scrollTo, innerHeight: 800, innerWidth: 375,
+  navigator: { sendBeacon: url => { requests.push({ url: String(url), method: "POST" }); return true; } }, history: {}, scrollX: 0, scrollTo, scrollBy, scroll: scrollTo, get innerHeight() { return view[1]; }, get innerWidth() { return view[0]; },
   MutationObserver: class { observe() {} disconnect() {} },
   IntersectionObserver: class {
     constructor(callback) { this.callback = callback; this.gone = new Set(); }
@@ -1051,7 +1056,7 @@ const snapshot = () => ({
     a.localName === "a" ? (a.getAttribute("href") || "").split("/").pop() : a.getAttribute("value"),
     a.getBoundingClientRect().top,
   ]),
-  fixed: documentElement.querySelectorAll("[id]").filter(isFixed).map(fixedPlace),
+  fixed: documentElement.querySelectorAll("[id]").filter(isFixed).map(fixedPlace), frames: frames.size,
   session: Object.fromEntries(kept), cookie, t: now - input.now, ...(input.fade ? { seen: seen() } : {}),
 });
 function seen() {
