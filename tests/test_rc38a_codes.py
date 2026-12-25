@@ -54,6 +54,27 @@ def at_once(count, function):
     return results
 
 
+# ---------------------------------------------------------------- deleted means gone, also in the file
+
+
+def test_rc38a_what_the_cleanup_deletes_is_not_left_in_the_database_file(temp_db):
+    add_request_row(temp_db, "waiting@example.com", NOW)
+    for number in range(5):
+        assert add(number)
+    path = Path(temp_db)
+    assert ADDRESS.encode() in path.read_bytes() and b"waiting@" in path.read_bytes()
+    db.clean_website_accounts(NOW + 31 * DAY)
+    assert codes(temp_db) == [] and requests_(temp_db) == []
+    left = path.read_bytes()
+    assert ADDRESS.encode() not in left and b"waiting@" not in left and b"scrypt$made-up" not in left
+
+
+def test_rc38a_wrong_tries_in_one_browser_do_not_end_the_code_of_another(temp_db):
+    assert add(1) and add(2)
+    assert [attempt(1, code=WRONG_CODE) for _ in range(6)] == ["wrong"] * 5 + ["over"]
+    assert attempt(2) == "right"
+
+
 # ---------------------------------------------------------------- criterion 5
 
 

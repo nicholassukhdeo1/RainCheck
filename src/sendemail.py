@@ -33,8 +33,8 @@ def send_email(subject, html_body, text_body, *, inline_images=(), to=None):
     # dry run returns before we touch SMTP or SENDER_PASSWORD, so it works with no credentials
     if is_dry_run():
         recipient = (
-            to
-            or os.environ.get("RECEIVER_EMAIL")
+            to if to is not None
+            else os.environ.get("RECEIVER_EMAIL")
             or os.environ.get("SENDER_EMAIL")
             or "(not configured)"
         )
@@ -51,11 +51,11 @@ def send_email(subject, html_body, text_body, *, inline_images=(), to=None):
     sender_password = os.environ["SENDER_PASSWORD"]
 
     # default to emailing myself if no separate receiver is set
-    receiver_email = to or os.environ.get("RECEIVER_EMAIL", sender_email)
+    receiver_email = to if to is not None else os.environ.get("RECEIVER_EMAIL", sender_email)
 
     msg = MIMEMultipart("alternative")
     # an email to somebody else (the website's, RC-38) says who it is from
-    msg['From'] = formataddr(("raincheck", sender_email)) if to else sender_email
+    msg['From'] = formataddr(("raincheck", sender_email)) if to is not None else sender_email
     msg['To'] = receiver_email
     msg['Subject'] = subject
 

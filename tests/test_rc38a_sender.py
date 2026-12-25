@@ -319,3 +319,65 @@ def test_rc38a_c44_the_only_outside_server_is_gmail(sending):
     message = sending.gmail.delivered[0]
     assert "http" not in message.part("plain") and "http" not in message.part("html")
     assert query(sending.db, "SELECT COUNT(*) AS n FROM website_users")[0]["n"] == 2
+
+
+# ---------------------------------------------------------------- who gets a code, and what cannot stop the thread
+
+
+def test_rc38a_only_a_normal_account_that_forgot_gets_a_code(sending):
+    add_user_row(sending.db, "admin@example.com", is_admin=True)
+    mailer = sending.start()
+    mailer.put("forgot", "admin@example.com", CODE)
+    mailer.put("forgot", "nobody@example.com", CODE)
+    mailer.put("create", OTHER, CODE)
+    mailer.put("forgot", ADDRESS, OTHER_CODE)  # handed over last, so the others have been decided
+    eventually(lambda: any(m.receivers == [ADDRESS] for m in sending.gmail.delivered), what="the last email")
+    assert [m.receivers for m in sending.gmail.attempts if "your code is" in m.words] == [[ADDRESS]]
+
+
+def test_rc38a_emails_go_out_in_the_order_they_were_handed_over(sending):
+    mailer = sending.start()
+    sending.gmail.hang()
+    order = [ADDRESS, OTHER, ADDRESS, OTHER]
+    for number, address in enumerate(order):
+        mailer.put("forgot", address, f"00000{number}")
+    sending.gmail.release()
+    eventually(lambda: len(sending.gmail.delivered) == 4, what="the emails")
+    assert [code_in(m) for m in sending.gmail.delivered] == ["000000", "000001", "000002", "000003"]
+
+
+def test_rc38a_a_log_that_fails_sends_no_email_twice_and_does_not_end_the_thread(sending):
+    import website_mail
+
+    def broken(line):
+        raise OSError("the disk is full")
+
+    mailer = website_mail.Mailer(broken)
+    sending.mailers.append(mailer)
+    mailer.put("forgot", ADDRESS, CODE)
+    mailer.put("forgot", OTHER, OTHER_CODE)
+    eventually(lambda: len(sending.gmail.delivered) == 2, what="both emails")
+    settle()
+    assert [m.receivers for m in sending.gmail.attempts] == [[ADDRESS], [OTHER]]
+
+
+def test_rc38a_another_ask_does_not_cut_the_30_seconds_short(sending):
+    mailer = sending.start()
+    sending.gmail.failures = 1
+    mailer.put("forgot", ADDRESS, CODE)
+    sending.time.until_second_try_is_awaited()
+    mailer.put("forgot", OTHER, OTHER_CODE)
+    settle()
+    assert len(sending.gmail.attempts) == 1
+    sending.time.forward(seconds=30)
+    eventually(lambda: len(sending.gmail.delivered) == 2, what="both emails")
+
+
+def test_rc38a_a_failed_cleanup_is_logged(sending, monkeypatch):
+    def broken(now):
+        raise OSError("made up")
+
+    monkeypatch.setattr(db, "clean_website_accounts", broken)
+    sending.start()
+    eventually(lambda: sending.logged, what="the log line")
+    assert sending.logged == ["cleanup failed"]

@@ -759,6 +759,7 @@ To remove it:
 ### When it does not work
 
 The log is `website.log` in `~/Library/Logs/RainCheck/` (or `RAINCHECK_LOG_DIR`), with starts, stops, errors, and each update's result, and never a seller ID, title, or address.
+It also has `email sent`, `email not sent`, and `cleanup failed`, when old codes and requests could not be deleted; the next hour tries again.
 An update leaves two lines, `update started` and, for example, `update ended: result=ok, 8 of 8 brands, exit 0`.
 The result is one of these:
 
@@ -800,6 +801,7 @@ src/
   local_runner.py                  # local daily runner started by macOS launchd
   website_server.py                # local website of everything still open, also kept running by launchd
   website_accounts.py              # the website's accounts: password hashes and the command
+  website_mail.py                  # the website's emails, sent by a background thread
   seller_lookup.py                 # sales, sizes, and sellers from auction pages, after the daily email
   watch/                           # watch pipeline rules, including the website's rows and page
   state_files.py                   # small JSON files the runner and its jobs keep
