@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from html import escape
 import re
 
-from watch import short_title
+from watch import hand, short_title
 from watch.listing import Listing, is_rating
 
 # A late bid can move an auction's end, so a row stays a little after it. A chosen margin, not a Yahoo rule.
@@ -384,7 +384,7 @@ select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;paddi
 .waiting body{visibility:hidden;opacity:0}
 .appear body{animation:appear 1.2s linear}
 @keyframes appear{from{opacity:0}}
-"""
+""" + hand.STYLE
 
 # A photo that does not load says so. Both pages use this; the sold page has it as a script of its own.
 PHOTO_SCRIPT = """
@@ -492,7 +492,7 @@ function replaceListings(html, state) {
     .filter(([href, place]) => href && place.bottom > 0);
   const fresh = document.createElement("template");
   fresh.innerHTML = html;
-  const kept = old => old === menuLine || old === box || old.localName === "form" || old.localName === "script";
+  const kept = old => old === menuLine || old === box || old.id === "hand" || old.localName === "form" || old.localName === "script";
   for (const old of [...document.body.children]) if (!kept(old)) old.remove();
   box.after(fresh.content);
   // before the window's place is restored below, which looks at where each listing now is
@@ -702,11 +702,12 @@ def login_html(line: str = "") -> str:
     )
 
 
-def page_html(content: str, *, start_update: bool, log_out: bool = True) -> str:
+def page_html(content: str, *, start_update: bool, log_out: bool = True, clicks: int | None = None) -> str:
     """The whole page around the listings, or around one line that replaces them.
 
     With start_update, loading it asks for a price update; otherwise only for the line at the top.
     log_out is False when it is not known who asks, because the database cannot be read.
+    clicks is how many a normal user has left, which the hand shows; the admin has none to count.
     """
     start = ' data-start="1"' if start_update else ""
     # hidden until the script has something to say
@@ -716,7 +717,11 @@ def page_html(content: str, *, start_update: bool, log_out: bool = True) -> str:
     )
     if log_out:
         content = f"{content}\n{LOG_OUT}"
-    return _document(f"{MENU}\n{update}\n{content}", SCRIPT, early=ARRIVE_SCRIPT)
+    scripts = [SCRIPT]
+    if clicks is not None:
+        content = f"{hand.html(clicks)}\n{content}"
+        scripts.insert(0, hand.SCRIPT)
+    return _document(f"{MENU}\n{update}\n{content}", *scripts, early=ARRIVE_SCRIPT)
 
 
 def listings_html(stored, *, now: datetime, brands, safe_listing_url, safe_image_url) -> str:

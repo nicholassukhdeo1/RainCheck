@@ -55,7 +55,7 @@ import local_runner  # noqa: E402
 import sendemail  # noqa: E402
 import website_accounts  # noqa: E402
 from watch import config as watch_config  # noqa: E402
-from watch import website  # noqa: E402
+from watch import hand, website  # noqa: E402
 
 # Only this Mac can reach it. Who you are is asked by the login page (RC-37a).
 ADDRESS = "127.0.0.1"
@@ -122,7 +122,7 @@ HEADERS = (
         f"default-src 'none'; style-src {_source_hash(website.STYLE)}; "
         f"script-src {_source_hash(website.SCRIPT)} {_source_hash(website.PHOTO_SCRIPT)} "
         f"{_source_hash(website.SOLD_MENU_SCRIPT)} {_source_hash(website.LOGIN_SCRIPT)} "
-        f"{_source_hash(website.ARRIVE_SCRIPT)}; "
+        f"{_source_hash(website.ARRIVE_SCRIPT)} {_source_hash(hand.SCRIPT)}; "
         f"img-src 'self' https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     ),
     # Yahoo is told nothing about where a click or a photo request came from
@@ -319,9 +319,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._redirect("/")
             return
         if path == website.TAB_PICTURE_ADDRESS:
-            self._send_tab_picture()
+            # for everybody, because the login page shows it too. it says nothing about the listings
+            self._send_picture(TAB_PICTURE)
             return
-        if path not in ("/", "/listings", "/status", "/sold"):
+        if path not in ("/", "/listings", "/status", "/sold", *hand.PICTURES):
             self.send_error(404)
             return
         # before anything else is read or looked at
@@ -342,15 +343,16 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_sold(query)
         elif path == "/status":
             self._send_status(self.server.updater.status)
+        elif path in hand.PICTURES:
+            self._send_picture(hand.PICTURES[path])
         else:
             self._send_listings(path)
 
-    def _send_tab_picture(self):
-        """For everybody, because the login page shows it too. It says nothing about the listings."""
+    def _send_picture(self, file):
         try:
-            picture = TAB_PICTURE.read_bytes()
+            picture = file.read_bytes()
         except OSError:
-            self.send_error(404)  # the tab then shows the browser's own sign, and the page works as before
+            self.send_error(404)  # the page works as before, without that picture
             return
         # another website could load it to see that RainCheck runs on this Mac
         self._send(200, picture, "image/png", (("Cross-Origin-Resource-Policy", "same-origin"),))
@@ -364,6 +366,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(503, website.sold_shell(SOLD_UNREADABLE, order, log_out=False))
         elif path == "/status":
             self._log_failure("could not read the update's state", error)
+            self.send_error(503)
+        elif path in hand.PICTURES:
+            self._log_failure("could not check the session", error)
             self.send_error(503)
         else:
             self._log_failure("could not read the listings", error)

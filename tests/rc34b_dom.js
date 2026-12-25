@@ -128,7 +128,7 @@ class Element extends Target {
   get previousSibling() { return this.sibling(-1); }
   get nextElementSibling() { return this.sibling(1, true); }
   get previousElementSibling() { return this.sibling(-1, true); }
-  get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === documentElement; }
+  get isConnected() { return documentElement.contains(this); }
   insertBefore(node, ref) {
     if (node.localName === "#fragment") { node.childNodes.slice().forEach(n => this.insertBefore(n, ref)); return node; }
     if (ref === node) ref = node.nextSibling;
