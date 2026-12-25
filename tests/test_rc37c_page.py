@@ -257,3 +257,21 @@ def test_rc37c_c56_a_price_update_keeps_a_normal_users_place_buttons_and_lines(w
     tab._send({"click": {"name": "photo", "value": ref("n1")}})
     assert [parse_qs(n["body"]) for n in tab.navigations] == [{"photo": [ref("n1")]}]
     assert tab.errors == []
+
+
+def test_rc37c_an_old_tab_stays_as_it_is_after_the_admin_logged_in_in_the_same_browser(served, user):
+    """The admin's /status names no clicks, which must not read as 0 left."""
+    one, two = things(2)
+    put(served, one, two)
+    spent(served, one)
+    page = served.get("/", cookie=NORMAL_TOKEN).text
+    tab = Tab(served.port, now=NOW, html=page)  # its requests carry the admin's session
+    try:
+        before = asked_status(tab)
+        tab.advance(61000)
+        assert asked_status(tab) > before
+        assert_opened(tab, one)
+        assert_closed(tab, two)
+        assert not says_no_clicks(tab.document) and tab.errors == []
+    finally:
+        tab.close()
