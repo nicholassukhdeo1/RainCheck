@@ -28,12 +28,12 @@ It replaces D109 of RC-34, which had chosen no accounts.
 | D132 | A white page with only `email` and `password`; they fade out, the screen is white for a moment, and the listings fade in; Nick is an admin without a limit or a label |
 | D133 | Accounts live in the local SQLite database, without Supabase; the login stays replaceable |
 | D134 | A login lasts 30 days in that browser |
-| D135 | The label is a hand-drawn yellow star that says `3 clicks` in Comic Sans, 100 pixels wide on every screen, and bounces around like the DVD logo |
+| D138 | A photo of a hand shows 3, 2, 1, or 0 fingers, without words, 140 pixels tall, and bounces around like the DVD logo (replaces the hand of D135) |
 | D136 | A normal user sees only the first 3 characters of a seller's name, then asterisks, until they open that listing |
 
 ## Scope
 
-**In scope:** accounts made by a command on the Mac, the login page, sessions, the fades, the limit of 3, and the bouncing star.
+**In scope:** accounts made by a command on the Mac, the login page, sessions, the fades, the limit of 3, and the bouncing hand.
 
 **Out of scope:**
 
@@ -49,7 +49,7 @@ It replaces D109 of RC-34, which had chosen no accounts.
 | --- | --- | --- | --- |
 | **RC-37a** | Schema version 12, the account command, the login page, sessions, and `log out` | Every page needs a login; no fades yet; only admin accounts can be made | Version 11 to 12 |
 | **RC-37b** | The fades | Nick sees the login as in the preview | None |
-| **RC-37c** | Normal accounts, the limit of 3, and the star | Nick can try the 3 clicks with a second account | None |
+| **RC-37c** | Normal accounts, the limit of 3, and the hand | Nick can try the 3 clicks with a second account | None |
 
 RC-37b and RC-37c each need only RC-37a, but both change `src/watch/website.py`, so they are built one after the other.
 RC-37a creates every table at once, so that the database is upgraded once.
@@ -314,42 +314,39 @@ They then have 0 clicks, never a negative number, and lose nothing that they ope
 
 A click row is deleted when its user opens something more than a day after it came back.
 
-### The star (D135)
+### The hand (D138)
 
-A crooked, hand-drawn star, yellow `#f6e16b` with a thick black outline, says `3 clicks`, `2 clicks`, `1 click`, or `0 clicks` in black Comic Sans.
-It is drawn by the page itself as inline SVG, so there is no image file and nothing to load:
+A cut-out photo of a hand bounces around like the DVD logo and shows 3, 2, 1, or 0 fingers for the clicks that are left.
+It has no words, and it replaces the hand of D135.
 
-```html
-<svg id="clicks" viewBox="30 180 1020 900" role="img" aria-label="3 clicks"><path fill="#f6e16b" stroke="#000" stroke-width="20" stroke-linejoin="round" d="M618 204C585 208 545 300 487 408C462 462 447 510 432 558C300 551 180 537 57 529C120 575 200 610 270 637C315 655 350 656 394 659C350 735 262 830 241 918C330 860 420 765 528 716C610 830 700 1000 791 1054C805 985 755 860 735 731C830 685 930 690 1023 655C940 610 840 580 745 584C715 480 680 400 655 300C643 250 640 206 618 204Z"/><text x="598" y="670" text-anchor="middle" font-size="110" font-family="'Comic Sans MS','Comic Sans','Chalkboard SE',cursive">3 clicks</text></svg>
-```
-
-- **Size:** 100 pixels wide on every screen, also at 375 pixels, and so about 88 high.
-  The width is one constant, `STAR_WIDTH`, and the words, in letters of about 11 pixels, grow with it.
-- **Place of the words:** centered sideways at 598, with the bottom of the letters (the baseline) at 670.
-  Tried in Chrome on this Mac on 2026-12-25, `3 clicks`, `1 click`, and `0 clicks` stay inside the outline there, while centering them vertically on 670 makes them touch it.
-- **Font:** Macs and Windows have Comic Sans, and iPhones have Chalkboard SE.
-  A computer with neither, such as many Android phones and Linux machines, shows the words in its own handwriting-like font, or its normal one.
-  They stay readable and centered, but can look different and be a little wider.
-  No font is loaded from the network.
+- **Pictures:** four PNG files with a transparent background, `hand3.png` to `hand0.png`, 250 by 440 pixels each, with the wrist at the bottom edge, so the hand does not jump when the number changes.
+  The user says that they are paid for.
+  Whether their license allows the files in this public repository must be settled before RC-37c is built.
+  If it does not, they stay on the Mac outside the repository, and without them the page shows no hand, while the limit works all the same.
+- **Serving:** our own server sends them at four fixed addresses, only with a session, and never builds a file's path from the address.
+  The security policy's `img-src` gets `'self'`.
+  All four are loaded with the page, so that the hand never disappears while it changes.
+- **Size:** 140 pixels tall on every screen, also at 375 pixels, and so about 80 wide.
+  The height is one constant, `HAND_HEIGHT`.
 - **Movement:** 75 pixels per second sideways and 58 up and down, in straight lines, turning around at the edges of the window.
-  A script does it, because the style can only fix how long a crossing takes, and the star would then be faster on a wide screen than on a phone.
-  It uses `requestAnimationFrame`, moves by the time since the last frame (at most 0.1 s, so it does not jump after the tab was hidden), and keeps the star inside a window that was made smaller.
+  A script does it, because the style can only fix how long a crossing takes, and the hand would then be faster on a wide screen than on a phone.
+  It uses `requestAnimationFrame`, moves by the time since the last frame (at most 0.1 s, so it does not jump after the tab was hidden), and keeps the hand inside a window that was made smaller.
 - **How that fits the security policy:** the script sets only `element.style.transform`, which the policy allows.
   This was checked on 2026-12-25 in Chrome with a policy of style and script hashes: `element.style.transform` worked, while a `style="..."` attribute, in the page or set with `setAttribute`, was blocked and reported.
-  The size and the resting place are in the page's one style, and the colors and the font are SVG attributes, which are not styles in that sense.
+  The size and the resting place are in the page's one style.
 - **It blocks nothing:** it has `position: fixed` and `pointer-events: none`, so clicks reach what is below it.
   It always lies inside the window, so the page never scrolls sideways, and it covers the menu only while it passes.
 - **Without the script, or with `prefers-reduced-motion: reduce`,** it stands still in the bottom right corner, where the style puts it.
-- **Screen readers** get one image named `3 clicks`.
+- **Screen readers** get one image named `3 clicks`, `2 clicks`, `1 click`, or `0 clicks`, because they cannot see the fingers.
   It is not a live region, so it is read once, where it stands, and never announces itself.
-  The script changes the name together with the words.
+  The script changes the name together with the picture.
 - The price update keeps it when it replaces the listings, and it is not a `div`, because the page's script treats every `div` as a listing.
 - Only the page of open listings has it, because nothing on `/sold` costs a click.
   The admin's page does not contain it.
 
 **The number stays right without a reload.**
 For a normal user, `/status` also gives `clicks` (the number left) and `opened` (the references of opened listings, each with the seller's full name and the original title).
-The page asks for it one second after a listing was opened, when its tab is shown again, and once a minute, and then changes the star, the `opened` lines, and the names and titles.
+The page asks for it one second after a listing was opened, when its tab is shown again, and once a minute, and then changes the hand, the `opened` lines, and the names and titles.
 This reads only our own database and never starts a price update.
 
 **At 0 clicks** the page also says `0 clicks. one comes back when an auction you opened ends.` above the listings.
@@ -377,7 +374,7 @@ It makes hogging harder, but it does not make it impossible.
 | `src/db.py` | c | Spending a click, counting, and moving or ending `returns_at` in the existing saves |
 | `src/website_accounts.py` (new) | a, c | Password hashes, `check_login`, and the command; normal accounts with RC-37c |
 | `src/website_server.py` | a, b, c | The session check, the forms, the cookie, the limit of tries, `/open`, and the policy |
-| `src/watch/website.py` | a, b, c | The login page, `log out`, the fade scripts, the buttons, the star and its script, and the rule for `returns_at` |
+| `src/watch/website.py` | a, b, c | The login page, `log out`, the fade scripts, the buttons, the hand and its script, and the rule for `returns_at` |
 | `docs/aws-operations.md` | a | Also empty the three new tables in the copy that is uploaded |
 | `README.md`, `docs/database.md`, `docs/BACKLOG.md`, `CLAUDE.md`, `AGENTS.md` | a, b, c | Version 12, the upgrade, the command, and the limit |
 | `docs/specs/RC-34-website.md` | a, c | Its block of CSS, which a test compares with the page |
@@ -453,7 +450,7 @@ Production goes from 5 to 12 in one run when AWS returns, and its website tables
 - `db.get_clicks(user_id, now) -> list[str]` gives the auction IDs of the held clicks.
 - `website.page_html` and `website.listings_html` get an optional argument for a normal user's clicks.
   Without it they draw the admin's page, so today's callers and tests stay valid.
-- `website_server.CLICK_LIMIT = 3` and `website.STAR_WIDTH = 100`.
+- `website_server.CLICK_LIMIT = 3` and `website.HAND_HEIGHT = 140`.
 
 ## Privacy
 
@@ -515,7 +512,7 @@ All are tested offline with made-up accounts, listings, and a fake clock, except
 
 31. For a normal user, `/`, `/listings`, `/status`, and `/open` without a click left contain no auction ID, seller ID, or address of a Yahoo listing or seller, for listings with and without a photo, name, or end time.
 32. The same listing has the same reference after a reload, a price update, and a restart, and another one for another account.
-33. The admin's listings are the same as before RC-37, with real links, no star, no `opened` line, and no limit.
+33. The admin's listings are the same as before RC-37, with real links, no hand, no `opened` line, and no limit.
 
 **RC-37c: spending a click**
 
@@ -537,13 +534,14 @@ All are tested offline with made-up accounts, listings, and a fake clock, except
 46. An auction ID that is saved again more than a day after its click came back takes no click.
 47. A user with 4 held clicks after a late extension sees `0 clicks`.
 
-**RC-37c: the star**
+**RC-37c: the hand**
 
-48. The words and the image's name are `3 clicks`, `2 clicks`, `1 click`, and `0 clicks`, and both change without a reload after an opening and after a click came back.
+48. The picture shows 3, 2, 1, or 0 fingers and the image's name is `3 clicks`, `2 clicks`, `1 click`, or `0 clicks`, and both change together without a reload after an opening and after a click came back.
 49. It survives a price update and every order of the menu, and the listing at the top of the window still does not move.
-50. The star is the drawing above, 100 pixels wide at full width and at 375 pixels, with the words inside the outline on this Mac, and changing `STAR_WIDTH` changes the whole star.
+50. The hand is 140 pixels tall at full width and at 375 pixels, shows no background, and changing `HAND_HEIGHT` changes it on every screen.
 51. In the fake clock it moves 75 pixels sideways and 58 up or down per second, turns around at all four edges, never leaves the window, also after the window shrank, and does not jump after an hour in a hidden tab.
-52. In a real browser at both widths it causes no sideways scrolling, a click on a photo or the menu below it works, no font or image is requested for it, and the security policy reports nothing.
+52. In a real browser at both widths it causes no sideways scrolling, a click on a photo or the menu below it works, only the four pictures are requested for it, from our own server, and the security policy reports nothing.
+    Without a session the pictures' addresses give 401, and with a missing file the page works without a hand.
 53. With reduced motion or without JavaScript it stands still in the bottom right corner, and it has no live region.
 54. In Chrome and in Safari, a photo and a seller open Yahoo's page in a new tab that has no access to ours (`window.opener` is null), and no referrer is sent.
 
@@ -560,7 +558,7 @@ All are tested offline with made-up accounts, listings, and a fake clock, except
 
 ## Edge cases
 
-- **Empty results:** with no open listing, a normal user sees `No open listings.` with the star.
+- **Empty results:** with no open listing, a normal user sees `No open listings.` with the hand.
 - **No account yet:** the login page shows, and every login is wrong until the command has made one.
 - **`None` or missing values:** a listing without an end time follows its own row in the table; one without a safe address cannot be opened and costs nothing.
 - **Network failure:** opening a listing asks Yahoo for nothing from the server, so a click is spent even if Yahoo then does not load; opening again is free.
@@ -612,7 +610,7 @@ Approving the spec accepts these:
 - Only a login fades; a visit while logged in shows the listings at once.
 - `log out` is at the bottom of the page.
 - An opened listing says `opened`.
-- The star is not on `/sold`, and keeps the preview's speed at its smaller size.
+- The hand is not on `/sold`, and keeps the preview's speed at its smaller size.
 - A normal user's visit may start a price update, under the same rules.
 - Wrong logins are counted for everybody together, 10 in 15 minutes.
 - A password has at least 12 characters.
