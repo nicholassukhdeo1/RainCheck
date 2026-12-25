@@ -1,6 +1,8 @@
 """The local website (RC-34b): serves the page of everything still open, and of what sold, on this Mac only.
 
-launchd keeps it running (the second agent, com.raincheck.website).  It only reads the database.
+launchd keeps it running (the second agent, com.raincheck.website).
+Every page needs a login (RC-37a). The server writes only the sessions of logins; a GET writes nothing.
+The accounts are made with website_accounts.py.
 Opening the page of open listings asks it to update the prices (RC-34c): it runs watch_run.py as a child process, which does the writing.
 After a pull changes a Python file under src/ it waits for a running update and exits, and launchd starts the new code.
 
@@ -18,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import signal
 import socket
 import socketserver
@@ -27,6 +30,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 def _code_snapshot():
     """Each Python file under src/ with its time and size, to see that a pull changed the code."""
@@ -49,15 +53,16 @@ import db  # noqa: E402
 import listing_images  # noqa: E402
 import local_runner  # noqa: E402
 import sendemail  # noqa: E402
+import website_accounts  # noqa: E402
 from watch import config as watch_config  # noqa: E402
 from watch import website  # noqa: E402
 
-# Only this Mac can reach it: nothing here asks who you are.
+# Only this Mac can reach it. Who you are is asked by the login page (RC-37a).
 ADDRESS = "127.0.0.1"
 PORT = 8734
 # Another website can point its own name at 127.0.0.1, but its requests then carry that name here.
 HOST_HEADER = f"{ADDRESS}:{PORT}"
-# Only the page's own script may start an update: a browser names the site a POST comes from.
+# Only our own pages may send a POST: a browser names the site it comes from.
 ORIGIN = f"http://{HOST_HEADER}"
 # The update is a child process, so that it always runs the current code and brands.
 UPDATE_COMMAND = [
@@ -74,6 +79,23 @@ RESULT_LINE = re.compile(rb"update result=([a-z_]{1,20})\n")
 # A browser opens spare connections and may never use them.
 REQUEST_TIMEOUT_SECONDS = 10
 CODE_CHECK_SECONDS = 5
+
+# A login lasts this long in its browser, used or not (D134).
+SESSION_LIFETIME = dt.timedelta(days=30)
+# No Secure: the page is plain http. A public version must use https and add it.
+SESSION_COOKIE = "raincheck_session"
+COOKIE_ATTRIBUTES = f"Path=/; Max-Age={int(SESSION_LIFETIME.total_seconds())}; HttpOnly; SameSite=Lax"
+# After this many wrong logins within this time, every login is refused unchecked.
+WRONG_LOGIN_LIMIT = 10
+WRONG_LOGIN_WINDOW = dt.timedelta(minutes=15)
+# The login's form is tiny, and has this long to arrive as a whole.
+FORM_MAX_BYTES = 4096
+FORM_SECONDS = 10
+FORM_TYPE = "application/x-www-form-urlencoded"
+
+# What stands for the content of a page when the database cannot be read.
+UNREADABLE = "<p>The listings could not be read.</p>"
+SOLD_UNREADABLE = "<p>The sold listings could not be read.</p>"
 
 AGENT = local_runner.Agent(
     label="com.raincheck.website",
@@ -97,7 +119,7 @@ HEADERS = (
         f"default-src 'none'; style-src {_source_hash(website.STYLE)}; "
         f"script-src {_source_hash(website.SCRIPT)} {_source_hash(website.PHOTO_SCRIPT)} "
         f"{_source_hash(website.SOLD_MENU_SCRIPT)}; "
-        f"img-src https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        f"img-src https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     ),
     # Yahoo is told nothing about where a click or a photo request came from
     ("Referrer-Policy", "same-origin"),
@@ -110,6 +132,40 @@ HEADERS = (
 def utc_now():
     """The real clock; a module-level function so tests can replace it."""
     return dt.datetime.now(dt.timezone.utc)
+
+
+def _token_hash(token):
+    """The database holds only this. A fast hash is enough, because a random token cannot be guessed."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+class _LoginLimit:
+    """
+    The times of the wrong logins of the last 15 minutes, one count for everybody, in memory:
+    every visitor here has the address 127.0.0.1. A restart clears it.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._times = []
+
+    def take(self, now):
+        """
+        Reserve a place for a login before its password is checked, or return False.
+        Reserving first is what stops many logins at the same moment from all being checked.
+        """
+        with self._lock:
+            self._times = [time_ for time_ in self._times if now - time_ < WRONG_LOGIN_WINDOW]
+            if len(self._times) >= WRONG_LOGIN_LIMIT:
+                return False
+            self._times.append(now)
+            return True
+
+    def give_back(self, now):
+        """The login was not a wrong one, so it does not count."""
+        with self._lock:
+            if now in self._times:
+                self._times.remove(now)
 
 
 class _Updater:
@@ -230,17 +286,74 @@ class _Handler(BaseHTTPRequestHandler):
             self.server.log(f"could not read the watch config ({type(error).__name__})")
             return {}
 
+    def _token(self):
+        """
+        The session token that the browser sent, or None. Read by hand: a cookie does not belong to one port,
+        so other programs' cookies arrive too, and SimpleCookie gives up at one that it does not like.
+        """
+        for header in self.headers.get_all("Cookie") or []:
+            for part in header.split(";"):
+                name, _, value = part.partition("=")
+                if name.strip() == SESSION_COOKIE:
+                    return value.strip()
+        return None
+
+    def _session_user(self):
+        """
+        Who asks, or None. It reads the database also without a cookie, so that a database that
+        cannot be used answers the same to everybody: it raises then.
+        """
+        return db.get_session_user(_token_hash(self._token() or ""), utc_now())
+
+    def _log_failure(self, what, error):
+        # the class name only: a message can carry paths or stored values
+        self.server.log(f"{what} ({type(error).__name__})")
+
     def do_GET(self):
         path, _, query = self.path.partition("?")
-        if path == "/sold":
-            self._send_sold(query)
+        if path == "/login":
+            self._redirect("/")
             return
-        if path == "/status":
-            self._send_status(self.server.updater.status)
-            return
-        if path not in ("/", "/listings"):
+        if path not in ("/", "/listings", "/status", "/sold"):
             self.send_error(404)
             return
+        # before anything else is read or looked at
+        try:
+            user = self._session_user()
+        except Exception as error:
+            self._send_unreadable(path, query, error)
+            return
+        if user is None:
+            if path == "/":
+                # no update starts for someone who has not logged in
+                self._send(200, website.login_html())
+            elif path == "/sold":
+                self._redirect("/")
+            else:
+                self.send_error(401)
+        elif path == "/sold":
+            self._send_sold(query)
+        elif path == "/status":
+            self._send_status(self.server.updater.status)
+        else:
+            self._send_listings(path)
+
+    def _send_unreadable(self, path, query, error):
+        """It is not known who asks, so no login page and no `log out`: only the line, as for any failed read."""
+        if path == "/sold":
+            self._log_failure("could not read the sold listings", error)
+            address = website.sold_address(query)
+            order = website.DEFAULT_SOLD_ORDER if address is None else address[1]
+            self._send(503, website.sold_shell(SOLD_UNREADABLE, order, log_out=False))
+        elif path == "/status":
+            self._log_failure("could not read the update's state", error)
+            self.send_error(503)
+        else:
+            self._log_failure("could not read the listings", error)
+            page = website.page_html(UNREADABLE, start_update=False, log_out=False)
+            self._send(503, page if path == "/" else UNREADABLE)
+
+    def _send_listings(self, path):
         status = 200
         try:
             # get_website_rows has closed the database by the time it returns
@@ -252,9 +365,8 @@ class _Handler(BaseHTTPRequestHandler):
                 safe_image_url=listing_images.safe_image_url,
             )
         except Exception as error:
-            # the class name only: a message can carry paths or stored values
-            self.server.log(f"could not read the listings ({type(error).__name__})")
-            status, content = 503, "<p>The listings could not be read.</p>"
+            self._log_failure("could not read the listings", error)
+            status, content = 503, UNREADABLE
         if path == "/":
             # another website can open this page; it is shown, but does not make this Mac ask Yahoo
             sites = self.headers.get_all("Sec-Fetch-Site") or []
@@ -290,18 +402,124 @@ class _Handler(BaseHTTPRequestHandler):
                 safe_image_url=listing_images.safe_image_url,
             )
         except Exception as error:
-            # the class name only: a message can carry paths or stored values
-            self.server.log(f"could not read the sold listings ({type(error).__name__})")
-            status, content = 503, website.sold_shell("<p>The sold listings could not be read.</p>", order)
+            self._log_failure("could not read the sold listings", error)
+            status, content = 503, website.sold_shell(SOLD_UNREADABLE, order)
         self._send(status, content)
 
     def do_POST(self):
+        # for every POST, so another website can neither log anybody in or out nor start an update
         if self.headers.get_all("Origin") != [ORIGIN]:
             self.send_error(403)
-        elif self.path != "/update":
+        elif self.path == "/login":
+            self._log_in()
+        elif self.path not in ("/logout", "/update"):
             self.send_error(404)
         else:
-            self._send_status(self.server.updater.start)
+            try:
+                user = self._session_user()
+            except Exception as error:
+                self._log_failure("could not check the session", error)
+                self.send_error(503)
+                return
+            if self.path == "/logout":
+                self._log_out(user)
+            elif user is None:
+                self.send_error(401)
+            else:
+                self._send_status(self.server.updater.start)
+
+    def _read_login_form(self):
+        """(email, password) from the body, or None after the refusal has been sent. Nothing of it is logged."""
+        content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        length = self.headers.get_all("Content-Length") or []
+        if content_type != FORM_TYPE or len(length) != 1 or not re.fullmatch(r"[0-9]+", length[0]):
+            self.send_error(400)
+            return None
+        # the digits are counted first, because int() refuses a number with thousands of them
+        if len(length[0]) > 20 or int(length[0]) > FORM_MAX_BYTES:
+            self.send_error(413)  # without waiting for the body
+            return None
+        try:
+            # strict: anything that is not exactly a form of two fields is refused
+            pairs = parse_qsl(
+                self._read_body(int(length[0])).decode("ascii"),
+                keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=2,
+            )
+        except ValueError:
+            pairs = []
+        if sorted(name for name, _ in pairs) != ["email", "password"]:
+            self.send_error(400)
+            return None
+        fields = dict(pairs)
+        return fields["email"], fields["password"]
+
+    def _read_body(self, length):
+        """
+        Up to length bytes. The limit is for the whole body: the socket's own timeout starts again with
+        every byte, so a slow sender could hold a thread for hours. A TimeoutError closes the connection.
+        """
+        deadline = time.monotonic() + FORM_SECONDS
+        body = b""
+        while len(body) < length:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError
+            self.connection.settimeout(left)
+            part = self.rfile.read1(length - len(body))
+            if not part:
+                break
+            body += part
+        self.connection.settimeout(self.timeout)
+        return body
+
+    def _log_in(self):
+        fields = self._read_login_form()
+        if fields is None:
+            return
+        now = utc_now()
+        if not self.server.login_limit.take(now):
+            self.server.log("login refused")
+            self._send(429, website.login_html("too many tries. wait 15 minutes."))
+            return
+        wrong = False
+        try:
+            user_id = website_accounts.check_login(*fields)
+            wrong = user_id is None
+            if not wrong:
+                token = secrets.token_urlsafe(32)
+                earlier = self._token()
+                db.add_website_session(
+                    _token_hash(token), user_id, now, now + SESSION_LIFETIME,
+                    replaces=None if earlier is None else _token_hash(earlier),
+                )
+        except Exception as error:
+            self._log_failure("could not check the login", error)
+            self.send_error(503)
+            return
+        finally:
+            # only a wrong login stays counted, not a correct one or one that the database failed
+            if not wrong:
+                self.server.login_limit.give_back(now)
+        if wrong:
+            self.server.log("login wrong")
+            self._send(401, website.login_html("wrong email or password"))
+        else:
+            self.server.log("login ok")
+            self._redirect("/", cookie=f"{SESSION_COOKIE}={token}; {COOKIE_ATTRIBUTES}")
+
+    def _log_out(self, user):
+        if user is not None:
+            try:
+                db.delete_website_session(_token_hash(self._token()))
+            except Exception as error:
+                self._log_failure("could not log out", error)
+                self.send_error(503)
+                return
+        self._redirect("/")
+
+    def _redirect(self, location, cookie=None):
+        extra = [("Location", location)] + ([] if cookie is None else [("Set-Cookie", cookie)])
+        self._send(303, "", headers=extra)
 
     def _send_status(self, read):
         try:
@@ -316,11 +534,11 @@ class _Handler(BaseHTTPRequestHandler):
         # the standard error page repeats parts of the request, so send only the code's own words
         self._send(code, f"<p>{self.responses[code][0]}</p>")
 
-    def _send(self, status, text, content_type="text/html; charset=utf-8"):
+    def _send(self, status, text, content_type="text/html; charset=utf-8", headers=()):
         body = text.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", content_type)
-        for name, value in HEADERS:
+        for name, value in (*HEADERS, *headers):
             self.send_header(name, value)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -341,6 +559,7 @@ class _Server(ThreadingHTTPServer):
     def __init__(self, port, log, settings):
         self.log = log
         self.updater = _Updater(log, settings)
+        self.login_limit = _LoginLimit()
         self.connections = set()
         super().__init__((ADDRESS, port), _Handler)
 

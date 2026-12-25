@@ -73,6 +73,15 @@ a:hover{text-decoration:underline}
 .time{display:flex;align-items:center;gap:4px}
 .time svg{color:#6c6a69}
 .left{color:#e9173d;font:14px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+#login{grid-column:1/-1;display:grid;grid-template-rows:1fr auto 1fr;justify-items:center;height:calc(100vh - 16px)}
+#login section{display:flex;flex-direction:column;align-items:center;gap:8px}
+#login section:first-child{grid-row:2}
+#login section:last-child{grid-row:3;align-self:start;margin-top:8px}
+#login input{font:inherit;color:inherit;width:200px;padding:3px 8px;border:1px solid #ccc;border-radius:3px}
+#login button{font:inherit;color:inherit;padding:3px 8px;border:1px solid #ccc;border-radius:3px;background:#fff;opacity:0}
+#login button:focus-visible{opacity:1}
+.out{grid-column:1/-1}
+.out button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
 ```
 
 ```html
