@@ -1,6 +1,6 @@
 # RC-38: Create an account, and forgot password
 
-**Status:** Draft
+**Status:** Approved on 2026-12-25
 **Backlog item:** RC-38, which `docs/BACKLOG.md` gets with the first pull request
 
 ## Summary
@@ -21,6 +21,7 @@ RC-37 left both a sign-up page and a password reset out of scope.
 | D142 | Nick approves on the website, logged in as admin, with `approve` and `decline`; an email tells them about each request |
 | D143 | A 6-digit code, sent by email and typed into the page, proves the address, for new accounts and for forgotten passwords |
 | D144 | `create account` always shows on the login page as a small link under the fields; `forgot password` shows only after a wrong password (this changes D132) |
+| D145 | A person whose request is declined gets a short email |
 
 Still true: the website runs on this Mac at `127.0.0.1:8734` and becomes public later (D129).
 Accounts are in the local SQLite database (D133), a login lasts 30 days (D134), and every word on the website is lowercase (D124).
@@ -87,7 +88,7 @@ No page ever repeats what was typed.
 | 2 | `POST /create` | Answers 303 to `/create/code` |
 | 3 | `GET /create/code` | `look in your email for a code. it works for 15 minutes.`, the fields `code`, `password`, and `password again`, the button `create account`, and `no email? look in spam, or` with the link `ask for a new code` |
 | 4 | `POST /create/code` | Answers 303 to `/create/done` |
-| 5 | `GET /create/done` | `your request is waiting for approval. you get an email when it is approved.` and the link `log in` |
+| 5 | `GET /create/done` | `your request is waiting for approval. you get an email with the answer.` and the link `log in` |
 
 ### Forgotten password
 
@@ -195,9 +196,9 @@ Someone who can read those files can already read everything else that RainCheck
 If they never stop, that is about 0.9 percent in a year, for a normal account, and its owner gets 5 emails every day.
 
 **Gmail:** a personal account may send 500 emails a day ([Google's help page](https://support.google.com/mail/answer/22839)), and after that it is blocked for up to 24 hours.
-One ask leads to at most 3 emails: the code, the notice to Nick, and the approval.
+One ask leads to at most 3 emails: the code, the notice to Nick, and the approval or the decline.
 So 40 asks make at most 120 emails, and the daily email has room.
-Approvals of older requests come on top, but only as fast as Nick clicks.
+Answers to older requests come on top, but only as fast as Nick clicks.
 An ask counts also when no email is sent, because the difference would tell who has an account.
 
 **Being kept out:** a stranger can use up the 5 asks of an address, or the 40 of everybody.
@@ -259,6 +260,7 @@ No subject holds an address or a code, because subjects show on a locked phone.
 | 4 | Nick, at the daily email's address | `raincheck: somebody asks for an account` | `user@example.com asks for an account. approve or decline on the mac: http://127.0.0.1:8734/requests` |
 | 5 | The person | `your raincheck account is approved` | `your account is approved. you can log in now.` |
 | 6 | The person | `your raincheck password was changed` | `the password of your account was changed, and every browser was logged out. if it was not you, tell the person who runs raincheck.` |
+| 7 | The person | `your raincheck request` | `your request for a raincheck account was declined.` |
 
 In email 3, `<email>` is written as it stands here.
 Email 5 has no link, because `127.0.0.1` means the reader's own computer.
@@ -324,6 +326,7 @@ So every other case gives `wrong email or password`, with the same bytes and the
 - The admin's page of open listings gets the line `1 request` or `2 requests` below the menu, a link to `/requests`, only while someone waits.
   It is counted when the page is loaded, and a price update must keep it, so `kept` in `SCRIPT` has to name it.
 - `approve` makes a normal account with a new `link_key` and deletes the request, in one transaction; then email 5 goes out.
+- `decline` deletes the password hash and keeps the address for 30 days, in one transaction; then email 7 goes out.
 - Both buttons send `POST /requests` with one field, `approve` or `decline`, whose value is the request's random reference of 32 hex digits.
   A counted number could be used again for another person, and an old tab would then approve the wrong one.
 - Afterwards comes 303 to `/requests`.
@@ -475,7 +478,7 @@ All are tested offline, with made-up addresses, a fake clock, and a fake `smtpli
 25. Each cell of the table for `/requests` holds, and a normal user's 404 is the same, byte for byte, as for an unknown address.
 26. A `POST /requests` with a missing or foreign `Origin` gives 403, and one with no field, two fields, or another name gives 400; none decides anything.
 27. `approve` makes a normal account that can log in with the chosen password, has 3 clicks, and gets email 5; the request is gone.
-28. `decline` deletes the password hash at once, and the address cannot log in.
+28. `decline` deletes the password hash at once, the address cannot log in, and it gets email 7.
 29. A second `approve`, or `decline` after `approve` from an old tab, gives 404 and changes nothing.
 30. The admin's page shows `1 request` or `2 requests` while someone waits, also after a price update, and otherwise nothing; a normal user's pages never hold it.
 31. The right password of a waiting request gives 403 and its line, and is not counted as a wrong login; a wrong one gives the same bytes as an unknown address, and every login runs scrypt once.
@@ -552,19 +555,8 @@ Approving the spec accepts these:
 
 ## Open questions
 
-1. **Does a person get an email when Nick declines?**
-   It changes only RC-38c.
-
-   **a. No email.**
-   - Strength: nobody gets a "no" from Nick's own Gmail address and answers it.
-     For example, a declined reseller cannot tell whether Nick has seen the request at all.
-   - Cost: a friend declined by mistake keeps waiting, because the last page said only that an email comes after approval.
-     They learn it only by asking Nick, or because their login says `wrong email or password`.
-
-   **b. A short email:** `your request for a raincheck account was declined.`
-   - Strength: the person knows where they stand, and a mistake comes to light the same day.
-   - Cost: it can start a discussion in the mailbox that also gets the daily email.
-     The extra email does not matter for Gmail's limit, because a request gets either this one or the approval.
+None.
+Whether a declined person gets an email is settled by D145.
 
 ## Rollback
 
