@@ -416,7 +416,7 @@ def test_rc37a_c13_a_login_whose_account_changes_during_the_check_stores_no_sess
     usual = login(site_with_account.port, password=WRONG)
     fail(site_with_account, 8)
     site_with_account.logged.clear()
-    before = sessions_of(site_with_account.db, OTHER_EMAIL)
+    before = query(site_with_account.db, "SELECT * FROM website_sessions")
 
     # the command cannot run here, because it needs scrypt too, and the checks run one at a time
     scrypt.during = {
