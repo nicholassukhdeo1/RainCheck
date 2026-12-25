@@ -361,16 +361,21 @@ def test_rc38a_a_log_that_fails_sends_no_email_twice_and_does_not_end_the_thread
     assert [m.receivers for m in sending.gmail.attempts] == [[ADDRESS], [OTHER]]
 
 
-def test_rc38a_another_ask_does_not_cut_the_30_seconds_short(sending):
+def test_rc38a_a_failed_email_does_not_hold_up_others_and_still_waits_30_seconds(sending):
     mailer = sending.start()
     sending.gmail.failures = 1
     mailer.put("forgot", ADDRESS, CODE)
     sending.time.until_second_try_is_awaited()
+    sending.time.forward(seconds=10)
     mailer.put("forgot", OTHER, OTHER_CODE)
+    eventually(lambda: sending.gmail.delivered, what="the other person's email")
+    assert [m.receivers for m in sending.gmail.delivered] == [[OTHER]]
+    sending.time.forward(seconds=19)
     settle()
-    assert len(sending.gmail.attempts) == 1
-    sending.time.forward(seconds=30)
-    eventually(lambda: len(sending.gmail.delivered) == 2, what="both emails")
+    assert len(sending.gmail.attempts) == 2, "tried again before 30 seconds"
+    sending.time.forward(seconds=1)
+    eventually(lambda: len(sending.gmail.delivered) == 2, what="the second try")
+    assert sending.gmail.delivered[1].receivers == [ADDRESS]
 
 
 def test_rc38a_a_failed_cleanup_is_logged(sending, monkeypatch):

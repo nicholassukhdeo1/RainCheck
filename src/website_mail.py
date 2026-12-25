@@ -16,7 +16,7 @@ import threading
 import db
 import sendemail
 
-RETRY_SECONDS = 30
+RETRY_AFTER = dt.timedelta(seconds=30)
 CLEANUP_EVERY = dt.timedelta(hours=1)
 # how long a stop waits for the email that is being sent
 STOP_SECONDS = 5
@@ -110,6 +110,8 @@ class Mailer:
 
     def _run(self):
         next_cleanup = utc_now()
+        # failed emails with the time of their second try. the wait is always the same, so the first is due first
+        later = collections.deque()
         while True:
             # cleared before looking for work, so that a put() from here on ends the wait below
             self._wake.clear()
@@ -119,10 +121,17 @@ class Mailer:
             if now >= next_cleanup:
                 self._clean_up(now)
                 next_cleanup = now + CLEANUP_EVERY
+            elif later and now >= later[0][0]:
+                _, message = later.popleft()
+                self._deliver(*message)
             elif self._queue:
-                self._deliver(*self._queue.popleft())
+                message = self._queue.popleft()
+                # a failed one waits on the side, so that it does not hold up the emails of other people
+                if not self._deliver(*message, last_try=False):
+                    later.append((utc_now() + RETRY_AFTER, message))
             else:
-                wait(self._wake, (next_cleanup - now).total_seconds())
+                next_work = min(next_cleanup, later[0][0]) if later else next_cleanup
+                wait(self._wake, (next_work - now).total_seconds())
 
     def _clean_up(self, now):
         try:
@@ -130,33 +139,20 @@ class Mailer:
         except Exception:  # the database may be locked or missing; the next hour tries again
             self._log("cleanup failed")
 
-    def _deliver(self, kind, email, code, over_at):
-        """Send one email, and try once more if that failed."""
-        for second_try in (False, True):
-            if second_try and not self._pause(RETRY_SECONDS):
-                break
-            # nobody can use a code that is over, and without the settings a second try is no better
-            if (over_at is not None and utc_now() >= over_at) or not emails_work():
-                break
+    def _deliver(self, kind, email, code, over_at, *, last_try=True):
+        """Try once to send this email. False when a second try could help."""
+        # nobody can use a code that is over, and without the settings a second try is no better
+        if (over_at is None or utc_now() < over_at) and emails_work():
             try:
                 message = _message(kind, email, code)
                 if message is None:
-                    return
+                    return True
                 if sendemail.send_email(*message, to=email):
                     self._log("email sent")
-                    return
+                    return True
             except Exception:  # its text could hold the address, so only the line below is logged
                 pass
-        self._log("email not sent")
-
-    def _pause(self, seconds):
-        """Wait this long, also when put() wakes the thread. False when the server stops meanwhile."""
-        end = utc_now() + dt.timedelta(seconds=seconds)
-        while True:
-            self._wake.clear()
-            if self._stopping.is_set():
+            if not last_try:
                 return False
-            left = (end - utc_now()).total_seconds()
-            if left <= 0:
-                return True
-            wait(self._wake, left)
+        self._log("email not sent")
+        return True
