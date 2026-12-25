@@ -1,7 +1,8 @@
 """The local website (RC-34b): serves the page of everything still open, and of what sold, on this Mac only.
 
 launchd keeps it running (the second agent, com.raincheck.website).
-Every page needs a login (RC-37a). The server writes only the sessions of logins; a GET writes nothing.
+Every page needs a login (RC-37a). The server writes only the sessions of logins and the clicks that normal
+users spend (RC-37c); a GET writes nothing.
 The accounts are made with website_accounts.py.
 Opening the page of open listings asks it to update the prices (RC-34c): it runs watch_run.py as a child process, which does the writing.
 After a pull changes a Python file under src/ it waits for a running update and exits, and launchd starts the new code.
@@ -88,7 +89,9 @@ COOKIE_ATTRIBUTES = f"Path=/; Max-Age={int(SESSION_LIFETIME.total_seconds())}; H
 # After this many wrong logins within this time, every login is refused unchecked.
 WRONG_LOGIN_LIMIT = 10
 WRONG_LOGIN_WINDOW = dt.timedelta(minutes=15)
-# The login's form is tiny, and has this long to arrive as a whole.
+# How many listings a normal user can have open (RC-37c).
+CLICK_LIMIT = website.CLICK_LIMIT
+# A form is tiny, and has this long to arrive as a whole.
 FORM_MAX_BYTES = 4096
 FORM_SECONDS = 10
 FORM_TYPE = "application/x-www-form-urlencoded"
@@ -123,7 +126,9 @@ HEADERS = (
         f"script-src {_source_hash(website.SCRIPT)} {_source_hash(website.PHOTO_SCRIPT)} "
         f"{_source_hash(website.SOLD_MENU_SCRIPT)} {_source_hash(website.LOGIN_SCRIPT)} "
         f"{_source_hash(website.ARRIVE_SCRIPT)}; "
-        f"img-src 'self' https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        f"img-src 'self' https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+        # some browsers check a form's redirect too, and /open answers a form with one to Yahoo (RC-37c)
+        "form-action 'self' https://auctions.yahoo.co.jp https://paypayfleamarket.yahoo.co.jp",
     ),
     # Yahoo is told nothing about where a click or a photo request came from
     ("Referrer-Policy", "same-origin"),
@@ -341,9 +346,9 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/sold":
             self._send_sold(query)
         elif path == "/status":
-            self._send_status(self.server.updater.status)
+            self._send_status(self.server.updater.status, user)
         else:
-            self._send_listings(path)
+            self._send_listings(path, user)
 
     def _send_tab_picture(self):
         """For everybody, because the login page shows it too. It says nothing about the listings."""
@@ -370,16 +375,25 @@ class _Handler(BaseHTTPRequestHandler):
             page = website.page_html(UNREADABLE, start_update=False, log_out=False)
             self._send(503, page if path == "/" else UNREADABLE)
 
-    def _send_listings(self, path):
-        status = 200
+    def _viewer(self, user, now):
+        """None for the admin, who sees everything; otherwise what a normal user may see (RC-37c)."""
+        if user["is_admin"]:
+            return None
+        return website.Viewer(user["link_key"], frozenset(db.get_clicks(user["id"], now)))
+
+    def _send_listings(self, path, user):
+        status, viewer = 200, None
         try:
+            now = utc_now()
+            viewer = self._viewer(user, now)
             # get_website_rows has closed the database by the time it returns
             content = website.listings_html(
                 db.get_website_rows(),
-                now=utc_now(),
+                now=now,
                 brands=self._configured_brands(),
                 safe_listing_url=listing_images.safe_listing_url,
                 safe_image_url=listing_images.safe_image_url,
+                viewer=viewer,
             )
         except Exception as error:
             self._log_failure("could not read the listings", error)
@@ -387,7 +401,9 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/":
             # another website can open this page; it is shown, but does not make this Mac ask Yahoo
             sites = self.headers.get_all("Sec-Fetch-Site") or []
-            content = website.page_html(content, start_update=not {"cross-site", "same-site"} & set(sites))
+            content = website.page_html(
+                content, start_update=not {"cross-site", "same-site"} & set(sites), viewer=viewer
+            )
         self._send(status, content)
 
     def _send_sold(self, query):
@@ -429,7 +445,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(403)
         elif self.path == "/login":
             self._log_in()
-        elif self.path not in ("/logout", "/update"):
+        elif self.path not in ("/logout", "/update", "/open"):
             self.send_error(404)
         else:
             try:
@@ -440,13 +456,58 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             if self.path == "/logout":
                 self._log_out(user)
+            elif self.path == "/open":
+                self._open(user)
             elif user is None:
                 self.send_error(401)
             else:
-                self._send_status(self.server.updater.start)
+                self._send_status(self.server.updater.start, user)
 
-    def _read_login_form(self):
-        """(email, password) from the body, or None after the refusal has been sent. Nothing of it is logged."""
+    def _open(self, user):
+        """Spend a click and lead on to Yahoo (RC-37c). Nothing about who opened what is logged."""
+        if user is None:
+            self._redirect("/")
+            return
+        if user["is_admin"]:
+            self.send_error(404)  # the admin's page has real links and no such buttons
+            return
+        fields = self._read_form(1)
+        if fields is None:
+            return
+        # an empty body parses to no field at all
+        if len(fields) != 1 or fields[0][0] not in ("photo", "seller"):
+            self.send_error(400)
+            return
+        what, wanted = fields[0]
+        try:
+            now = utc_now()
+            found = website.find_listing(db.get_website_rows(), now=now, link_key=user["link_key"], wanted=wanted)
+            address = None
+            if found is not None:
+                _, row = found
+                # only an address that passes the checks that the admin's links pass
+                address = (
+                    listing_images.safe_listing_url(row["url"]) if what == "photo" else website.seller_address(row)
+                )
+            outcome = "gone" if address is None else db.spend_click(
+                user["id"], row["auction_id"], now, CLICK_LIMIT, returns_at=website.opening_returns_at,
+            )
+        except Exception as error:
+            self._log_failure("could not open a listing", error)
+            self.send_error(503)
+            return
+        if outcome == "opened":
+            self._redirect(address)
+        elif outcome == "none_left":
+            self._send(403, website.refusal_html(website.NO_CLICKS_LINE))
+        else:
+            self._send(404, website.refusal_html(website.GONE_LINE))
+
+    def _read_form(self, fields):
+        """
+        The (name, value) pairs of the body, which has at most this many fields, or None after the refusal
+        has been sent. Nothing of it is logged.
+        """
         content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
         length = self.headers.get_all("Content-Length") or []
         if content_type != FORM_TYPE or len(length) != 1 or not re.fullmatch(r"[0-9]+", length[0]):
@@ -460,18 +521,25 @@ class _Handler(BaseHTTPRequestHandler):
             body = self._read_body(int(length[0]))
             if len(body) < int(length[0]):
                 raise ValueError("the body ended early")  # half a password is not a try
-            # strict: anything that is not exactly a form of two fields is refused
-            pairs = parse_qsl(
+            # strict: anything that is not exactly a form is refused
+            return parse_qsl(
                 body.decode("ascii"),
-                keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=2,
+                keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=fields,
             )
         except ValueError:
-            pairs = []
+            self.send_error(400)
+            return None
+
+    def _read_login_form(self):
+        """(email, password), or None after the refusal has been sent."""
+        pairs = self._read_form(2)
+        if pairs is None:
+            return None
         if sorted(name for name, _ in pairs) != ["email", "password"]:
             self.send_error(400)
             return None
-        fields = dict(pairs)
-        return fields["email"], fields["password"]
+        typed = dict(pairs)
+        return typed["email"], typed["password"]
 
     def _read_body(self, length):
         """
@@ -543,9 +611,15 @@ class _Handler(BaseHTTPRequestHandler):
         extra = [("Location", location)] + ([] if cookie is None else [("Set-Cookie", cookie)])
         self._send(303, "", headers=extra)
 
-    def _send_status(self, read):
+    def _send_status(self, read, user):
         try:
             state = read()
+            if not user["is_admin"]:
+                # a normal user's page also learns here how many clicks are left and what it has opened
+                now = utc_now()
+                viewer = self._viewer(user, now)
+                opened = website.opened_details(db.get_website_rows(), now=now, viewer=viewer)
+                state = {**state, "clicks": viewer.clicks_left, "opened": opened}
         except Exception as error:
             self.server.log(f"could not read the update's state ({type(error).__name__})")
             self.send_error(503)

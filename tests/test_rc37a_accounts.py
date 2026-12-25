@@ -331,14 +331,11 @@ def test_rc37a_c05_password_and_remove_find_the_account_whatever_the_case(databa
 # ---------------------------------------------------------------- criterion 6
 
 
-def test_rc37a_c06_add_without_admin_is_refused_and_makes_no_account(database, scrypt, monkeypatch):
-    add_admin(monkeypatch, OTHER_EMAIL)  # so the command exists and works
-    before = account_tables(database)
+# RC-37c made this a normal account; until then the command refused it
+def test_rc37a_c06_add_without_admin_makes_a_normal_account(database, scrypt, monkeypatch):
     result = command(monkeypatch, ["add", EMAIL], [PASSWORD, PASSWORD])
-    assert result.code not in (0, None), result.text
-    assert result.text.strip(), "it says why"
-    assert "Traceback" not in result.text
-    assert account_tables(database) == before
+    assert result.code == 0, result.text
+    assert user(database, EMAIL)["is_admin"] == 0
     assert_private(result, EMAIL, PASSWORD)
 
 

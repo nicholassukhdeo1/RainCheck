@@ -51,6 +51,10 @@ It replaces D109 of RC-34, which had chosen no accounts.
 | **RC-37b** | The fades | Nick sees the login as in the preview | None |
 | **RC-37c** | Normal accounts, the limit of 3, and the hand | Nick can try the 3 clicks with a second account | None |
 
+RC-37c is built in two pull requests, so that each can be read in one sitting:
+**RC-37c1** is the limit, normal accounts, the references, and the hidden names (criteria 31 to 47 and 57 to 59), and **RC-37c2** is the hand (criteria 48 to 54, except that c1 already checks 54).
+`/status` gives `clicks` and `opened` from c1 on, and until c2 a normal user reads the number only at 0 clicks.
+
 RC-37b and RC-37c each need only RC-37a, but both change `src/watch/website.py`, so they are built one after the other.
 RC-37a creates every table at once, so that the database is upgraded once.
 It refuses to make a normal account, because such an account would have no limit until RC-37c.
@@ -252,6 +256,9 @@ A normal user's page has no address of a Yahoo listing or seller, no auction ID,
 - The server leaves the full name and title out of the page, so they are not in its source either.
 - Both appear without a reload, because `/status` gives them for opened listings.
 - A name that Yahoo itself shortens stays as Yahoo gives it, also after opening.
+- A name of 1 to 3 characters shows whole before its 8 asterisks, and nobody can tell that it is whole.
+- When a listing has no short title, because its brand has no settings, a normal user reads `untitled` until they open it.
+- When a click comes back while the page is open, a name and title that were already shown may stay until the next load.
 - The admin always sees both in full.
 
 The admin's page keeps its real links and does not change.
@@ -271,7 +278,7 @@ The admin's page keeps its real links and does not change.
 | The user holds a click on this listing already | 303, and nothing is spent |
 | Fewer than 3 clicks are held | One is spent, then 303 |
 | 3 are held | 403, `0 clicks. one comes back when an auction you opened ends.` and a link to the listings |
-| The listing is gone, has ended, or has no safe address, or the reference is unknown | 404, `this listing is no longer here.` and nothing is spent |
+| The listing has left the page (15 minutes after its end), or has no safe address, or the reference is unknown | 404, `this listing is no longer here.` and nothing is spent |
 | The database cannot be used | 503, and no redirect |
 | An admin | 404, because their page has no such buttons |
 
@@ -299,6 +306,10 @@ Nothing has to run for it to come back: the time passes, and the next count is l
 | The auction's end time | 15 minutes after it, the moment at which the listing leaves the page |
 | No end time | 7 days after the listing was last read |
 | An end time more than 30 days after the last read, which must be an error | 30 days after the last read |
+| That moment has already passed when the user opens the listing, because nothing has read it for so long | The 7 or 30 days count from the opening |
+
+So a click that is spent is always held for a while, and no listing opens for free.
+The moment is worked out from the stored listing inside the transaction that spends the click, so a check that moves the end time at the same moment is never missed.
 
 The 15 minutes are the margin of today's page: a late bid extends an auction, so at the planned end nobody knows yet whether it is over.
 
@@ -324,9 +335,8 @@ A cut-out photo of a hand bounces around like the DVD logo and shows 3, 2, 1, or
 It has no words, and it replaces the hand of D135.
 
 - **Pictures:** four PNG files with a transparent background, `hand3.png` to `hand0.png`, 250 by 440 pixels each, with the wrist at the bottom edge, so the hand does not jump when the number changes.
-  The user says that they are paid for.
-  Whether their license allows the files in this public repository must be settled before RC-37c is built.
-  If it does not, they stay on the Mac outside the repository, and without them the page shows no hand, while the limit works all the same.
+  They are paid for, and the user confirmed that they may be in this public repository (D139).
+  Without one of the files the page shows no hand, while the limit works all the same.
 - **Serving:** our own server sends them at four fixed addresses, only with a session, and never builds a file's path from the address.
   The security policy's `img-src` has `'self'` since the tab picture (D137).
   All four are loaded with the page, so that the hand never disappears while it changes.
@@ -349,7 +359,7 @@ It has no words, and it replaces the hand of D135.
   The admin's page does not contain it.
 
 **The number stays right without a reload.**
-For a normal user, `/status` also gives `clicks` (the number left) and `opened` (the references of opened listings, each with the seller's full name and the original title).
+For a normal user, `/status` and the answer of `/update` also give `clicks` (the number left) and `opened` (the references of opened listings, each with the seller's full name and the original title).
 The page asks for it one second after a listing was opened, when its tab is shown again, and once a minute, and then changes the hand, the `opened` lines, and the names and titles.
 This reads only our own database and never starts a price update.
 
@@ -448,9 +458,10 @@ Production goes from 5 to 12 in one run when AWS returns, and its website tables
 - `db.get_session_user(token_hash, now) -> dict | None` gives `id`, `is_admin`, and `link_key`, read-only, and closes the database before it returns.
 - `website.click_returns_at(end_time, read_at) -> datetime` is the one place for the rule of the table above.
   `WebsiteRow` offers it for its own values, so that `db._apply_website_changes` can store it without importing the rules.
+- `website.opening_returns_at(end_time, read_at, now)` is the same rule for a click spent now: it counts from `now` when the moment from `read_at` has passed, and gives None for a listing that has left the page.
 - `db._apply_website_changes` sets `returns_at` for each saved row's auction, on clicks that came back at most a day before the read.
 - `db._delete_auction` also deletes the clicks on that auction, so `save_website_sold` and `delete_website_listing` both do.
-- `db.spend_click(user_id, auction_id, returns_at, now, limit) -> "opened" | "none_left" | "gone"` counts and writes under one write lock.
+- `db.spend_click(user_id, auction_id, now, limit, *, returns_at) -> "opened" | "none_left" | "gone"` reads the listing, counts, and writes under one write lock; `returns_at` is `website.opening_returns_at`.
   `gone` means that the listing left `website_listings` meanwhile.
 - `db.get_clicks(user_id, now) -> list[str]` gives the auction IDs of the held clicks.
 - `website.page_html` and `website.listings_html` get an optional argument for a normal user's clicks.

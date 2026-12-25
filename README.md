@@ -548,6 +548,7 @@ There is no sign-up page: accounts are made on the Mac, from the main checkout:
 
 ```bash
 .venv/bin/python src/website_accounts.py add user@example.com --admin
+.venv/bin/python src/website_accounts.py add friend@example.com
 .venv/bin/python src/website_accounts.py password user@example.com
 .venv/bin/python src/website_accounts.py remove user@example.com
 ```
@@ -556,16 +557,37 @@ There is no sign-up page: accounts are made on the Mac, from the main checkout:
 A password has 12 to 200 characters.
 An email needs an `@`, and is stored in lowercase.
 `password` also logs that account out of every browser, including a login with the old password that is still being checked, and `remove` deletes it.
-For now every account must be an admin, so `add` without `--admin` is refused; normal accounts with a limit of clicks come with RC-37c.
+`add` with `--admin` makes an account that sees everything, and `add` without it makes a normal account, which can have 3 listings open at a time (RC-37c).
 
 A login lasts 30 days in that browser, whether you visit or not.
 `log out` is below the last listing.
 After 10 wrong logins within 15 minutes, every login is refused until fewer than 10 are younger than that, also a correct one; browsers that are logged in are not affected, and restarting the server clears the count.
 
+### Normal accounts and the 3 clicks (RC-37c)
+
+A normal account sees every listing, but can have only 3 of them open at a time.
+
+- Clicking a photo or a seller opens Yahoo in a new tab and spends one click on that listing.
+  The listing then says `opened`, and opening it again, also its seller, costs nothing.
+- A click comes back when the auction ends: 15 minutes after its end time, and it moves when a check finds a new end time.
+  A listing without an end time gives it back 7 days after the check that read it, and no click is held longer than 30 days from that check.
+  When no check has read the listing for that long, for example because the Mac was off, the 7 or 30 days count from the opening.
+  When the nightly lookup finds that an auction is over, its click comes back at once.
+- With all 3 held, the page says `0 clicks. one comes back when an auction you opened ends.`
+- Before a listing is opened, the seller's name shows as its first 3 characters and 8 asterisks, and the seller's full title is not shown.
+  A listing without a short title reads `untitled`.
+- A normal account's page holds no Yahoo address, auction ID, or seller ID.
+  Each listing is named by a reference that only our server can turn back into the auction.
+
+This limits what one account can open through the website.
+It does not stop a person from finding the same auction on Yahoo by hand, from its photo and price.
+
+The admin account has no limit, and its page keeps its plain links.
+
 **Privacy.**
 Emails and password hashes are only in the local database and its backups.
 A password is stored only as a salted scrypt hash, and a login only as the SHA-256 of a random token, which the browser keeps in a cookie.
-The website's log says only `login ok`, `login wrong`, or `login refused`.
+The website's log says only `login ok`, `login wrong`, or `login refused` about logins, and never who opened which listing.
 The [AWS upload steps](docs/aws-operations.md) empty the account tables in the copy that is uploaded.
 
 ### Seller names and reviews (RC-34d2)
