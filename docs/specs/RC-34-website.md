@@ -42,6 +42,7 @@ Each listing, top to bottom:
 4. `Seller 99.8%`, which opens the seller's Yahoo page in a new tab.
 
 There is no heading, menu, or other text, except the line about the update at the top.
+Since D140, a header with a drawing and a picture stands above everything.
 
 Three details were additions to Nick's description, and Nick saw them in the mockup without objecting: the photo opens the listing, listings ending soonest come first, and the page fits a phone's width.
 

@@ -98,6 +98,10 @@ FORM_TYPE = "application/x-www-form-urlencoded"
 
 # The picture in the browser tab (D137), on every page.
 TAB_PICTURE = Path(website.__file__).resolve().parent / "tab_picture.png"
+# The hand-drawn letters of the header (D140), on the open and the sold page.
+HEADER_DRAWING = TAB_PICTURE.with_name("header.png")
+# These two are for everybody: the login page shows the first, and neither says anything about the listings.
+OPEN_PICTURES = {website.TAB_PICTURE_ADDRESS: TAB_PICTURE, website.HEADER_DRAWING_ADDRESS: HEADER_DRAWING}
 
 # What stands for the content of a page when the database cannot be read.
 UNREADABLE = "<p>The listings could not be read.</p>"
@@ -323,9 +327,8 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/login":
             self._redirect("/")
             return
-        if path == website.TAB_PICTURE_ADDRESS:
-            # for everybody, because the login page shows it too. it says nothing about the listings
-            self._send_picture(TAB_PICTURE)
+        if path in OPEN_PICTURES:
+            self._send_picture(OPEN_PICTURES[path])
             return
         if path not in ("/", "/listings", "/status", "/sold", *hand.PICTURES):
             self.send_error(404)

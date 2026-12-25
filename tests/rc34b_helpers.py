@@ -87,6 +87,11 @@ class Node:
     def classes(self):
         return (self.attrs.get("class") or "").split()
 
+    def photos(self):
+        """Every picture but the two of the header (D140)."""
+        header = [img for header in self.all("header") for img in header.all("img")]
+        return [img for img in self.all("img") if img not in header]
+
     def raw_text(self):
         return "".join(
             child if isinstance(child, str) else child.raw_text()

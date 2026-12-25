@@ -73,7 +73,7 @@ def test_rc34_c10_the_page_fits_a_phone_and_has_no_heading_button_or_update_line
     viewports = [node for node in answer.document.all("meta") if node.attrs.get("name") == "viewport"]
     assert viewports and "width=device-width" in viewports[0].attrs["content"]
     assert answer.header("content-type").replace(" ", "").lower() == "text/html;charset=utf-8"
-    for tag in ("h1", "h2", "h3", "header", "footer", "nav", "button", "form", "input"):
+    for tag in ("h1", "h2", "h3", "footer", "nav", "button", "form", "input"):
         assert controls(answer.document, tag) == [], tag
     assert len(logout_forms(answer.document)) == 1  # RC-37a: and `log out`
     assert len(answer.document.all("select")) == 1  # RC-34d1: the order menu, and no other control
@@ -400,14 +400,15 @@ def test_rc34_c16_a_photo_address_that_fails_the_rules_never_appears(served, add
     served.store(row("a1", image_url=address))
     answer = served.page()
     assert address not in answer.text
-    assert answer.document.all("img") == []
+    assert answer.document.photos() == []
     assert "Photo unavailable" in by_id(answer.document, "a1").one("a", "photo").text
 
 
 def test_rc34_c16_the_photo_address_goes_through_the_emails_rule(served):
     served.store(row("a1", image_url=PHOTO + "?pri=l&w=300&nf_src=sy&nf_path=images/na_170x170.png"))
     answer = served.page()
-    assert answer.document.one("img").attrs["src"] == PHOTO + "?pri=l&w=300"
+    (photo,) = answer.document.photos()
+    assert photo.attrs["src"] == PHOTO + "?pri=l&w=300"
     assert "nf_src" not in answer.text
 
 

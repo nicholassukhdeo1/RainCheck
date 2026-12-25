@@ -193,6 +193,7 @@ After a merge that changes the database schema or untracks files, the user's rea
      RC-37b, the fades after a login, is merged in [PR #84](https://github.com/nicholassukhdeo1/RainCheck/pull/84) and live on the Mac since 2026-12-25.
      RC-37c1, normal accounts, the limit of 3, the references, and the hidden seller names and titles, is in its pull request.
      RC-37c2, the hand, is in its pull request.
+     The header, a drawing and the tab's picture on the open and sold pages (D140), is in its own pull request after it.
      Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 12" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.

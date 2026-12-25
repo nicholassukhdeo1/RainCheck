@@ -140,7 +140,7 @@ def test_rc34_c30_after_the_update_prices_boxes_and_listings_change_without_a_re
     assert all(one[name] != two[name] for name in one), (one, two)
     # and the photo handling still works
     tab.fail_images()
-    assert tab.document.all("img") == []
+    assert tab.document.photos() == []
     assert all("Photo unavailable" in by_id(tab.document, name).text for name in auction_ids(tab.document))
 
 

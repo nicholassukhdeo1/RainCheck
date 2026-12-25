@@ -386,6 +386,8 @@ FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 STYLE = """
 body{font:12px/1.5 "Courier New",Courier,"Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,monospace;color:#2f2c2b;text-transform:lowercase;max-width:920px;margin:8px auto;padding:0 8px;display:grid;grid-template-columns:repeat(auto-fill,122px);justify-content:center;gap:24px 11px}
 body>p{grid-column:1/-1}
+header{grid-column:1/-1;display:flex;justify-content:center;align-items:flex-start;gap:16px;margin-top:8px}
+header img{display:block;max-width:none;max-height:none}
 .photo{margin-bottom:8px;display:flex;height:122px;align-items:center;justify-content:center}
 .frame{position:relative;display:block;font-size:0}
 img{max-width:122px;max-height:122px}
@@ -433,6 +435,8 @@ button.photo{width:100%}
 # A photo that does not load says so. Both pages use this; the sold page has it as a script of its own.
 PHOTO_SCRIPT = """
 function noPhoto(img) {
+  // the browser puts the words of a missing header picture in its place
+  if (img.closest("header")) return;
   const words = document.createElement("span");
   words.className = "none";
   words.textContent = "Photo unavailable";
@@ -541,7 +545,7 @@ function replaceListings(html, state) {
     .filter(([href, place]) => href && place.bottom > 0);
   const fresh = document.createElement("template");
   fresh.innerHTML = html;
-  const kept = old => old === menuLine || old === box || old.id === "hand" || old.localName === "form" || old.localName === "script";
+  const kept = old => old === menuLine || old === box || old.id === "hand" || old.localName === "header" || old.localName === "form" || old.localName === "script";
   for (const old of [...document.body.children]) if (!kept(old)) old.remove();
   box.after(fresh.content);
   // before the window's place is restored below, which looks at where each listing now is
@@ -751,6 +755,17 @@ MENU_WORDS = {
 }
 
 
+# the picture in the browser tab (D137) and the drawing of the header (D140); the server sends the files
+TAB_PICTURE_ADDRESS = "/tab-picture.png"
+HEADER_DRAWING_ADDRESS = "/header.png"
+# the drawing's file is over three times this size, so that it stays sharp on every screen. the head is the tab's picture
+HEADER = (
+    f'<header><img src="{HEADER_DRAWING_ADDRESS}" alt="r-c by" width="110" height="73">'
+    '<a href="https://www.tiktok.com/@clonesadvice" target="_blank" rel="noopener">'
+    f'<img src="{TAB_PICTURE_ADDRESS}" alt="clonesadvice on tiktok" width="52" height="52"></a></header>'
+)
+
+
 def _menu_line(choices: dict, chosen: str, link: str) -> str:
     """The first line of both pages: the order menu, and the link to the other page."""
     options = "".join(
@@ -762,10 +777,6 @@ def _menu_line(choices: dict, chosen: str, link: str) -> str:
 
 # the script sorts by the value; "ending" is the order the listings are sent in
 MENU = _menu_line(MENU_WORDS, "ending", '<a href="/sold">sold</a>')
-
-
-# the picture in the browser tab (D137); the server sends the file
-TAB_PICTURE_ADDRESS = "/tab-picture.png"
 
 
 def _document(body: str, *scripts: str, early: str = "") -> str:
@@ -922,7 +933,7 @@ def page_html(content: str, *, start_update: bool, log_out: bool = True, viewer:
         content = f"{hand.html(viewer.clicks_left)}\n{content}"
         # first, because the main script uses showHand
         scripts.insert(0, hand.SCRIPT)
-    return _document(f"{MENU}\n{update}\n{content}", *scripts, early=ARRIVE_SCRIPT)
+    return _document(f"{HEADER}\n{MENU}\n{update}\n{content}", *scripts, early=ARRIVE_SCRIPT)
 
 
 def listings_html(stored, *, now: datetime, brands, safe_listing_url, safe_image_url, viewer=None) -> str:
@@ -1140,7 +1151,7 @@ def sold_shell(content: str, order: str, *, log_out: bool = True) -> str:
     line = _menu_line(SOLD_MENU_WORDS, order, '<a href="/">open</a>')
     if log_out:
         content = f"{content}\n{LOG_OUT}"
-    return _document(f"{line}\n{content}", PHOTO_SCRIPT, SOLD_MENU_SCRIPT)
+    return _document(f"{HEADER}\n{line}\n{content}", PHOTO_SCRIPT, SOLD_MENU_SCRIPT)
 
 
 def _sold_link(words: str, brand_id: str | None, order: str, page: int = 1) -> str:

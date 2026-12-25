@@ -388,7 +388,7 @@ def test_rc34d_c10_countdowns_endings_and_removal_work_in_every_order(served, ch
 def test_rc34d_c10_photo_unavailable_works_in_every_order(served, choice):
     text = page(served, *timed())
     before, after = moments(text, choose(choice), {"failImages": True})[-2:]
-    assert len(after.document.all("img")) == 0
+    assert after.document.photos() == []
     assert all("Photo unavailable" in item.text for item in listings(after.document))
     assert order(after) == order(before)
 
