@@ -1913,6 +1913,8 @@ def _seconds_stamp(value: datetime, label: str) -> str:
 def _account_transaction():
     """One write transaction for the account tables: all of it is saved, or none of it."""
     with closing(get_connection()) as conn:
+        # a DELETE only marks the space as free; this overwrites an address or a password hash in the file too
+        conn.execute("PRAGMA secure_delete = ON")
         conn.execute("BEGIN IMMEDIATE")
         try:
             yield conn

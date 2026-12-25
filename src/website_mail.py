@@ -7,6 +7,7 @@ Nothing here logs an address or a code.
 """
 
 import collections
+import contextlib
 import datetime as dt
 import html
 import os
@@ -58,7 +59,7 @@ class Mailer:
     """put() returns at once; the thread sends one email after the other."""
 
     def __init__(self, log):
-        self._log = log
+        self._write_log = log
         self._queue = collections.deque()
         # set by put() and stop(), to end the thread's wait
         self._wake = threading.Event()
@@ -76,6 +77,11 @@ class Mailer:
         self._stopping.set()
         self._wake.set()
         self._thread.join(STOP_SECONDS)
+
+    def _log(self, line):
+        # an error here must neither end the thread nor make an email that was sent look like a failed one
+        with contextlib.suppress(Exception):
+            self._write_log(line)
 
     def _run(self):
         next_cleanup = utc_now()
