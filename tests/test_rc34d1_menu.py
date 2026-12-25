@@ -436,9 +436,11 @@ def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(se
     answer = served.page()
     policy = answer.header("content-security-policy")
     # RC-35b: the sold page's two scripts, for failed photos and for its menu, are named too, in any order
-    (script,), (style,) = answer.document.all("script"), answer.document.all("style")
-    scripts = [hashed(script), *map(hashed, served.get("/sold").document.all("script"))]
-    assert len(set(scripts)) == 3
+    # RC-37b: the listings page has a second script, in its head, and the login page has one
+    (style,) = answer.document.all("style")
+    pages = (answer, served.get("/sold"), served.get("/", cookie=None))
+    scripts = {hashed(script) for page in pages for script in page.document.all("script")}
+    assert len(scripts) == 5
     (named,) = re.findall(r"script-src ([^;]+);", policy)
     assert sorted(named.split()) == sorted(scripts)
     # D137 added 'self' to img-src; the two sources may stand in either order

@@ -380,6 +380,10 @@ select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;paddi
 #login button:focus-visible{opacity:1}
 .out{grid-column:1/-1}
 .out button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
+#login.leaving{opacity:0;transition:opacity .6s linear}
+.waiting body{visibility:hidden;opacity:0}
+.appear body{animation:appear 1.2s linear}
+@keyframes appear{from{opacity:0}}
 """
 
 # A photo that does not load says so. Both pages use this; the sold page has it as a script of its own.
@@ -415,7 +419,7 @@ function arrange() {
   listings.sort((a, b) => key(a) - key(b) || a.dataset.ending - b.dataset.ending);
   // before `log out`, which never moves, so this works whatever order they are in now.
   // a page without it, because the database could not be read, has no listings and only its script
-  (document.querySelector("form") || document.querySelector("script")).before(...listings);
+  (document.querySelector("form") || document.querySelector("body script")).before(...listings);
 }
 // the browser may block its storage; the menu then works, and a reload starts with Ending soonest
 let stored = null;
@@ -528,6 +532,103 @@ if (box.dataset.start) follow("/update", "POST");
 else follow("/status", "GET");
 """
 
+# The fades after a login (RC-37b). The login page sends its form from here, so that the fields can fade out
+# before the listings page is loaded. The 600 ms are the .leaving transition of STYLE.
+# Without this script the form is sent as usual and nothing fades.
+LOGIN_SCRIPT = """
+const form = document.querySelector("#login");
+const button = form.querySelector("button");
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+let waiting = false;
+let stopped;
+function ready() {
+  waiting = button.disabled = false;
+}
+function refused(words) {
+  let line = form.querySelector("p");
+  if (!line) {
+    line = document.createElement("p");
+    line.setAttribute("role", "alert");
+    button.before(line);
+  }
+  line.textContent = words;
+  // nothing that was typed stays, as when the server sends the page again
+  form.reset();
+  ready();
+}
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (waiting) return;
+  waiting = button.disabled = true;
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), 20000);
+  try {
+    const body = new URLSearchParams(new FormData(form));
+    // the redirect is not followed: it only says that the login was correct
+    const answer = await fetch("/login", {method: "POST", body, redirect: "manual", signal: giveUp.signal});
+    if (answer.type !== "opaqueredirect") {
+      // a refused login is answered by this page with its line; anything else, such as a 503, has none
+      const page = new DOMParser().parseFromString(await answer.text(), "text/html");
+      const line = page.querySelector("#login p");
+      refused(line ? line.textContent : "no answer. try again.");
+      return;
+    }
+  } catch (error) {
+    refused("no answer. try again.");
+    return;
+  } finally {
+    clearTimeout(timer);
+  }
+  // tells the listings page to fade in; a browser may block its storage
+  try { sessionStorage.setItem("raincheck-login", "1"); } catch (error) {}
+  if (!stillness.matches) form.classList.add("leaving");
+  setTimeout(() => {
+    form.reset();
+    // replace, so that Back does not lead here again
+    location.replace("/");
+    // still here, because the loading was stopped: without this the page would stay white
+    stopped = setTimeout(() => {
+      try { sessionStorage.removeItem("raincheck-login"); } catch (error) {}
+      form.classList.remove("leaving");
+      refused("no answer. try again.");
+    }, 10000);
+  }, stillness.matches ? 0 : 600);
+});
+// a browser may bring this page back as it was left, which must not be faded out
+addEventListener("pageshow", event => {
+  if (!event.persisted) return;
+  clearTimeout(stopped);
+  form.classList.remove("leaving");
+  form.reset();
+  ready();
+});
+"""
+
+# In the head of the listings page, so that it hides the page before anything is drawn. Only after a login.
+# It has its own timer, so that an error in the main script cannot leave the screen white: it shows the page
+# after at least 400 ms, once every photo in the window has loaded or failed, and at 3000 ms whatever happens.
+# Both times count from when the page began to load. While hidden, nothing can be clicked or focused.
+ARRIVE_SCRIPT = """
+try {
+  if (sessionStorage.getItem("raincheck-login")) {
+    // taken away first, so that a reload shows the listings at once
+    sessionStorage.removeItem("raincheck-login");
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const page = document.documentElement;
+      page.classList.add("waiting");
+      const onItsWay = img => !img.complete && img.getBoundingClientRect().top < innerHeight;
+      const timer = setInterval(() => {
+        const passed = performance.now();
+        if (passed < 3000 && (passed < 400 || document.readyState === "loading" || [...document.images].some(onItsWay))) return;
+        clearInterval(timer);
+        page.classList.remove("waiting");
+        page.classList.add("appear");
+      }, 20);
+    }
+  }
+} catch (error) {}
+"""
+
 CLOCK = (
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
     '<path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2z'
@@ -561,14 +662,18 @@ MENU = _menu_line(MENU_WORDS, "ending", '<a href="/sold">sold</a>')
 TAB_PICTURE_ADDRESS = "/tab-picture.png"
 
 
-def _document(body: str, *scripts: str) -> str:
-    """What both pages share: the head with the one style, and the scripts at the end."""
+def _document(body: str, *scripts: str, early: str = "") -> str:
+    """What the pages share: the head with the one style, and the scripts at the end.
+
+    early is a script for the head, which runs before anything is drawn.
+    """
+    early = f"<script>{early}</script>\n" if early else ""
     scripts = "".join(f"<script>{script}</script>\n" for script in scripts)
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width">\n<title>RainCheck</title>\n'
         f'<link rel="icon" type="image/png" href="{TAB_PICTURE_ADDRESS}">\n'
-        f"<style>{STYLE}</style>\n</head>\n<body>\n{body}\n{scripts}</body>\n</html>\n"
+        f"<style>{STYLE}</style>\n{early}</head>\n<body>\n{body}\n{scripts}</body>\n</html>\n"
     )
 
 
@@ -577,11 +682,11 @@ LOG_OUT = '<form class="out" method="post" action="/logout"><button>log out</but
 
 
 def login_html(line: str = "") -> str:
-    """The login page (RC-37a): two fields, and after a refused login one line. It has no script.
+    """The login page (RC-37a): two fields, and after a refused login one line. Its script fades them out.
 
     It never holds anything that was typed, or anything about listings or accounts.
     """
-    said = f"<p>{escape(line)}</p>" if line else ""
+    said = f'<p role="alert">{escape(line)}</p>' if line else ""
     return _document(
         '<form id="login" method="post" action="/login">\n'
         '<section>\n'
@@ -592,7 +697,8 @@ def login_html(line: str = "") -> str:
         '</section>\n'
         # the line comes before the see-through button, so that it stands right under the fields
         f'<section>{said}<button>log in</button></section>\n'
-        '</form>'
+        '</form>',
+        LOGIN_SCRIPT,
     )
 
 
@@ -610,7 +716,7 @@ def page_html(content: str, *, start_update: bool, log_out: bool = True) -> str:
     )
     if log_out:
         content = f"{content}\n{LOG_OUT}"
-    return _document(f"{MENU}\n{update}\n{content}", SCRIPT)
+    return _document(f"{MENU}\n{update}\n{content}", SCRIPT, early=ARRIVE_SCRIPT)
 
 
 def listings_html(stored, *, now: datetime, brands, safe_listing_url, safe_image_url) -> str:
