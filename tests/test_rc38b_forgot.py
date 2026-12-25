@@ -65,11 +65,12 @@ class Recorder:
 
     def __init__(self, site):
         site.server.server.mailer.stop()
-        self.puts = []
+        self.puts, self.token_hashes = [], []
         site.server.server.mailer = self
 
-    def put(self, kind, email, code=None):
+    def put(self, kind, email, code=None, token_hash=None):
         self.puts.append((kind, email, code))
+        self.token_hashes.append(token_hash)
 
     def stop(self):
         pass
@@ -196,6 +197,8 @@ def test_rc38b_c14_every_ask_has_its_own_token_and_code(site):
     assert len(set(values)) == 5
     assert len({code for _, _, code in recorder.puts}) > 1
     assert all(re.fullmatch(r"[0-9]{6}", code) for _, _, code in recorder.puts)
+    # the sender gets the key of the row, to see whether the code is still open, and never the token
+    assert recorder.token_hashes == [sha256(value) for value in values]
 
 
 def test_rc38b_c14_the_code_comes_from_randbelow_and_keeps_its_zeros(site, monkeypatch):
@@ -281,6 +284,9 @@ def test_rc38b_c20_the_6th_ask_gives_429_and_its_line(site, address):
     assert address not in answer.text and cookies_set(answer) == []
     assert codes(site.db) == before
     assert "code refused" in site.logged
+    # the emails of the first five asks go out in the background, so they may still be on their way
+    if address == NORMAL:
+        eventually(lambda: len(emails_to(site.gmail, NORMAL, "your raincheck code")) == 5, what="the 5 emails")
     sends_nothing_more(site, [m for m in site.gmail.attempts if m.receivers == [NORMAL]])
 
 
@@ -653,6 +659,7 @@ def test_rc38b_c21_no_code_changes_an_admins_password_also_when_it_is_guessed(si
     refused_with(send_code(site.port, value, "654321"), 401, OVER_LINE)
     assert stored_hash(site, ADMIN) == old and works(site.server, session)
     assert password_is(site, ADMIN, PASSWORD)
+    eventually(lambda: emails_to(site.gmail, ADMIN, "your raincheck password"), what="email 3")
     sends_nothing_more(site, [m for m in site.gmail.attempts if m.receivers == [ADMIN]])
     assert [m.header("Subject") for m in emails_to(site.gmail, ADMIN)] == ["your raincheck password"]
 
@@ -725,7 +732,7 @@ def test_rc38b_c43_after_runs_with_failures_nothing_private_is_in_a_log_or_the_o
         ask_code(site.port, UNKNOWN)
     ask_code(site.port, UNKNOWN)
     ask_code(site.port, "not-an-address")
-    # last, because the sender waits 30 seconds before it tries again, and whatever follows would wait with it
+    # last, because this email gets its second try only after 30 seconds
     eventually(lambda: emails_to(site.gmail, OTHER, "your raincheck password was changed"), what="email 6")
     attempts = len(site.gmail.attempts)
     site.gmail.failures = 1

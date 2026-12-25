@@ -378,6 +378,73 @@ def test_rc38a_a_failed_email_does_not_hold_up_others_and_still_waits_30_seconds
     assert sending.gmail.delivered[1].receivers == [ADDRESS]
 
 
+def replace_code(path, number):
+    """The code of this ask was used or replaced."""
+    import sqlite3
+
+    from rc38_helpers import sha256
+
+    conn = sqlite3.connect(path, timeout=5)
+    with conn:
+        conn.execute("UPDATE website_codes SET code_hash = NULL WHERE token_hash = ?", (sha256(token(number)),))
+    conn.close()
+    return sha256(token(number))
+
+
+def test_rc38b_a_code_that_was_used_or_replaced_is_not_sent_by_the_second_try(sending):
+    from rc38_helpers import sha256
+
+    add_code_row(sending.db, 1, NOW)
+    add_code_row(sending.db, 2, NOW)
+    mailer = sending.start()
+    sending.gmail.failures = 1
+    mailer.put("forgot", ADDRESS, "111111", sha256(token(1)))
+    sending.time.until_second_try_is_awaited()
+    replace_code(sending.db, 1)
+    mailer.put("forgot", ADDRESS, "222222", sha256(token(2)))
+    eventually(lambda: sending.gmail.delivered, what="the newer code")
+    sending.time.forward(seconds=30)
+    eventually(lambda: "email not sent" in sending.logged, what="the end of the older code")
+    settle()
+    assert [code_in(m) for m in sending.gmail.delivered] == ["222222"]
+    assert len(sending.gmail.attempts) == 2
+
+
+def test_rc38b_an_open_code_gets_its_second_try(sending):
+    from rc38_helpers import sha256
+
+    add_code_row(sending.db, 1, NOW)
+    sending.gmail.failures = 1
+    sending.start().put("forgot", ADDRESS, CODE, sha256(token(1)))
+    sending.time.until_second_try_is_awaited()
+    sending.time.forward(seconds=30)
+    eventually(lambda: sending.gmail.delivered, what="the second try")
+    assert code_in(sending.gmail.delivered[0]) == CODE
+
+
+def test_rc38b_a_clock_that_is_set_back_loses_no_second_try(sending):
+    mailer = sending.start()
+    sending.gmail.failures = 1
+    mailer.put("forgot", ADDRESS, CODE)
+    sending.time.until_second_try_is_awaited()
+    sending.time.forward(hours=-1)
+    mailer.put("forgot", OTHER, OTHER_CODE)
+    eventually(lambda: len(sending.gmail.delivered) == 2, what="both emails")
+
+
+def test_rc38b_the_sender_sleeps_while_nothing_is_due(sending, monkeypatch):
+    import website_mail
+
+    waits = []
+    real = sending.time.wait
+    monkeypatch.setattr(website_mail, "wait", lambda event, seconds: waits.append(seconds) or real(event, seconds))
+    sending.gmail.failures = 1
+    sending.start().put("forgot", ADDRESS, CODE)
+    sending.time.until_second_try_is_awaited()
+    settle()
+    assert len(waits) <= 4 and min(waits) > 0
+
+
 def test_rc38a_a_failed_cleanup_is_logged(sending, monkeypatch):
     def broken(now):
         raise OSError("made up")

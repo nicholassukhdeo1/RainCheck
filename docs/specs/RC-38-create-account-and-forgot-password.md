@@ -227,7 +227,8 @@ An account made by the command with a looser address keeps working, but cannot g
 A new file, `src/website_mail.py`, holds the words of the emails and one background thread with a queue in memory.
 
 - The thread looks up the address, decides what to send, sends it, and tries once more after 30 seconds if that failed.
-  A code that is over by then is not sent.
+  A code that is over by then, also because it was used or replaced, is not sent.
+  A failed email waits on the side, so that it does not hold up the others.
 - When the server stops, also for new code, it waits at most 5 seconds for the email that is being sent.
 - A queue in memory is enough, because each email can be missed: a person asks for a new code, Nick sees the request on the page, and an approved person can simply log in.
 - Every hour, and when the server starts, the same thread deletes what is too old.
@@ -540,6 +541,7 @@ The pieces run one after the other, and not beside RC-24c2c, RC-33, or RC-36.
 - `https`, the `Secure` attribute for both cookies, and the real address in emails 4 and 5.
 - Limits for each visitor: today one person can use up the 40 asks of everybody.
 - The limit of 10 wrong logins, which is one count for everybody, so a stranger could keep everybody without a session out.
+- One queue for all emails: a user who asks for somebody else's address and then for their own can tell from the time of their own email whether the other address has an account.
 - A sender address of our own, so that strangers do not see the private Gmail address and fewer emails land in spam.
 - Another way for the admin to reset the password, if the Mac is not at hand.
 
