@@ -29,6 +29,7 @@ It replaces D109 of RC-34, which had chosen no accounts.
 | D133 | Accounts live in the local SQLite database, without Supabase; the login stays replaceable |
 | D134 | A login lasts 30 days in that browser |
 | D135 | The label is a hand-drawn yellow star that says `3 clicks` in Comic Sans, 100 pixels wide on every screen, and bounces around like the DVD logo |
+| D136 | A normal user sees only the first 3 characters of a seller's name, then asterisks, until they open that listing |
 
 ## Scope
 
@@ -235,6 +236,20 @@ A normal user's page has no address of a Yahoo listing or seller, no auction ID,
   The reference stays the same through reloads, price updates, and restarts, needs no table, and is worthless for another account.
 - A listing that the user has opened carries the line `opened` below the seller, so that they see what is free to open again.
 
+**What opening a listing reveals (D136).**
+
+| | Before the user opens it | While their click on it is held |
+| --- | --- | --- |
+| The seller's name | Its first 3 characters and 8 asterisks, such as `exa********` | The full name |
+| The text when the pointer is over the title, and the photo's alt text | Our short title | The seller's full original title |
+
+- There are always 8 asterisks, so neither the length of a name nor a name of 3 characters or fewer is given away.
+- The number of reviews and the rating stay visible, so that a user can judge a seller before spending a click.
+- The server leaves the full name and title out of the page, so they are not in its source either.
+- Both appear without a reload, because `/status` gives them for opened listings.
+- A name that Yahoo itself shortens stays as Yahoo gives it, also after opening.
+- The admin always sees both in full.
+
 The admin's page keeps its real links and does not change.
 
 ### Opening a listing
@@ -333,8 +348,8 @@ It is drawn by the page itself as inline SVG, so there is no image file and noth
   The admin's page does not contain it.
 
 **The number stays right without a reload.**
-For a normal user, `/status` also gives `clicks` (the number left) and `opened` (the references of opened listings).
-The page asks for it one second after a listing was opened, when its tab is shown again, and once a minute, and then changes the star and the `opened` lines.
+For a normal user, `/status` also gives `clicks` (the number left) and `opened` (the references of opened listings, each with the seller's full name and the original title).
+The page asks for it one second after a listing was opened, when its tab is shown again, and once a minute, and then changes the star, the `opened` lines, and the names and titles.
 This reads only our own database and never starts a price update.
 
 **At 0 clicks** the page also says `0 clicks. one comes back when an auction you opened ends.` above the listings.
@@ -344,7 +359,8 @@ Browsing, the menu, `/sold`, and opened listings work as before, and opening ano
 
 It makes hogging harder, but it does not make it impossible.
 
-- A normal user still sees the photo, short title, price, bids, end time, and the seller's username, and can search Yahoo for them.
+- A normal user still sees the photo, short title, price, bids, end time, and the seller's number of reviews, and can search Yahoo for them.
+- After a click they know the seller's name, and can look up the seller's other auctions on Yahoo.
 - The photo comes from Yahoo's address.
   It holds no auction ID, but it can hold a code that is the same for all photos of one seller.
 - One click on a seller opens Yahoo's page with all of that seller's auctions, which may include others from our page.
@@ -536,6 +552,12 @@ All are tested offline with made-up accounts, listings, and a fake clock, except
 55. After runs that include failures, a made-up email, password, token, reference, and auction ID appear in no output or log.
 56. Every criterion of RC-34 and RC-35 still holds for a logged-in admin, except for the added `log out`.
 
+**RC-37c: names and titles**
+
+57. For a normal user, `/`, `/listings`, and `/status` contain no full name of a seller and no original title of a listing that they have not opened, and the name shows as its first 3 characters and 8 asterisks, also for names of 1 to 3 characters and for Japanese names.
+58. After an opening, the full name and the original title of that listing appear without a reload, and of no other listing, also when the same seller has several.
+59. The admin sees every full name and original title, as today.
+
 ## Edge cases
 
 - **Empty results:** with no open listing, a normal user sees `No open listings.` with the star.
@@ -594,22 +616,11 @@ Approving the spec accepts these:
 - A normal user's visit may start a price update, under the same rules.
 - Wrong logins are counted for everybody together, 10 in 15 minutes.
 - A password has at least 12 characters.
-- The seller's username stays visible to normal users, as on today's page.
+- Before a click, the pointer over a title shows our short title, and the reviews and the rating stay visible (D136).
 
 ## Open questions
 
-**1. What does a normal user see when the pointer is over a title or a photo?** (RC-37c only)
-
-Today, over a title it is the seller's full original title, which is also the photo's text for a screen reader or when a photo is missing.
-The admin keeps it in any case.
-
-| | Strengths | Costs |
-| --- | --- | --- |
-| **A. The seller's full title, as today** | They see details that the short title drops, such as the condition or model number, before they spend one of 3 clicks | Pasting it into Yahoo's search is likely to find the auction at once, without a click |
-| **B. Our short title** | Finding the auction without a click takes more work, such as searching `Visvim Purser Deck Jacket` and comparing photos | They must judge by the photo, short title, size, and price, and may spend a click to learn that a detail is wrong |
-
-A fits a small circle of trusted people, and B fits strangers.
-Neither closes the gap fully, because the photo and price stay visible, and it can be changed later in one place without touching the database.
+None.
 
 ## Rollback
 
