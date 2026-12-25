@@ -2142,6 +2142,15 @@ def try_website_code(token_hash: str, purpose: str, code_hash: str, now: datetim
     return "right" if right else "wrong"
 
 
+def website_code_is_open(token_hash: str) -> bool:
+    """Whether this ask still has its code: not used, replaced, or ended (RC-38). Its age is not looked at."""
+    with closing(get_read_only_connection()) as conn:
+        row = conn.execute(
+            "SELECT 1 FROM website_codes WHERE token_hash = ? AND code_hash IS NOT NULL", (token_hash,)
+        ).fetchone()
+    return row is not None
+
+
 def _end_website_codes(conn, email: str) -> None:
     """No code of this address works any more. The rows stay, so that they still count as asks."""
     conn.execute("UPDATE website_codes SET code_hash = NULL WHERE email = ?", (email,))

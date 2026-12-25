@@ -53,14 +53,14 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   To change a word of a title, edit the lists in `src/watch/title_words.py` in a pull request that shows each changed title before and after (README, "Short titles and sizes").
 - RC-37 (`docs/specs/RC-37-login-and-clicks.md`, approved on 2026-12-25), a login page and a limit of 3 clicks per user, is built in four pieces.
   RC-37a, accounts, the login page, sessions, `log out`, and database version 12, is merged in [PR #82](https://github.com/nicholassukhdeo1/RainCheck/pull/82) and live on the Mac since 2026-12-25.
-  The Mac's database has been at version 12 since 2026-12-25, and the user's admin account exists.
+  The user's admin account exists.
   RC-37b, the fades after a login, is merged in [PR #84](https://github.com/nicholassukhdeo1/RainCheck/pull/84) and live on the Mac since 2026-12-25.
   RC-37c1, normal accounts, the limit of 3, the references, and the hidden seller names and titles, is merged in [PR #85](https://github.com/nicholassukhdeo1/RainCheck/pull/85) and live on the Mac since 2026-12-25.
   RC-37c2, the hand, is merged in [PR #86](https://github.com/nicholassukhdeo1/RainCheck/pull/86) and live on the Mac since 2026-12-25.
   The header, a drawing and the tab's picture on the open and sold pages (D140), is in its own pull request after it.
 - RC-38 (`docs/specs/RC-38-create-account-and-forgot-password.md`, approved on 2026-12-25), creating an account and forgot password, is built in four pieces (D141 to D145).
-  RC-38a, database version 13, the address check, sending to a chosen address, the background sender (`src/website_mail.py`), and storing and checking codes, is in its pull request, not merged or live.
-  The website looks the same with it, and the Mac's database stays at version 12 until the merge and the upgrade.
+  RC-38a, database version 13, the address check, sending to a chosen address, the background sender (`src/website_mail.py`), and storing and checking codes, is merged in [PR #88](https://github.com/nicholassukhdeo1/RainCheck/pull/88) and live on the Mac since 2026-12-25.
+  The Mac's database has been at version 13 since then.
   RC-38b, `forgot password` for normal accounts, is in its pull request, not merged or live.
   RC-38c (the admin's page of requests) comes next, and RC-38d (`create account`) last.
 - Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).

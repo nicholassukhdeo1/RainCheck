@@ -322,7 +322,7 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-Your Mac is at version 12 until you do these steps for RC-38a.
+Your Mac was upgraded to version 13 on 2026-12-25 with these steps; they stay here for any other database.
 Do them once, and not between 18:30 (19:30 in summer) and the end of that day's check and its lookup.
 The hourly runner and the website both use the main checkout, so pulling the new code first would make every start of the runner fail its database check and send an email, and the website could not read the listings.
 Run these in order:
@@ -524,7 +524,7 @@ A menu named `order` at the top sorts the page (RC-34d1):
 
 Equal listings are ordered by ending soonest, and in the three orders that use bids, a listing with unknown bids comes last.
 The menu only reorders what is already on the page, so it asks Yahoo for nothing, and your browser remembers the choice.
-Only this Mac can open it, and every page needs a login (RC-37a).
+Only this Mac can open it, and every page needs a login (RC-37a), except the pages of `forgot password`.
 The picture in the browser tab is `src/watch/tab_picture.png` (D137).
 The header of the open and sold pages is the drawing `src/watch/header.png`, then the tab's picture, which opens a TikTok page (D140); its sizes and link are in `HEADER` in `src/watch/website.py`.
 The hand that shows a normal user's clicks is `src/watch/hand3.png` to `hand0.png`, and its size is `HAND_HEIGHT` in `src/watch/hand.py` (D138).
@@ -570,11 +570,13 @@ After a wrong password the login page shows the link `forgot password`, also aft
 1. Type the email and press `send code`.
 2. Type the 6 digits from the email, and the new password twice, in the same browser, within 15 minutes.
 3. Press `change password`, and log in with the new password.
+   After 10 wrong logins, every login still has to wait for up to 15 minutes, also with the new password.
 
 The change logs that account out of every browser, and its owner gets an email about it.
 A code has 5 tries, one address gets at most 5 codes in 24 hours, and everybody together 40.
 The page answers the same for every address, so it does not tell who has an account.
 It needs `SENDER_EMAIL` and `SENDER_PASSWORD` in `.env`; without them, or in a dry run, it says that emails cannot be sent.
+After changing them, run `.venv/bin/python src/website_server.py install` again.
 An admin account cannot be reset this way: the email only says to run the command `password` above on the Mac.
 
 A login lasts 30 days in that browser, whether you visit or not.
@@ -607,6 +609,7 @@ Emails and password hashes are only in the local database and its backups.
 A password is stored only as a salted scrypt hash, and a login only as the SHA-256 of a random token, which the browser keeps in a cookie.
 The website's log says only `login ok`, `login wrong`, or `login refused` about logins, and never who opened which listing.
 About a forgotten password it says only `code asked`, `code refused`, `code wrong`, and `password changed`, and about emails `email sent` or `email not sent`.
+If the database could not be used, it says `could not store a code` or `could not change a password`, with the kind of error and nothing else.
 The [AWS upload steps](docs/aws-operations.md) empty the account tables in the copy that is uploaded.
 
 ### Seller names and reviews (RC-34d2)

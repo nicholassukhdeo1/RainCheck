@@ -574,7 +574,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.server.log("code refused")
             self._send(429, website.ask_html(page, "too many codes. try again tomorrow."))
             return
-        self.server.mailer.put(purpose, address, code)
+        self.server.mailer.put(purpose, address, code, token_hash)
         self.server.log("code asked")
         self._redirect(f"{page}/code", cookie=f"{CODE_COOKIE}={token}; {CODE_COOKIE_ATTRIBUTES}")
 

@@ -89,13 +89,14 @@ class Mailer:
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
-    def put(self, kind, email, code=None):
+    def put(self, kind, email, code=None, token_hash=None):
         """
         kind is the purpose of the ask, or "changed" for the notice of a new password.
+        With token_hash, the key of the ask in the database, a code that was used or replaced is not sent.
         The code's 15 minutes start now; an email without a code does not run out.
         """
         over_at = None if code is None else utc_now() + db.CODE_LIFETIME
-        self._queue.append((kind, email, code, over_at))
+        self._queue.append((kind, email, code, token_hash, over_at))
         self._wake.set()
 
     def stop(self):
@@ -121,7 +122,8 @@ class Mailer:
             if now >= next_cleanup:
                 self._clean_up(now)
                 next_cleanup = now + CLEANUP_EVERY
-            elif later and now >= later[0][0]:
+            # also when the wait looks longer than it can be, because the clock was set back
+            elif later and not dt.timedelta(0) < later[0][0] - now <= RETRY_AFTER:
                 _, message = later.popleft()
                 self._deliver(*message)
             elif self._queue:
@@ -139,11 +141,15 @@ class Mailer:
         except Exception:  # the database may be locked or missing; the next hour tries again
             self._log("cleanup failed")
 
-    def _deliver(self, kind, email, code, over_at, *, last_try=True):
+    def _deliver(self, kind, email, code, token_hash, over_at, *, last_try=True):
         """Try once to send this email. False when a second try could help."""
         # nobody can use a code that is over, and without the settings a second try is no better
         if (over_at is None or utc_now() < over_at) and emails_work():
             try:
+                # after a second ask, the old code would arrive last and look like the one to use
+                if token_hash is not None and not db.website_code_is_open(token_hash):
+                    self._log("email not sent")
+                    return True
                 message = _message(kind, email, code)
                 if message is None:
                     return True
