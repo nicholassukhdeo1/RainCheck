@@ -321,7 +321,7 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-Your Mac is at version 11 until you run these steps for RC-37a.
+Your Mac has been at version 12 since 2026-12-25 (RC-37a), so these steps are for an older database file.
 Do them once, and not between 18:30 (19:30 in summer) and the end of that day's check and its lookup.
 The hourly runner and the website both use the main checkout, so pulling the new code first would make every start of the runner fail its database check and send an email, and the website could not read the listings.
 Run these in order:
