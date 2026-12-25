@@ -388,7 +388,8 @@ It makes hogging harder, but it does not make it impossible.
 | `src/db.py` | c | Spending a click, counting, and moving or ending `returns_at` in the existing saves |
 | `src/website_accounts.py` (new) | a, c | Password hashes, `check_login`, and the command; normal accounts with RC-37c |
 | `src/website_server.py` | a, b, c | The session check, the forms, the cookie, the limit of tries, `/open`, and the policy |
-| `src/watch/website.py` | a, b, c | The login page, `log out`, the fade scripts, the buttons, the hand and its script, and the rule for `returns_at` |
+| `src/watch/website.py` | a, b, c | The login page, `log out`, the fade scripts, the buttons, the place of the hand, and the rule for `returns_at` |
+| `src/watch/hand.py` (new), `src/watch/hand0.png` to `hand3.png` (new) | c | The hand, its style, its script, and its four pictures |
 | `docs/aws-operations.md` | a | Also empty the three new tables in the copy that is uploaded |
 | `README.md`, `docs/database.md`, `docs/BACKLOG.md`, `CLAUDE.md`, `AGENTS.md` | a, b, c | Version 12, the upgrade, the command, and the limit |
 | `docs/specs/RC-34-website.md` | a, c | Its block of CSS, which a test compares with the page |
@@ -466,7 +467,7 @@ Production goes from 5 to 12 in one run when AWS returns, and its website tables
 - `db.get_clicks(user_id, now) -> list[str]` gives the auction IDs of the held clicks.
 - `website.page_html` and `website.listings_html` get an optional argument for a normal user's clicks.
   Without it they draw the admin's page, so today's callers and tests stay valid.
-- `website_server.CLICK_LIMIT = 3` and `website.HAND_HEIGHT = 140`.
+- `website_server.CLICK_LIMIT = 3` and `hand.HAND_HEIGHT = 140`.
 
 ## Privacy
 

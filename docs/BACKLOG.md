@@ -484,4 +484,4 @@ A training run takes 1 to 3 hours on one A100, plus the wait in CARC's queue.
 - **RC-37a:** accounts, the login page, and sessions of 30 days (schema version 12).
 - **RC-37b:** the fades after a login.
 - **RC-37c1:** normal accounts, the limit of 3, the references, and the hidden seller names and titles (in its pull request).
-- **RC-37c2:** the bouncing hand (next).
+- **RC-37c2:** the bouncing hand (in its pull request).

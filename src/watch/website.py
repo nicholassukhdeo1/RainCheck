@@ -13,7 +13,7 @@ import hmac
 import json
 import re
 
-from watch import short_title
+from watch import hand, short_title
 from watch.listing import Listing, is_rating
 
 # A late bid can move an auction's end, so a row stays a little after it. A chosen margin, not a Yahoo rule.
@@ -428,7 +428,7 @@ select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;paddi
 .go:hover{text-decoration:underline}
 button.photo{width:100%}
 .seller .go{display:block;width:100%}
-"""
+""" + hand.STYLE
 
 # A photo that does not load says so. Both pages use this; the sold page has it as a script of its own.
 PHOTO_SCRIPT = """
@@ -541,7 +541,7 @@ function replaceListings(html, state) {
     .filter(([href, place]) => href && place.bottom > 0);
   const fresh = document.createElement("template");
   fresh.innerHTML = html;
-  const kept = old => old === menuLine || old === box || old.localName === "form" || old.localName === "script";
+  const kept = old => old === menuLine || old === box || old.id === "hand" || old.localName === "form" || old.localName === "script";
   for (const old of [...document.body.children]) if (!kept(old)) old.remove();
   box.after(fresh.content);
   // before the window's place is restored below, which looks at where each listing now is
@@ -575,11 +575,15 @@ async function follow(path, method) {
   }
   if (listings) replaceListings(listings, state);
   else show(state);
+  // the update may have found an auction over, so that a click came back
+  // asked anew, because state can be half a minute old by now
+  if (ran && openForm) refresh();
 }
 // only a normal user's page has this form. it asks our own server how many clicks are left and what is opened,
 // which reads the database and never asks Yahoo
 const openForm = document.querySelector("#open");
 function reveal(state) {
+  showHand(state.clicks);
   let line = document.querySelector(".noclicks");
   if (state.clicks > 0) {
     if (line) line.remove();
@@ -902,7 +906,7 @@ def page_html(content: str, *, start_update: bool, log_out: bool = True, viewer:
 
     With start_update, loading it asks for a price update; otherwise only for the line at the top.
     log_out is False when it is not known who asks, because the database cannot be read.
-    A normal user's page also has the form that its buttons send.
+    A normal user's page also has the form that its buttons send, and the hand with their clicks left.
     """
     start = ' data-start="1"' if start_update else ""
     # hidden until the script has something to say
@@ -912,9 +916,13 @@ def page_html(content: str, *, start_update: bool, log_out: bool = True, viewer:
     )
     if log_out:
         content = f"{content}\n{LOG_OUT}"
+    scripts = [SCRIPT]
     if viewer is not None:
         update = f"{OPEN_FORM}\n{update}"
-    return _document(f"{MENU}\n{update}\n{content}", SCRIPT, early=ARRIVE_SCRIPT)
+        content = f"{hand.html(viewer.clicks_left)}\n{content}"
+        # first, because the main script uses showHand
+        scripts.insert(0, hand.SCRIPT)
+    return _document(f"{MENU}\n{update}\n{content}", *scripts, early=ARRIVE_SCRIPT)
 
 
 def listings_html(stored, *, now: datetime, brands, safe_listing_url, safe_image_url, viewer=None) -> str:
