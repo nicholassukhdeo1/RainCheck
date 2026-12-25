@@ -1,0 +1,131 @@
+"""The website's emails (RC-38): their words, and the one background thread that sends them.
+
+A request only hands an email over and answers, so a slow Gmail does not hold up a page, and the time of an
+answer cannot tell who has an account. The queue is in memory: an email that is lost can be asked for again.
+The same thread deletes old codes and requests, when it starts and every hour, so that a GET writes nothing.
+Nothing here logs an address or a code.
+"""
+
+import collections
+import datetime as dt
+import html
+import os
+import threading
+
+import db
+import sendemail
+
+RETRY_SECONDS = 30
+CLEANUP_EVERY = dt.timedelta(hours=1)
+# how long a stop waits for the email that is being sent
+STOP_SECONDS = 5
+
+
+def utc_now():
+    """The real clock; a module-level function so tests can replace it."""
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def wait(event, seconds):
+    """The thread's only timed wait, so tests can replace it too."""
+    return event.wait(seconds)
+
+
+def emails_work() -> bool:
+    """
+    Whether the settings allow sending. A dry run counts as no, because send_email would print the address
+    and the code into the website's log.
+    """
+    return bool(
+        not sendemail.is_dry_run() and os.environ.get("SENDER_EMAIL") and os.environ.get("SENDER_PASSWORD")
+    )
+
+
+def _message(kind, email, code):
+    """(subject, html, text) of what this address gets, or None for no email."""
+    # only a normal account gets a code for a new password
+    if kind != "forgot" or db.get_website_admin_flag(email) is not False:
+        return None
+    lines = (
+        f"your code is {code[:3]} {code[3:]}. it works for 15 minutes, in the browser where you asked for it.",
+        "if you did not ask for it, ignore this email. never give the code to anybody.",
+    )
+    markup = "".join(f"<p>{html.escape(line)}</p>" for line in lines)
+    return "your raincheck code", markup, "\n\n".join(lines)
+
+
+class Mailer:
+    """put() returns at once; the thread sends one email after the other."""
+
+    def __init__(self, log):
+        self._log = log
+        self._queue = collections.deque()
+        # set by put() and stop(), to end the thread's wait
+        self._wake = threading.Event()
+        self._stopping = threading.Event()
+        # daemon, so that a Gmail that hangs cannot keep the process from ending
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def put(self, kind, email, code=None):
+        """kind is the purpose of the ask. The code's 15 minutes start now."""
+        self._queue.append((kind, email, code, utc_now() + db.CODE_LIFETIME))
+        self._wake.set()
+
+    def stop(self):
+        self._stopping.set()
+        self._wake.set()
+        self._thread.join(STOP_SECONDS)
+
+    def _run(self):
+        next_cleanup = utc_now()
+        while True:
+            # cleared before looking for work, so that a put() from here on ends the wait below
+            self._wake.clear()
+            if self._stopping.is_set():
+                return
+            now = utc_now()
+            if now >= next_cleanup:
+                self._clean_up(now)
+                next_cleanup = now + CLEANUP_EVERY
+            elif self._queue:
+                self._deliver(*self._queue.popleft())
+            else:
+                wait(self._wake, (next_cleanup - now).total_seconds())
+
+    def _clean_up(self, now):
+        try:
+            db.clean_website_accounts(now)
+        except Exception:  # the database may be locked or missing; the next hour tries again
+            self._log("cleanup failed")
+
+    def _deliver(self, kind, email, code, over_at):
+        """Send one email, and try once more if that failed."""
+        for second_try in (False, True):
+            if second_try and not self._pause(RETRY_SECONDS):
+                break
+            # nobody can use a code that is over, and without the settings a second try is no better
+            if utc_now() >= over_at or not emails_work():
+                break
+            try:
+                message = _message(kind, email, code)
+                if message is None:
+                    return
+                if sendemail.send_email(*message, to=email):
+                    self._log("email sent")
+                    return
+            except Exception:  # its text could hold the address, so only the line below is logged
+                pass
+        self._log("email not sent")
+
+    def _pause(self, seconds):
+        """Wait this long, also when put() wakes the thread. False when the server stops meanwhile."""
+        end = utc_now() + dt.timedelta(seconds=seconds)
+        while True:
+            self._wake.clear()
+            if self._stopping.is_set():
+                return False
+            left = (end - utc_now()).total_seconds()
+            if left <= 0:
+                return True
+            wait(self._wake, left)

@@ -96,7 +96,7 @@ Check that the artifact contains only the ten runtime files from `src/`, with no
 
    Set `BUCKET` and `KEY` from the production stack outputs, and set `BACKUP_PATH` to the verified SQLite backup outside the repository.
    The commands stop if any of these values is missing or a database check fails, and the downloaded copy is removed when the shell exits.
-   The upload is a copy with `website_listings`, `website_sellers`, `website_sizes`, `website_sold`, `website_clicks`, `website_sessions`, and `website_users` emptied, because those tables hold the website's listings, sales, seller data, and accounts; the backup itself is not changed.
+   The upload is a copy with `website_listings`, `website_sellers`, `website_sizes`, `website_sold`, `website_clicks`, `website_sessions`, `website_users`, `website_codes`, and `website_requests` emptied, because those tables hold the website's listings, sales, seller data, accounts, codes, and requests; the backup itself is not changed.
    `VACUUM` rewrites the copy, so the deleted rows do not stay in the file's free space.
    The first upload creates the object only when its key is absent.
    An S3 412 response means an object already exists at that key; stop and inspect it, and do not retry with an unconditional upload.
@@ -122,7 +122,7 @@ Check that the artifact contains only the ten runtime files from `src/`, with no
    DOWNLOAD_PATH=""
    trap 'rm -f "$UPLOAD_PATH" "$DOWNLOAD_PATH"' EXIT
    cat "$BACKUP_PATH" > "$UPLOAD_PATH"
-   sqlite3 "$UPLOAD_PATH" 'DELETE FROM website_listings WHERE 1; DELETE FROM website_sellers WHERE 1; DELETE FROM website_sizes WHERE 1; DELETE FROM website_sold WHERE 1; DELETE FROM website_clicks WHERE 1; DELETE FROM website_sessions WHERE 1; DELETE FROM website_users WHERE 1; VACUUM;'
+   sqlite3 "$UPLOAD_PATH" 'DELETE FROM website_listings WHERE 1; DELETE FROM website_sellers WHERE 1; DELETE FROM website_sizes WHERE 1; DELETE FROM website_sold WHERE 1; DELETE FROM website_clicks WHERE 1; DELETE FROM website_sessions WHERE 1; DELETE FROM website_users WHERE 1; DELETE FROM website_codes WHERE 1; DELETE FROM website_requests WHERE 1; VACUUM;'
    check_sqlite "$UPLOAD_PATH"
    VERSION_ID="$(aws s3api put-object --bucket "$BUCKET" --key "$KEY" --body "$UPLOAD_PATH" --if-none-match '*' --server-side-encryption AES256 --region us-east-2 --query VersionId --output text)"
    case "$VERSION_ID" in ''|None|null) echo 'S3 did not return a version ID' >&2; exit 1;; esac

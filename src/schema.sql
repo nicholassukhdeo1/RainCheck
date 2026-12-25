@@ -1,4 +1,4 @@
--- Schema version 12 (PRAGMA user_version = 12).
+-- Schema version 13 (PRAGMA user_version = 13).
 -- This file always describes the LATEST version, and it is only used to create
 -- a brand new database. An existing database is upgraded by MIGRATIONS in
 -- db.py instead, because CREATE TABLE IF NOT EXISTS cannot add a column to a
@@ -257,4 +257,25 @@ CREATE TABLE IF NOT EXISTS website_clicks (
     opened_at   TEXT NOT NULL,
     returns_at  TEXT NOT NULL,
     PRIMARY KEY (user_id, auction_id)
+);
+
+-- website_codes: one row per ask for a 6-digit code (RC-38), kept 24 hours to count the asks.
+-- code_hash is an HMAC with the browser's token as its key, and NULL once the code is used or replaced.
+CREATE TABLE IF NOT EXISTS website_codes (
+    token_hash  TEXT PRIMARY KEY NOT NULL CHECK (length(token_hash) = 64),
+    purpose     TEXT NOT NULL CHECK (purpose IN ('create', 'forgot')),
+    email       TEXT NOT NULL CHECK (length(email) BETWEEN 3 AND 254 AND email = lower(email)),
+    code_hash   TEXT CHECK (code_hash IS NULL OR length(code_hash) = 64),
+    tries       INTEGER NOT NULL DEFAULT 0 CHECK (tries >= 0),
+    asked_at    TEXT NOT NULL
+);
+
+-- website_requests: proven addresses that wait for the admin, and declined ones for 30 days (RC-38).
+CREATE TABLE IF NOT EXISTS website_requests (
+    request_key    TEXT PRIMARY KEY NOT NULL CHECK (length(request_key) = 32),
+    email          TEXT NOT NULL UNIQUE CHECK (length(email) BETWEEN 3 AND 254 AND email = lower(email)),
+    password_hash  TEXT,
+    asked_at       TEXT NOT NULL,
+    declined_at    TEXT,
+    CHECK ((password_hash IS NULL) = (declined_at IS NOT NULL))
 );

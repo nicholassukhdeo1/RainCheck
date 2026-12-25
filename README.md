@@ -61,10 +61,10 @@ See [local usage and previews](docs/usage.md) for normal operation and [item man
 
 The watch command reads Yahoo Auctions Japan's most-bid listings for one brand, or for every configured brand with `--all-brands`, follows additional pages when they can contain listings with bids, and prints the listings that pass every shared gate.
 By default it does not send email; the flags below add the bids email (RC-24c1).
-Since RC-24b2, a normal run needs a RainCheck database at the current schema version (12), and it checks that before its first Yahoo request.
+Since RC-24b2, a normal run needs a RainCheck database at the current schema version (13), and it checks that before its first Yahoo request.
 It stores every successful run there: one row of funnel counts, plus a snapshot and the gate results of each listing with bids.
 The `run=<id>` at the end of the funnel line names the stored run.
-An existing database must be upgraded first; see [Upgrading a database to schema version 12](#upgrading-a-database-to-schema-version-12).
+An existing database must be upgraded first; see [Upgrading a database to schema version 13](#upgrading-a-database-to-schema-version-13).
 
 ```bash
 python3 src/watch_run.py --yahoo-brand-id 103538
@@ -270,7 +270,7 @@ Exit code 4 wins over 1, and 1 wins over 3.
 The website updates its prices with `--all-brands --update-website` (RC-34c); see [Updating the prices](#updating-the-prices-rc-34c).
 The command checks one Yahoo brand ID per run, or every configured brand with `--all-brands`.
 
-## Upgrading a database to schema version 12
+## Upgrading a database to schema version 13
 
 RC-24b2 moved the database from schema version 5 to 6 by adding three tables, `watch_runs`, `watch_run_listings`, and `watch_gate_results`.
 RC-24c1 moves it from 6 to 7 by adding one more, `watch_emailed_listings`, which remembers which listings the bids email already sent.
@@ -279,9 +279,10 @@ RC-34d1 moves it from 8 to 9 by adding the `bid_count` column to `website_listin
 RC-34e2 moves it from 9 to 10 by adding the `website_sizes` table, which holds the sizes that the lookup finds on auction pages.
 RC-35a moves it from 10 to 11 by adding the `website_sold` table, which keeps every sold listing, and the `page_tries` column to `website_listings`, which counts the nights on which an auction's page could not be used.
 RC-37a moves it from 11 to 12 by adding `website_users`, `website_sessions`, and `website_clicks`, which hold the website's accounts and logins.
+RC-38a moves it from 12 to 13 by adding `website_codes` and `website_requests`, which hold the 6-digit codes sent by email and the requests for an account.
 Nothing else in the database changes.
-Version 12 code refuses an older database and older code refuses version 12, so a mismatch fails loudly instead of corrupting anything.
-A version 5 database reaches 12 in one run of `src/db.py`, and a version 11 database (your Mac) needs only the last step.
+Version 13 code refuses an older database and older code refuses version 13, so a mismatch fails loudly instead of corrupting anything.
+A version 5 database reaches 13 in one run of `src/db.py`, and a version 12 database (your Mac) needs only the last step.
 Since version 11 the database holds a history that cannot be read again later: Yahoo's pages of sold auctions disappear, and RainCheck opens each one only once.
 So keep your backups.
 Each step below is run one at a time, and you stop at the first unexpected result.
@@ -289,7 +290,7 @@ Each step below is run one at a time, and you stop at the first unexpected resul
 ### Production
 
 The production database is the versioned S3 object that the daily Lambda uses, in `us-east-2`.
-The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`; while AWS is unavailable it waits for the account to return, and then one run on a copy applies migrations 6, 7, 8, 9, 10, 11, and 12 together.
+The production upgrade runs right after the RC-24b2 merge, before any other deploy from `main`; while AWS is unavailable it waits for the account to return, and then one run on a copy applies migrations 6, 7, 8, 9, 10, 11, 12, and 13 together.
 It works by redeploying the unchanged Lambda from `main`: the function's logic does not change, only `db.py` and `schema.sql` in its package differ.
 The Lambda does not write the watch tables until RC-24d, and the website tables stay empty there.
 
@@ -297,20 +298,20 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
   Do not run `src/live_keywords.py` between P4 and P5.
 - **P1.** Download the current S3 object version into a new directory under `~/RainCheck-backups` with mode 0700, and record its `VersionId`, `ETag`, and SHA-256.
   Right after the download, make the backup read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails with "attempt to write a readonly database" instead of changing the backup.
-  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, `website_sizes`, `website_sold`, `website_users`, `website_sessions`, or `website_clicks`.
+  Require `PRAGMA user_version` to be 5, `PRAGMA integrity_check` to be `ok`, `PRAGMA foreign_key_check` to be empty, and no table named `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, `website_sizes`, `website_sold`, `website_users`, `website_sessions`, `website_clicks`, `website_codes`, or `website_requests`.
   Record the row counts of `brands`, `items`, `item_keywords`, `listings`, `listing_matches`, and `ebay_listing_prices`.
   This file is the backup and is never modified.
 - **P2.** Copy the backup to a separate working file.
   A copy of the read-only backup is read-only too, so make the working file writable with `chmod 0600 <working file>`; the backup stays read-only.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/db.py` from the merged `main`, without `--seed`.
-  It prints `Migrated database at <working file> from schema version 5 to 12.`, followed by `Database initialized at <path>.`
+  It prints `Migrated database at <working file> from schema version 5 to 13.`, followed by `Database initialized at <path>.`
   If it prints only `Database initialized at <path>.` and no `Migrated database ...` line, the path was wrong and a new empty database was created; stop.
-- **P3.** On the working file, require `user_version` 12, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
-  Require every row of the six old tables to equal the backup's, and all four watch tables, all six website tables, and the three account tables to be present and empty.
+- **P3.** On the working file, require `user_version` 13, `integrity_check` `ok`, an empty `foreign_key_check`, and unchanged row counts.
+  Require every row of the six old tables to equal the backup's, and all four watch tables, all six website tables, the three account tables, and `website_codes` and `website_requests` to be present and empty.
   Then run `RAINCHECK_DB_PATH=<working file> .venv/bin/python src/reports.py doctor` as a read-only smoke test.
   Doctor exits 0 with no error findings and exits 3 with at least one; its findings describe the existing deal data, not the migration, so an exit 3 alone is not a reason to stop.
   The checks above decide whether the migration succeeded; only an `Error:` line with exit 1 means doctor could not read the working file, so stop.
-- **P4.** Build and deploy the version 12 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
+- **P4.** Build and deploy the version 13 release from `main` through the reviewed change set procedure in [AWS operations](docs/aws-operations.md).
   From here until the next step finishes, a daily run fails at the schema check without changing S3, which is safe and raises the existing error alarm.
 - **P5.** Upload the working file with SSE-S3 and `If-Match` set to the `ETag` from P1, record the new `VersionId`, and download that exact version.
   Repeat the version, integrity, and foreign key checks of P3 on the downloaded bytes.
@@ -321,7 +322,7 @@ The Lambda does not write the watch tables until RC-24d, and the website tables 
 ### A local database
 
 This covers `src/raincheck.db`, or whichever file you point `RAINCHECK_DB_PATH` at for local watch runs.
-Your Mac has been at version 12 since 2026-12-25 (RC-37a), so these steps are for an older database file.
+Your Mac is at version 12 until you do these steps for RC-38a.
 Do them once, and not between 18:30 (19:30 in summer) and the end of that day's check and its lookup.
 The hourly runner and the website both use the main checkout, so pulling the new code first would make every start of the runner fail its database check and send an email, and the website could not read the listings.
 Run these in order:
@@ -329,42 +330,43 @@ Run these in order:
 1. Stop the runner: `.venv/bin/python src/local_runner.py uninstall`.
    Stop the website too, if it is installed: `.venv/bin/python src/website_server.py uninstall`.
 2. Pull `main`.
-3. Upgrade the database with steps L1 to L4 below, from version 11 to 12 (L1 requires version 11 on the backup and none of the three new tables).
-4. Make your account, see the email, then start the runner and the website again; the commands are given after L4.
+3. Upgrade the database with steps L1 to L4 below, from version 12 to 13 (L1 requires version 12 on the backup and neither of the two new tables).
+4. See the email, start the runner and the website again, and log in; the commands are given after L4.
 
 - **L1.** With no job running, make a SQLite online backup with `sqlite3 <db> ".backup <file>"` into a new 0700 directory under `~/RainCheck-backups`.
   Keep every local job stopped from this step until L4 is done.
   Right after the backup, make it read-only with `chmod 0400 <backup file>`, so a mistaken path in a later step fails instead of changing the backup.
-  Require the checks of P1 on the backup: the version (11 on your Mac), integrity, foreign keys, and row counts.
-  A version 11 database already has `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, `website_sizes`, and `website_sold`, so record their row counts too; only `website_users`, `website_sessions`, and `website_clicks` must be missing.
-  A version 10 database has no `website_sold` yet, and a version 9 database has no `website_sizes` either.
+  The backup holds the website's emails and password hashes, and a backup made from version 13 on can also hold waiting requests and their password hashes, so keep it private.
+  Require the checks of P1 on the backup: the version (12 on your Mac), integrity, foreign keys, and row counts.
+  A version 12 database already has `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, `website_sizes`, `website_sold`, `website_users`, `website_sessions`, and `website_clicks`, so record their row counts too; only `website_codes` and `website_requests` must be missing.
+  A version 11 database has no `website_users`, `website_sessions`, or `website_clicks` yet, a version 10 database has no `website_sold` either, and a version 9 database has no `website_sizes`.
 - **L2.** Copy the backup to a working file, and make the working file writable with `chmod 0600 <working file>` before migrating, because the copy inherits the read-only mode.
-  Then migrate it as in P2; on a version 11 file it prints `from schema version 11 to 12.`
-  On a version 10 file it prints `from schema version 10 to 12.`, and on a version 9 file `from schema version 9 to 12.`
-- **L3.** Apply the checks of P3 to the working file, with one difference for a version 11 database.
-  Its `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, `website_sizes`, and `website_sold` tables hold your stored runs, emailed marks, website rows, seller names, sizes, and sales, so they must not be empty: require the same row counts as in L1 and every old value to equal the backup's.
-  `website_sellers`, `website_sizes`, and `website_sold` can be empty if no lookup has stored anything yet; their row counts still have to match L1.
-  The new `website_users`, `website_sessions`, and `website_clicks` tables must be present and empty.
-  On a version 10 file, `website_sold` is new and empty too, and the new `page_tries` column of `website_listings` is 0 on every row; on a version 9 file, so is `website_sizes`.
+  Then migrate it as in P2; on a version 12 file it prints `from schema version 12 to 13.`
+  On a version 11 file it prints `from schema version 11 to 13.`, and likewise for versions 10 and 9.
+- **L3.** Apply the checks of P3 to the working file, with one difference for a version 12 database.
+  Its `watch_runs`, `watch_run_listings`, `watch_gate_results`, `watch_emailed_listings`, `website_listings`, `website_first_added`, `website_state`, `website_sellers`, `website_sizes`, `website_sold`, `website_users`, `website_sessions`, and `website_clicks` tables hold your stored runs, emailed marks, website rows, seller names, sizes, sales, and accounts, so they must not be empty: require the same row counts as in L1 and every old value to equal the backup's.
+  `website_sellers`, `website_sizes`, `website_sold`, `website_sessions`, and `website_clicks` can be empty if nothing has been stored in them; their row counts still have to match L1.
+  The new `website_codes` and `website_requests` tables must be present and empty.
+  On a version 11 file, the three account tables are new and empty too; on a version 10 file, so is `website_sold`, and the new `page_tries` column of `website_listings` is 0 on every row; on a version 9 file, so is `website_sizes`.
 - **L4.** Confirm there is no `<db>-journal` or `<db>-wal` file next to the database, because a leftover one would be applied to the wrong file.
   Replace the database file with the working file, then run `watch_run.py` once and confirm a funnel line ending `run=<id>` (`run=1` for a new file).
   Only then may the local jobs run again.
 
 After L4, on your Mac:
 
-- Make your account with `.venv/bin/python src/website_accounts.py add <email> --admin`; it asks for the password twice.
-  Without an account every login is wrong (see [Accounts and logging in](#accounts-and-logging-in-rc-37a)).
 - See the email with `.venv/bin/python src/watch_run.py --yahoo-brand-id 103538 --preview`.
 - Start the runner again with `.venv/bin/python src/local_runner.py install`.
 - If you stopped the website, start it again with `.venv/bin/python src/website_server.py install`.
+- Log in; your admin account and its sessions are still there.
+  A database that came from version 11 or older has no account yet, so make one with `.venv/bin/python src/website_accounts.py add <email> --admin`; it asks for the password twice.
+  Without an account every login is wrong (see [Accounts and logging in](#accounts-and-logging-in-rc-37a)).
 
-A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 12 directly.
+A brand new local database needs no upgrade, because `python3 src/db.py --seed` creates version 13 directly.
 After an upgrade from version 6 or older, the first scheduled email carries every current survivor, because `watch_emailed_listings` is new and empty.
 If that day's watch job already has a stamp, that email comes the next day, unless you delete the stamp as described in "Running a job again".
-An upgrade from version 9, 10, or 11 does not change the email.
+An upgrade from version 9, 10, 11, or 12 does not change the email.
 
-The way back from version 12 is the [rollback in the RC-37 spec](docs/specs/RC-37-login-and-clicks.md#rollback), which drops the three new tables and so loses only the accounts and logins.
-The website is then open again to everyone who uses this Mac.
+The way back from version 13 is the [rollback in the RC-38 spec](docs/specs/RC-38-create-account-and-forgot-password.md#rollback), which drops the two new tables and so loses only open codes and undecided requests.
 Do not restore the backup from L1 for this, because that would also lose the sales, watch runs, and emailed marks stored since.
 
 ## Running daily on your Mac (RC-25)
@@ -427,7 +429,7 @@ If that file cannot be written, the job does not start and you are emailed.
 
 3. Fill in `.env` (copy `.env.example`) with the Gmail and eBay keys.
 4. Create the local database.
-   It is a fresh schema version 12 database and is never uploaded to the AWS copy:
+   It is a fresh schema version 13 database and is never uploaded to the AWS copy:
 
    ```bash
    .venv/bin/python src/db.py --seed
@@ -770,7 +772,7 @@ The result is one of these:
 `stopping the running update` means the server was stopped while one ran.
 The brands it had already saved stay.
 `website-launchd.log` beside it holds anything printed before the server could log, such as an import error.
-If the page says `The listings could not be read.`, the database is missing, locked, or at another schema version; see [Upgrading a database to schema version 12](#upgrading-a-database-to-schema-version-12).
+If the page says `The listings could not be read.`, the database is missing, locked, or at another schema version; see [Upgrading a database to schema version 13](#upgrading-a-database-to-schema-version-13).
 If the page does not open at all, port 8734 may be taken by another program: the log says so, and launchd keeps trying.
 
 ## Running tests

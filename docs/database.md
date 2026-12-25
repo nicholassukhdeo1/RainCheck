@@ -63,7 +63,7 @@ They require an initialized, current-version database.
   Do not run the local-file steps above against production.
 - Schema version 6 (RC-24b2) adds the `watch_runs`, `watch_run_listings`, and `watch_gate_results` tables, which store each watch run and a snapshot of its listings with bids.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 5 database until it is upgraded.
-  Follow the backup-first steps in [Upgrading a database to schema version 12](../README.md#upgrading-a-database-to-schema-version-12), including the separate production procedure.
+  Follow the backup-first steps in [Upgrading a database to schema version 13](../README.md#upgrading-a-database-to-schema-version-13), including the separate production procedure.
 - Schema version 7 (RC-24c1) adds the `watch_emailed_listings` table, which remembers which listings the bids email already sent, so each listing is emailed once, whichever brand finds it.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 6 database until it is upgraded.
   A version 5 database reaches 7 in one run of `src/db.py`.
@@ -102,6 +102,14 @@ They require an initialized, current-version database.
   Accounts are made with `src/website_accounts.py`.
   Git ignores the database, but a backup of it does contain emails and password hashes.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 11 database until it is upgraded.
+- Schema version 13 (RC-38a) adds the `website_codes` and `website_requests` tables.
+  `website_codes` holds one row per ask for a 6-digit code sent by email: the SHA-256 of the browser's token, whether it is for a new account or a forgotten password, the email address, an HMAC of the code with the token as its key, the number of tries, and when it was asked.
+  Neither the code nor the token is stored, and the HMAC is emptied once the code is used or replaced.
+  A code works for 15 minutes and 5 wrong tries, and a row is kept 24 hours to count the asks: 5 for one address and 40 for everybody.
+  `website_requests` holds a proven address with its password hash while it waits for the admin, or a declined address without one, for 30 days.
+  The website server deletes what is too old, when it starts and every hour.
+  A backup can hold email addresses and password hashes from both tables.
+  Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 12 database until it is upgraded.
 - To back it up safely, run `sqlite3 src/raincheck.db ".backup '<destination>'"`.
   This makes a consistent copy even if another process is writing, so store it outside the repository.
 - Warning: checking out a commit from before this change (before the RC-02 merge) replaces your local database with the old committed copy without asking.

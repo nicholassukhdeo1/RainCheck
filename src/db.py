@@ -9,6 +9,7 @@ import argparse
 import math
 import re
 import sqlite3
+import hmac
 import json
 import os
 import sys
@@ -23,7 +24,7 @@ CATALOG_PATH = SRC_DIR / "catalog.json"
 # the schema version this code expects. it lives inside the database file
 # itself (PRAGMA user_version), so every database knows which shape it has.
 # schema.sql always describes this version.
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 # how to upgrade an existing database, one step at a time.
 # the key is the version you END UP at, the value is the statements to get there.
@@ -215,6 +216,23 @@ MIGRATIONS = {
         "opened_at TEXT NOT NULL, "
         "returns_at TEXT NOT NULL, "
         "PRIMARY KEY (user_id, auction_id))",
+    ),
+    13: (
+        # codes by email and requests for an account (RC-38). only creates tables, so no existing value changes.
+        "CREATE TABLE website_codes ("
+        "token_hash TEXT PRIMARY KEY NOT NULL CHECK (length(token_hash) = 64), "
+        "purpose TEXT NOT NULL CHECK (purpose IN ('create', 'forgot')), "
+        "email TEXT NOT NULL CHECK (length(email) BETWEEN 3 AND 254 AND email = lower(email)), "
+        "code_hash TEXT CHECK (code_hash IS NULL OR length(code_hash) = 64), "
+        "tries INTEGER NOT NULL DEFAULT 0 CHECK (tries >= 0), "
+        "asked_at TEXT NOT NULL)",
+        "CREATE TABLE website_requests ("
+        "request_key TEXT PRIMARY KEY NOT NULL CHECK (length(request_key) = 32), "
+        "email TEXT NOT NULL UNIQUE CHECK (length(email) BETWEEN 3 AND 254 AND email = lower(email)), "
+        "password_hash TEXT, "
+        "asked_at TEXT NOT NULL, "
+        "declined_at TEXT, "
+        "CHECK ((password_hash IS NULL) = (declined_at IS NOT NULL)))",
     ),
 }
 
@@ -1912,6 +1930,13 @@ def get_website_user(email: str) -> dict | None:
     return None if row is None else dict(row)
 
 
+def get_website_admin_flag(email: str) -> bool | None:
+    """Whether the account with this email is an admin's, or None without an account (RC-38). It only reads."""
+    with closing(get_read_only_connection()) as conn:
+        row = conn.execute("SELECT is_admin FROM website_users WHERE email = ?", (email,)).fetchone()
+    return None if row is None else bool(row["is_admin"])
+
+
 def add_website_user(email: str, password_hash: str, *, is_admin: bool, link_key: bytes, created_at: datetime) -> None:
     """Make one account. An email that is already used raises sqlite3.IntegrityError."""
     stamp = _seconds_stamp(created_at, "created_at")
@@ -2046,6 +2071,76 @@ def get_clicks(user_id: int, now: datetime) -> list[str]:
             "SELECT auction_id FROM website_clicks WHERE user_id = ? AND returns_at > ?", (user_id, now_stamp)
         ).fetchall()
     return [row["auction_id"] for row in rows]
+
+
+# ---- Codes by email and requests for an account (RC-38). The caller gives the time, and every read checks
+# the age itself, so that a late cleanup never keeps a code or request alive.
+
+CODE_LIFETIME = timedelta(minutes=15)
+CODE_WRONG_TRIES = 5
+# how many codes can be asked for within ASK_WINDOW, for one address and for everybody
+ASK_WINDOW = timedelta(hours=24)
+ASKS_PER_ADDRESS = 5
+ASKS_IN_ALL = 40
+# a request, and the memory of a declined one, is deleted after this
+REQUEST_LIFETIME = timedelta(days=30)
+
+
+def add_website_code(
+    token_hash: str, purpose: str, email: str, code_hash: str, now: datetime, *, replaces: str | None = None,
+) -> bool:
+    """
+    Store one ask for a code, and end the code that the browser had before (replaces, a token_hash).
+    False, with nothing changed, when the address or everybody has asked too often.
+    """
+    now_stamp, since = _seconds_stamp(now, "now"), _seconds_stamp(now - ASK_WINDOW, "now")
+    # counting and writing under one write lock, so that asks at the same moment cannot pass the limit together
+    with _account_transaction() as conn:
+        for_address, in_all = conn.execute(
+            "SELECT COUNT(CASE WHEN email = ? THEN 1 END), COUNT(*) FROM website_codes WHERE asked_at > ?",
+            (email, since),
+        ).fetchone()
+        if for_address >= ASKS_PER_ADDRESS or in_all >= ASKS_IN_ALL:
+            return False
+        # the row stays, so that a replaced code still counts as an ask. "token_hash = NULL" matches nothing
+        conn.execute("UPDATE website_codes SET code_hash = NULL WHERE token_hash = ?", (replaces,))
+        conn.execute(
+            "INSERT INTO website_codes (token_hash, purpose, email, code_hash, asked_at) VALUES (?,?,?,?,?)",
+            (token_hash, purpose, email, code_hash, now_stamp),
+        )
+    return True
+
+
+def try_website_code(token_hash: str, purpose: str, code_hash: str, now: datetime) -> str:
+    """
+    One try of the browser's code: "right", "wrong", or "over" (none, used, replaced, too old, too often tried).
+    It does not use the code up.
+    """
+    since = _seconds_stamp(now - CODE_LIFETIME, "now")
+    with _account_transaction() as conn:
+        row = conn.execute(
+            "SELECT code_hash FROM website_codes WHERE token_hash = ? AND purpose = ? "
+            "AND code_hash IS NOT NULL AND asked_at > ? AND tries < ?",
+            (token_hash, purpose, since, CODE_WRONG_TRIES),
+        ).fetchone()
+        if row is None:
+            return "over"
+        # counted before the comparison, under the write lock, so that many tries at once cannot make more
+        conn.execute("UPDATE website_codes SET tries = tries + 1 WHERE token_hash = ?", (token_hash,))
+        # takes the same time wherever the first difference is
+        right = hmac.compare_digest(row["code_hash"], code_hash)
+    return "right" if right else "wrong"
+
+
+def clean_website_accounts(now: datetime) -> None:
+    """Delete codes that no longer count as asks, and requests that are too old."""
+    with _account_transaction() as conn:
+        conn.execute("DELETE FROM website_codes WHERE asked_at <= ?", (_seconds_stamp(now - ASK_WINDOW, "now"),))
+        # a declined address is kept 30 days from the decline, not from when it asked
+        conn.execute(
+            "DELETE FROM website_requests WHERE COALESCE(declined_at, asked_at) <= ?",
+            (_seconds_stamp(now - REQUEST_LIFETIME, "now"),),
+        )
 
 
 def get_known_listing_urls(urls: Iterable[str]) -> set[str]:

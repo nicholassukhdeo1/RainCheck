@@ -16,6 +16,7 @@ import datetime as dt
 import getpass
 import hashlib
 import hmac
+import re
 import secrets
 import sys
 import threading
@@ -34,6 +35,10 @@ SALT_BYTES = 16
 KEY_BYTES = 32
 PASSWORD_LENGTHS = (12, 200)
 EMAIL_LENGTHS = (3, 254)  # the same as the CHECK in schema.sql
+
+# what a code can be sent to (RC-38): the usual signs before the @, and a domain with a dot. no spaces, line
+# breaks, commas, quotes, or angle brackets, so that it cannot add a header or a second receiver to an email
+_ASKED_EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
 # one check at a time, so that many logins at once cannot fill the memory
 _SCRYPT_LOCK = threading.Lock()
@@ -75,6 +80,23 @@ def verify_password(password: str, stored: str) -> bool:
 def normal_email(email: str) -> str:
     """User@Example.com and user@example.com are one account."""
     return email.strip().lower()
+
+
+def asked_email(text: str) -> str | None:
+    """The lowercase address that somebody typed to get a code, or None when it is not accepted."""
+    # checked before lower(), which turns some foreign letters, such as the Kelvin sign, into ASCII ones
+    if len(text) > EMAIL_LENGTHS[1] or not _ASKED_EMAIL.fullmatch(text):
+        return None
+    return text.lower()
+
+
+def code_hashes(token: str, code: str) -> tuple[str, str]:
+    """
+    (token_hash, code_hash), what the database stores of a code. A plain hash of 6 digits could be tried a
+    million times in a second, so the key is the token, which only the browser that asked has.
+    """
+    key = token.encode("utf-8")
+    return hashlib.sha256(key).hexdigest(), hmac.new(key, code.encode("utf-8"), "sha256").hexdigest()
 
 
 def check_login(email: str, password: str) -> dict | None:

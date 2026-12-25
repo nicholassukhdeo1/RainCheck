@@ -3,6 +3,7 @@
 launchd keeps it running (the second agent, com.raincheck.website).
 Every page needs a login (RC-37a). The server writes only the sessions of logins and the clicks that normal
 users spend (RC-37c); a GET writes nothing.
+A background thread (website_mail) sends the website's emails, and every hour deletes old codes and requests (RC-38).
 The accounts are made with website_accounts.py.
 Opening the page of open listings asks it to update the prices (RC-34c): it runs watch_run.py as a child process, which does the writing.
 After a pull changes a Python file under src/ it waits for a running update and exits, and launchd starts the new code.
@@ -55,6 +56,7 @@ import listing_images  # noqa: E402
 import local_runner  # noqa: E402
 import sendemail  # noqa: E402
 import website_accounts  # noqa: E402
+import website_mail  # noqa: E402
 from watch import config as watch_config  # noqa: E402
 from watch import hand, website  # noqa: E402
 
@@ -665,7 +667,10 @@ class _Server(ThreadingHTTPServer):
         self.updater = _Updater(log, settings)
         self.login_limit = _LoginLimit()
         self.connections = set()
+        # set first, because the next line calls server_close() itself when the port is taken
+        self.mailer = None
         super().__init__((ADDRESS, port), _Handler)
+        self.mailer = website_mail.Mailer(log)
 
     def server_bind(self):
         # HTTPServer's own version also looks up the machine's name, which nothing here needs
@@ -686,6 +691,9 @@ class _Server(ThreadingHTTPServer):
             with contextlib.suppress(OSError):
                 connection.shutdown(socket.SHUT_RD)
         super().server_close()
+        # after the answers, which may still hand it an email
+        if self.mailer is not None:
+            self.mailer.stop()
 
     def handle_error(self, request, client_address):
         # A browser that hangs up is normal. The default would print a traceback with the values in it.
@@ -761,7 +769,7 @@ def main(argv=None, *, settings=None, run_command=None):
     args = parser.parse_args(argv)
 
     if settings is None:
-        # the server needs only the database's path from .env, and the log folder if one is set there
+        # from .env: the database's path, the log folder if one is set there, and the settings for emails
         load_dotenv(dotenv_path=local_runner.REPO_ROOT / ".env", override=False)
         settings = local_runner.load_settings(os.environ, Path.home())
     run_command = run_command or local_runner.default_run_command
