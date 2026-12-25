@@ -1950,7 +1950,10 @@ def add_website_user(email: str, password_hash: str, *, is_admin: bool, link_key
 
 
 def set_website_password(email: str, password_hash: str) -> bool:
-    """A new password ends every session of the account, in the same transaction. False without such an account."""
+    """
+    A new password ends every session of the account and every open code of its address (RC-38), in the same
+    transaction. False without such an account.
+    """
     with _account_transaction() as conn:
         changed = conn.execute(
             "UPDATE website_users SET password_hash = ? WHERE email = ?", (password_hash, email)
@@ -1958,13 +1961,18 @@ def set_website_password(email: str, password_hash: str) -> bool:
         conn.execute(
             "DELETE FROM website_sessions WHERE user_id IN (SELECT id FROM website_users WHERE email = ?)", (email,)
         )
+        _end_website_codes(conn, email)
     return bool(changed)
 
 
 def remove_website_user(email: str) -> bool:
-    """Delete an account; its sessions and clicks go with it (ON DELETE CASCADE). False without such an account."""
+    """
+    Delete an account; its sessions and clicks go with it (ON DELETE CASCADE), and its address's open codes
+    end (RC-38). False without such an account.
+    """
     with _account_transaction() as conn:
         removed = conn.execute("DELETE FROM website_users WHERE email = ?", (email,)).rowcount
+        _end_website_codes(conn, email)
     return bool(removed)
 
 
@@ -2132,6 +2140,51 @@ def try_website_code(token_hash: str, purpose: str, code_hash: str, now: datetim
         # takes the same time wherever the first difference is
         right = hmac.compare_digest(row["code_hash"], code_hash)
     return "right" if right else "wrong"
+
+
+def website_code_is_open(token_hash: str) -> bool:
+    """Whether this ask still has its code: not used, replaced, or ended (RC-38). Its age is not looked at."""
+    with closing(get_read_only_connection()) as conn:
+        row = conn.execute(
+            "SELECT 1 FROM website_codes WHERE token_hash = ? AND code_hash IS NOT NULL", (token_hash,)
+        ).fetchone()
+    return row is not None
+
+
+def _end_website_codes(conn, email: str) -> None:
+    """No code of this address works any more. The rows stay, so that they still count as asks."""
+    conn.execute("UPDATE website_codes SET code_hash = NULL WHERE email = ?", (email,))
+
+
+def finish_forgot(token_hash: str, code_hash: str, password_hash: str, now: datetime) -> str | None:
+    """
+    Set the new password of the browser's code, log the account out everywhere, and end every code of its
+    address: all in one transaction. Returns the address, or None with nothing changed when the code is over
+    or the address has no normal account. An admin's password is never changed by email.
+    """
+    since = _seconds_stamp(now - CODE_LIFETIME, "now")
+    with _account_transaction() as conn:
+        # looked at again, because the code may have been used or replaced while scrypt ran.
+        # "<=", because the try that found the code right may have been the 5th one
+        row = conn.execute(
+            "SELECT email, code_hash FROM website_codes WHERE token_hash = ? AND purpose = 'forgot' "
+            "AND code_hash IS NOT NULL AND asked_at > ? AND tries <= ?",
+            (token_hash, since, CODE_WRONG_TRIES),
+        ).fetchone()
+        if row is None or not hmac.compare_digest(row["code_hash"], code_hash):
+            return None
+        changed = conn.execute(
+            "UPDATE website_users SET password_hash = ? WHERE email = ? AND is_admin = 0",
+            (password_hash, row["email"]),
+        ).rowcount
+        if not changed:
+            return None
+        conn.execute(
+            "DELETE FROM website_sessions WHERE user_id IN (SELECT id FROM website_users WHERE email = ?)",
+            (row["email"],),
+        )
+        _end_website_codes(conn, row["email"])
+    return row["email"]
 
 
 def clean_website_accounts(now: datetime) -> None:

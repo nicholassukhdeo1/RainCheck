@@ -16,7 +16,7 @@ import threading
 import db
 import sendemail
 
-RETRY_SECONDS = 30
+RETRY_AFTER = dt.timedelta(seconds=30)
 CLEANUP_EVERY = dt.timedelta(hours=1)
 # how long a stop waits for the email that is being sent
 STOP_SECONDS = 5
@@ -42,17 +42,38 @@ def emails_work() -> bool:
     )
 
 
+def _words(subject, *lines):
+    """(subject, html, text) with the same words in both."""
+    markup = "".join(f"<p>{html.escape(line)}</p>" for line in lines)
+    return subject, markup, "\n\n".join(lines)
+
+
 def _message(kind, email, code):
     """(subject, html, text) of what this address gets, or None for no email."""
-    # only a normal account gets a code for a new password
-    if kind != "forgot" or db.get_website_admin_flag(email) is not False:
+    if kind == "changed":
+        return _words(
+            "your raincheck password was changed",
+            "the password of your account was changed, and every browser was logged out. "
+            "if it was not you, tell the person who runs raincheck.",
+        )
+    if kind != "forgot":
         return None
-    lines = (
+    admin = db.get_website_admin_flag(email)
+    if admin is None:  # no account, so no email
+        return None
+    # a mailbox must not be enough to become the admin, so no code, only how to do it on the Mac
+    if admin:
+        return _words(
+            "your raincheck password",
+            "somebody asked to change the password of this admin account. that works only on the mac, with: "
+            ".venv/bin/python src/website_accounts.py password <email>",
+            "if it was not you, ignore this email.",
+        )
+    return _words(
+        "your raincheck code",
         f"your code is {code[:3]} {code[3:]}. it works for 15 minutes, in the browser where you asked for it.",
         "if you did not ask for it, ignore this email. never give the code to anybody.",
     )
-    markup = "".join(f"<p>{html.escape(line)}</p>" for line in lines)
-    return "your raincheck code", markup, "\n\n".join(lines)
 
 
 class Mailer:
@@ -68,9 +89,14 @@ class Mailer:
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
-    def put(self, kind, email, code=None):
-        """kind is the purpose of the ask. The code's 15 minutes start now."""
-        self._queue.append((kind, email, code, utc_now() + db.CODE_LIFETIME))
+    def put(self, kind, email, code=None, token_hash=None):
+        """
+        kind is the purpose of the ask, or "changed" for the notice of a new password.
+        With token_hash, the key of the ask in the database, a code that was used or replaced is not sent.
+        The code's 15 minutes start now; an email without a code does not run out.
+        """
+        over_at = None if code is None else utc_now() + db.CODE_LIFETIME
+        self._queue.append((kind, email, code, token_hash, over_at))
         self._wake.set()
 
     def stop(self):
@@ -85,6 +111,8 @@ class Mailer:
 
     def _run(self):
         next_cleanup = utc_now()
+        # failed emails with the time of their second try. the wait is always the same, so the first is due first
+        later = collections.deque()
         while True:
             # cleared before looking for work, so that a put() from here on ends the wait below
             self._wake.clear()
@@ -94,10 +122,18 @@ class Mailer:
             if now >= next_cleanup:
                 self._clean_up(now)
                 next_cleanup = now + CLEANUP_EVERY
+            # also when the wait looks longer than it can be, because the clock was set back
+            elif later and not dt.timedelta(0) < later[0][0] - now <= RETRY_AFTER:
+                _, message = later.popleft()
+                self._deliver(*message)
             elif self._queue:
-                self._deliver(*self._queue.popleft())
+                message = self._queue.popleft()
+                # a failed one waits on the side, so that it does not hold up the emails of other people
+                if not self._deliver(*message, last_try=False):
+                    later.append((utc_now() + RETRY_AFTER, message))
             else:
-                wait(self._wake, (next_cleanup - now).total_seconds())
+                next_work = min(next_cleanup, later[0][0]) if later else next_cleanup
+                wait(self._wake, (next_work - now).total_seconds())
 
     def _clean_up(self, now):
         try:
@@ -105,33 +141,24 @@ class Mailer:
         except Exception:  # the database may be locked or missing; the next hour tries again
             self._log("cleanup failed")
 
-    def _deliver(self, kind, email, code, over_at):
-        """Send one email, and try once more if that failed."""
-        for second_try in (False, True):
-            if second_try and not self._pause(RETRY_SECONDS):
-                break
-            # nobody can use a code that is over, and without the settings a second try is no better
-            if utc_now() >= over_at or not emails_work():
-                break
+    def _deliver(self, kind, email, code, token_hash, over_at, *, last_try=True):
+        """Try once to send this email. False when a second try could help."""
+        # nobody can use a code that is over, and without the settings a second try is no better
+        if (over_at is None or utc_now() < over_at) and emails_work():
             try:
+                # after a second ask, the old code would arrive last and look like the one to use
+                if token_hash is not None and not db.website_code_is_open(token_hash):
+                    self._log("email not sent")
+                    return True
                 message = _message(kind, email, code)
                 if message is None:
-                    return
+                    return True
                 if sendemail.send_email(*message, to=email):
                     self._log("email sent")
-                    return
+                    return True
             except Exception:  # its text could hold the address, so only the line below is logged
                 pass
-        self._log("email not sent")
-
-    def _pause(self, seconds):
-        """Wait this long, also when put() wakes the thread. False when the server stops meanwhile."""
-        end = utc_now() + dt.timedelta(seconds=seconds)
-        while True:
-            self._wake.clear()
-            if self._stopping.is_set():
+            if not last_try:
                 return False
-            left = (end - utc_now()).total_seconds()
-            if left <= 0:
-                return True
-            wait(self._wake, left)
+        self._log("email not sent")
+        return True

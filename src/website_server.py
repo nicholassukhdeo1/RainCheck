@@ -1,8 +1,9 @@
 """The local website (RC-34b): serves the page of everything still open, and of what sold, on this Mac only.
 
 launchd keeps it running (the second agent, com.raincheck.website).
-Every page needs a login (RC-37a). The server writes only the sessions of logins and the clicks that normal
-users spend (RC-37c); a GET writes nothing.
+Every page needs a login (RC-37a), except the login page and the pages of `forgot password` (RC-38b).
+The server writes only the sessions of logins, the clicks that normal users spend (RC-37c), and the codes and
+new passwords of `forgot password`; a GET writes nothing.
 A background thread (website_mail) sends the website's emails, and every hour deletes old codes and requests (RC-38).
 The accounts are made with website_accounts.py.
 Opening the page of open listings asks it to update the prices (RC-34c): it runs watch_run.py as a child process, which does the writing.
@@ -93,8 +94,13 @@ WRONG_LOGIN_LIMIT = 10
 WRONG_LOGIN_WINDOW = dt.timedelta(minutes=15)
 # How many listings a normal user can have open (RC-37c).
 CLICK_LIMIT = website.CLICK_LIMIT
+# The secret that makes a code of the email work only in the browser that asked for it (RC-38).
+CODE_COOKIE = "raincheck_code"
+CODE_COOKIE_ATTRIBUTES = f"Path=/; Max-Age={int(db.CODE_LIFETIME.total_seconds())}; HttpOnly; SameSite=Lax"
 # A form is tiny, and has this long to arrive as a whole.
 FORM_MAX_BYTES = 4096
+# Except the code page's: two long passwords in Japanese do not fit in 4096 bytes.
+CODE_FORM_MAX_BYTES = 8192
 FORM_SECONDS = 10
 FORM_TYPE = "application/x-www-form-urlencoded"
 
@@ -301,17 +307,21 @@ class _Handler(BaseHTTPRequestHandler):
             self.server.log(f"could not read the watch config ({type(error).__name__})")
             return {}
 
-    def _token(self):
+    def _cookie(self, wanted):
         """
-        The session token that the browser sent, or None. Read by hand: a cookie does not belong to one port,
-        so other programs' cookies arrive too, and SimpleCookie gives up at one that it does not like.
+        The value of this cookie that the browser sent, or None. Read by hand: a cookie does not belong to one
+        port, so other programs' cookies arrive too, and SimpleCookie gives up at one that it does not like.
         """
         for header in self.headers.get_all("Cookie") or []:
             for part in header.split(";"):
                 name, _, value = part.partition("=")
-                if name.strip() == SESSION_COOKIE:
+                if name.strip() == wanted:
                     return value.strip()
         return None
+
+    def _token(self):
+        """The session token that the browser sent, or None."""
+        return self._cookie(SESSION_COOKIE)
 
     def _session_user(self):
         """
@@ -331,6 +341,16 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if path in OPEN_PICTURES:
             self._send_picture(OPEN_PICTURES[path])
+            return
+        # for everybody, and they read nothing, so whose browser it is does not matter (RC-38b)
+        if path == "/forgot":
+            self._send(200, website.ask_html(path))
+            return
+        if path == "/forgot/code":
+            self._send(200, website.code_html("/forgot", "change password"))
+            return
+        if path == "/forgot/done":
+            self._send(200, website.login_html("password changed. log in."))
             return
         if path not in ("/", "/listings", "/status", "/sold", *hand.PICTURES):
             self.send_error(404)
@@ -455,6 +475,10 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(403)
         elif self.path == "/login":
             self._log_in()
+        elif self.path == "/forgot":
+            self._ask_for_code("forgot", self.path)
+        elif self.path == "/forgot/code":
+            self._change_password()
         elif self.path not in ("/logout", "/update", "/open"):
             self.send_error(404)
         else:
@@ -513,7 +537,99 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, website.refusal_html(website.GONE_LINE))
 
-    def _read_form(self, fields):
+    def _ask_for_code(self, purpose, page):
+        """
+        `send code` (RC-38): store a new code and hand it to the sender. It does the same for every address and
+        never looks one up, so neither the answer nor its time tells who has an account. page is the page with
+        the form.
+        """
+        fields = self._read_form(1)
+        if fields is None:
+            return
+        if [name for name, _ in fields] != ["email"]:
+            self.send_error(400)
+            return
+        # before the address, so that a Mac that cannot send says the same about every one
+        if not website_mail.emails_work():
+            self._send(503, website.ask_html(page, "emails cannot be sent right now. try later."))
+            return
+        address = website_accounts.asked_email(fields[0][1])
+        if address is None:
+            self._send(400, website.ask_html(page, "that is not an email address."))
+            return
+        token = secrets.token_urlsafe(32)
+        code = f"{secrets.randbelow(10**6):06d}"
+        token_hash, code_hash = website_accounts.code_hashes(token, code)
+        earlier = self._cookie(CODE_COOKIE)
+        try:
+            stored = db.add_website_code(
+                token_hash, purpose, address, code_hash, utc_now(),
+                replaces=None if earlier is None else _token_hash(earlier),
+            )
+        except Exception as error:
+            self._log_failure("could not store a code", error)
+            self.send_error(503)
+            return
+        if not stored:
+            self.server.log("code refused")
+            self._send(429, website.ask_html(page, "too many codes. try again tomorrow."))
+            return
+        self.server.mailer.put(purpose, address, code, token_hash)
+        self.server.log("code asked")
+        self._redirect(f"{page}/code", cookie=f"{CODE_COOKIE}={token}; {CODE_COOKIE_ATTRIBUTES}")
+
+    def _change_password(self):
+        """`change password` (RC-38b): the code from the email and the new password, on one form."""
+        fields = self._read_form(3, CODE_FORM_MAX_BYTES)
+        if fields is None:
+            return
+        if sorted(name for name, _ in fields) != ["code", "password", "password_again"]:
+            self.send_error(400)
+            return
+        typed = dict(fields)
+        password = typed["password"]
+
+        def refuse(status, line):
+            self._send(status, website.code_html("/forgot", "change password", line))
+
+        # the passwords first, so that a short one does not use up a try of the code
+        if password != typed["password_again"]:
+            refuse(400, "the two passwords differ.")
+            return
+        shortest, longest = website_accounts.PASSWORD_LENGTHS
+        if not shortest <= len(password) <= longest:
+            refuse(400, f"a password has {shortest} to {longest} characters.")
+            return
+        # the email shows the code as "123 456"
+        code = typed["code"].replace(" ", "")
+        outcome, address = "wrong", None
+        # anything but 6 digits cannot be the code, so it does not use up a try either
+        if re.fullmatch(r"[0-9]{6}", code):
+            # without the cookie there is no code of this browser, and the empty text finds none
+            token_hash, code_hash = website_accounts.code_hashes(self._cookie(CODE_COOKIE) or "", code)
+            try:
+                outcome = db.try_website_code(token_hash, "forgot", code_hash, utc_now())
+                if outcome == "right":
+                    # scrypt only after a right code, so this page cannot be used to keep the Mac busy
+                    address = db.finish_forgot(
+                        token_hash, code_hash, website_accounts.hash_password(password), utc_now()
+                    )
+            except Exception as error:
+                self._log_failure("could not change a password", error)
+                self.send_error(503)
+                return
+        if outcome == "wrong":
+            self.server.log("code wrong")
+            refuse(401, "wrong code.")
+        elif address is None:
+            refuse(401, "this code is over. ask for a new one.")
+        else:
+            self.server.mailer.put("changed", address)
+            self.server.log("password changed")
+            # not logged in: a session starts in one place only, and the new password is tried at once
+            self._redirect("/forgot/done")
+
+    def _read_form(self, fields, max_bytes=FORM_MAX_BYTES):
         """
         The (name, value) pairs of the body, which has at most this many fields, or None after the refusal
         has been sent. Nothing of it is logged.
@@ -524,7 +640,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return None
         # the digits are counted first, because int() refuses a number with thousands of them
-        if len(length[0]) > 20 or int(length[0]) > FORM_MAX_BYTES:
+        if len(length[0]) > 20 or int(length[0]) > max_bytes:
             self.send_error(413)  # without waiting for the body
             return None
         try:
@@ -577,7 +693,7 @@ class _Handler(BaseHTTPRequestHandler):
         now = utc_now()
         if not self.server.login_limit.take(now):
             self.server.log("login refused")
-            self._send(429, website.login_html("too many tries. wait 15 minutes."))
+            self._send(429, website.login_html("too many tries. wait 15 minutes.", offer_reset=True))
             return
         wrong = False
         try:
@@ -602,7 +718,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.server.login_limit.give_back(now)
         if wrong:
             self.server.log("login wrong")
-            self._send(401, website.login_html("wrong email or password"))
+            self._send(401, website.login_html("wrong email or password", offer_reset=True))
         else:
             self.server.log("login ok")
             self._redirect("/", cookie=f"{SESSION_COOKIE}={token}; {COOKIE_ATTRIBUTES}")

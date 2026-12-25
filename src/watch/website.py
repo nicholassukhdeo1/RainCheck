@@ -381,6 +381,7 @@ FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 # A normal user's photo and seller are buttons (.go), which look like the links that the admin has (RC-37c).
 # The login page (RC-37a) has its two fields in the middle row of three, so that they are exactly in the center.
 # Its button is see-through until the Tab key reaches it: a form of two fields needs one for Enter to submit.
+# The pages of `forgot password` (.ask) have the same fields, and buttons that show, like `log out` (RC-38b).
 # Every visible word is lowercase (D124). The style does it, so stored words and hover titles stay as they are;
 # a menu does not inherit it. The first line has the order menu at its left end and the other page's link at its right.
 STYLE = """
@@ -417,11 +418,12 @@ select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;paddi
 #login section{display:flex;flex-direction:column;align-items:center;gap:8px}
 #login section:first-child{grid-row:2}
 #login section:last-child{grid-row:3;align-self:start;margin-top:8px}
-#login input{font:inherit;color:inherit;width:200px;padding:3px 8px;border:1px solid #ccc;border-radius:3px}
+#login input,.ask input{font:inherit;color:inherit;width:200px;padding:3px 8px;border:1px solid #ccc;border-radius:3px}
 #login button{font:inherit;color:inherit;padding:3px 8px;border:1px solid #ccc;border-radius:3px;background:#fff;opacity:0}
 #login button:focus-visible{opacity:1}
 .out{grid-column:1/-1}
-.out button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
+.out button,.ask button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
+.ask{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:calc(100vh - 16px);text-align:center}
 #login.leaving{opacity:0;transition:opacity .6s linear}
 .waiting body{visibility:hidden;opacity:0}
 .appear body{animation:appear 1.2s linear}
@@ -648,20 +650,23 @@ else follow("/status", "GET");
 LOGIN_SCRIPT = """
 const form = document.querySelector("#login");
 const button = form.querySelector("button");
+const forgot = form.querySelector("a");
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 let waiting = false;
 let stopped;
 function ready() {
   waiting = button.disabled = false;
 }
-function refused(words) {
+// offer is true when the server's page shows `forgot password`, which then stays
+function refused(words, offer) {
   let line = form.querySelector("p");
   if (!line) {
     line = document.createElement("p");
     line.setAttribute("role", "alert");
-    button.before(line);
+    forgot.before(line);
   }
   line.textContent = words;
+  if (offer) forgot.hidden = false;
   // nothing that was typed stays, as when the server sends the page again
   form.reset();
   ready();
@@ -680,7 +685,8 @@ form.addEventListener("submit", async event => {
       // a refused login is answered by this page with its line; anything else, such as a 503, has none
       const page = new DOMParser().parseFromString(await answer.text(), "text/html");
       const line = page.querySelector("#login p");
-      refused(line ? line.textContent : "no answer. try again.");
+      const link = page.querySelector("#login a");
+      refused(line ? line.textContent : "no answer. try again.", Boolean(link) && !link.hidden);
       return;
     }
   } catch (error) {
@@ -798,12 +804,20 @@ def _document(body: str, *scripts: str, early: str = "") -> str:
 LOG_OUT = '<form class="out" method="post" action="/logout"><button>log out</button></form>'
 
 
-def login_html(line: str = "") -> str:
+def _said(line: str) -> str:
+    """The one line under the fields that says why something was refused."""
+    return f'<p role="alert">{escape(line)}</p>' if line else ""
+
+
+def login_html(line: str = "", *, offer_reset: bool = False) -> str:
     """The login page (RC-37a): two fields, and after a refused login one line. Its script fades them out.
 
+    offer_reset shows `forgot password` (RC-38b). It is for a refused login, which every address gets alike.
     It never holds anything that was typed, or anything about listings or accounts.
     """
-    said = f'<p role="alert">{escape(line)}</p>' if line else ""
+    said = _said(line)
+    # in no <p>, because the script reads the first one as the line
+    forgot = f'<a href="/forgot"{"" if offer_reset else " hidden"}>forgot password</a>'
     return _document(
         '<form id="login" method="post" action="/login">\n'
         '<section>\n'
@@ -812,10 +826,44 @@ def login_html(line: str = "") -> str:
         '<input name="password" type="password" autocomplete="current-password" '
         'aria-label="password" placeholder="password">\n'
         '</section>\n'
-        # the line comes before the see-through button, so that it stands right under the fields
-        f'<section>{said}<button>log in</button></section>\n'
+        # the line and the link come before the see-through button, so that they stand right under the fields
+        f'<section>{said}{forgot}<button>log in</button></section>\n'
         '</form>',
         LOGIN_SCRIPT,
+    )
+
+
+# ---- A code by email (RC-38) -----------------------------------------------------------------------
+#
+# No script, so these pages work the same with and without JavaScript. They never hold anything that was typed.
+
+
+def ask_html(page: str, line: str = "") -> str:
+    """The page that asks for a code. page is its own address, which its form posts to."""
+    return _document(
+        f'<form class="ask" method="post" action="{page}">\n'
+        '<input name="email" type="text" inputmode="email" autocapitalize="off" autocomplete="username" '
+        'aria-label="email" placeholder="email">\n'
+        f'{_said(line)}<button>send code</button>\n'
+        '<a href="/">log in</a>\n'
+        '</form>'
+    )
+
+
+def code_html(page: str, button: str, line: str = "") -> str:
+    """The page that takes the code and the password, after the page that asked, at {page}/code."""
+    return _document(
+        f'<form class="ask" method="post" action="{page}/code">\n'
+        '<p>look in your email for a code. it works for 15 minutes.</p>\n'
+        '<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" '
+        'aria-label="code" placeholder="code">\n'
+        '<input name="password" type="password" autocomplete="new-password" '
+        'aria-label="password" placeholder="password">\n'
+        '<input name="password_again" type="password" autocomplete="new-password" '
+        'aria-label="password again" placeholder="password again">\n'
+        f'{_said(line)}<button>{button}</button>\n'
+        f'<p>no email? look in spam, or <a href="{page}">ask for a new code</a></p>\n'
+        '</form>'
     )
 
 

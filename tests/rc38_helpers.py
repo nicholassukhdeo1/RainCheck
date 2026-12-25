@@ -26,6 +26,17 @@ Shapes the spec leaves open, fixed here:
 - The cleanup is `db.clean_website_accounts`, looked up on the module when it runs.
   `rc34b_helpers.serving` replaces it with nothing unless `cleanup=True`, so that older tests that break the
   database do not race with the thread for the log.
+
+Shapes of RC-38b (forgot password), also fixed here:
+
+- The fields of the form that posts to `/forgot` are `email`; those of `/forgot/code` are `code`, `password`, and
+  `password_again`.
+- A GET of `/forgot`, `/forgot/code`, or `/forgot/done` shows its page to everybody, with or without a code cookie.
+- The request hands the email over through the server's `.mailer.put`, which it reads for each request, and the code
+  is `secrets.randbelow(10**6)`, called through the module `secrets`.
+- What `put` is called with for email 6 is open: the tests see only the email.
+- The log lines are `code asked` for an ask that was stored, `code refused` for one that a limit refused,
+  `code wrong` for a wrong code, and `password changed`.
 """
 import email
 import email.policy
@@ -38,7 +49,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from rc37a_helpers import query
+from rc37a_helpers import cookies_set, post, query
 
 SENDER = "sender@example.com"
 RECEIVER = "receiver@example.com"
@@ -258,3 +269,64 @@ def codes(path):
 
 def requests_(path):
     return query(path, "SELECT * FROM website_requests ORDER BY email")
+
+
+# ---------------------------------------------------------------- the forgot password flow (RC-38b)
+
+CODE_COOKIE = "raincheck_code"
+NEW_PASSWORD = "a-new-made-up-passphrase"
+ASKED_LINE = "look in your email for a code. it works for 15 minutes."
+BAD_ADDRESS_LINE = "that is not an email address."
+TOO_MANY_CODES_LINE = "too many codes. try again tomorrow."
+NO_EMAILS_LINE = "emails cannot be sent right now. try later."
+DIFFER_LINE = "the two passwords differ."
+LENGTH_LINE = "a password has 12 to 200 characters."
+WRONG_CODE_LINE = "wrong code."
+OVER_LINE = "this code is over. ask for a new one."
+CHANGED_LINE = "password changed. log in."
+
+
+def code_cookie(value):
+    return [("Cookie", f"{CODE_COOKIE}={value}")]
+
+
+def ask_code(port, address, *, earlier=None, **options):
+    """Press `send code` on `/forgot`; `earlier` is the code cookie that the browser already has."""
+    headers = [] if earlier is None else code_cookie(earlier)
+    return post(port, "/forgot", {"email": address}, headers=headers, **options)
+
+
+def cookie_of(answer):
+    """The code cookie's value of an ask that worked."""
+    assert (answer.status, answer.header("location")) == (303, "/forgot/code"), answer.status
+    (cookie,) = cookies_set(answer)
+    name, _, value = cookie.split(";")[0].partition("=")
+    assert name == CODE_COOKIE
+    return value
+
+
+def send_code(port, value, code, password=NEW_PASSWORD, again=None, **options):
+    """Press `change password` on `/forgot/code`, in the browser with this code cookie (None for none)."""
+    fields = {"code": code, "password": password, "password_again": password if again is None else again}
+    headers = [] if value is None else code_cookie(value)
+    return post(port, "/forgot/code", fields, headers=headers, **options)
+
+
+def emails_to(gmail, address, subject=None):
+    return [
+        message for message in list(gmail.delivered)
+        if message.receivers == [address] and subject in (None, message.header("Subject"))
+    ]
+
+
+def ask_and_read(port, gmail, address, *, earlier=None):
+    """(code cookie, code) of a whole ask: the page, then the code from the email."""
+    before = len(emails_to(gmail, address, "your raincheck code"))
+    value = cookie_of(ask_code(port, address, earlier=earlier))
+    eventually(lambda: len(emails_to(gmail, address, "your raincheck code")) > before, what="the email with the code")
+    return value, code_in(emails_to(gmail, address, "your raincheck code")[-1])
+
+
+def another_code(code):
+    """Six digits that are not this code."""
+    return f"{(int(code) + 1) % 10**6:06d}"
