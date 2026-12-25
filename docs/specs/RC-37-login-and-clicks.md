@@ -256,6 +256,9 @@ A normal user's page has no address of a Yahoo listing or seller, no auction ID,
 - The server leaves the full name and title out of the page, so they are not in its source either.
 - Both appear without a reload, because `/status` gives them for opened listings.
 - A name that Yahoo itself shortens stays as Yahoo gives it, also after opening.
+- A name of 1 to 3 characters shows whole before its 8 asterisks, and nobody can tell that it is whole.
+- When a listing has no short title, because its brand has no settings, a normal user reads `untitled` until they open it.
+- When a click comes back while the page is open, a name and title that were already shown may stay until the next load.
 - The admin always sees both in full.
 
 The admin's page keeps its real links and does not change.
@@ -275,7 +278,7 @@ The admin's page keeps its real links and does not change.
 | The user holds a click on this listing already | 303, and nothing is spent |
 | Fewer than 3 clicks are held | One is spent, then 303 |
 | 3 are held | 403, `0 clicks. one comes back when an auction you opened ends.` and a link to the listings |
-| The listing is gone, has ended, or has no safe address, or the reference is unknown | 404, `this listing is no longer here.` and nothing is spent |
+| The listing has left the page (15 minutes after its end), or has no safe address, or the reference is unknown | 404, `this listing is no longer here.` and nothing is spent |
 | The database cannot be used | 503, and no redirect |
 | An admin | 404, because their page has no such buttons |
 
@@ -352,7 +355,7 @@ It has no words, and it replaces the hand of D135.
   The admin's page does not contain it.
 
 **The number stays right without a reload.**
-For a normal user, `/status` also gives `clicks` (the number left) and `opened` (the references of opened listings, each with the seller's full name and the original title).
+For a normal user, `/status` and the answer of `/update` also give `clicks` (the number left) and `opened` (the references of opened listings, each with the seller's full name and the original title).
 The page asks for it one second after a listing was opened, when its tab is shown again, and once a minute, and then changes the hand, the `opened` lines, and the names and titles.
 This reads only our own database and never starts a price update.
 
