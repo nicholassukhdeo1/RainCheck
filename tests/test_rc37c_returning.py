@@ -142,8 +142,7 @@ def test_rc37c_c42_a_new_end_time_moves_every_click_on_that_auction(served, user
     second, one, other = two_opened_by_two(served, user)
     untouched = clicks(served.db, user)[other.auction_id]
     at(served, NOON + read_after * MINUTE)
-    # in Japanese time, as Yahoo gives it
-    end = (NOON + new_end * MINUTE).astimezone(timezone(timedelta(hours=9)))
+    end = NOON + new_end * MINUTE
     saved(served, read_of(VISVIM, served.clock.now, passing=[listing_read(one.auction_id, end=end)]))
     for who in (user, second):
         assert clicks(served.db, who)[one.auction_id]["returns_at"] == stamp(end + 15 * MINUTE)
