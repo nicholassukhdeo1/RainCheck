@@ -83,7 +83,8 @@ def test_rc34_c17_the_security_policy_allows_only_its_own_style_script_requests_
     answer = served.page()
     policy = directives(answer)
     assert policy.get("default-src") in (["'none'"], ["'self'"])
-    assert policy.get("img-src") == ["https://auc-pctr.c.yimg.jp"]
+    # D137: 'self' too, for the picture in the browser tab
+    assert sorted(policy.get("img-src")) == ["'self'", "https://auc-pctr.c.yimg.jp"]
     for name in ("connect-src",):
         assert set(policy.get(name, ["'none'"])) <= {"'self'", "'none'"}
     for name, tag in (("script-src", "script"), ("style-src", "style")):
@@ -100,7 +101,7 @@ def test_rc34_c17_the_security_policy_allows_only_its_own_style_script_requests_
     # a style attribute or an inline handler would be blocked by this policy
     for node in answer.document.walk():
         assert not [a for a in node.attrs if a == "style" or a.startswith("on")], (node.tag, node.attrs)
-    assert answer.document.all("link") == [] or all(n.attrs.get("href", "").startswith("data:") for n in answer.document.all("link"))
+    assert [n.attrs.get("href") for n in answer.document.all("link")] == ["/tab-picture.png"]  # D137
 
 
 def test_rc34_c17_reading_the_page_changes_nothing(served):

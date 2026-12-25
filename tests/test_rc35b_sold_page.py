@@ -1140,7 +1140,8 @@ def test_rc35b_c39_the_database_is_closed_before_the_answer_is_sent(shop, zone, 
 
 def assert_nothing_the_policy_would_block(answer):
     policy = directives(answer)
-    assert policy["default-src"] == ["'none'"] and policy["img-src"] == ["https://auc-pctr.c.yimg.jp"]
+    assert policy["default-src"] == ["'none'"]
+    assert sorted(policy["img-src"]) == ["'self'", "https://auc-pctr.c.yimg.jp"]  # D137
     for tag, name in (("script", "script-src"), ("style", "style-src")):
         assert "'unsafe-inline'" not in policy[name] and "'unsafe-eval'" not in policy[name]
         for block in answer.document.all(tag):
@@ -1148,7 +1149,7 @@ def assert_nothing_the_policy_would_block(answer):
             assert hashed("".join(c for c in block.children if isinstance(c, str))) in policy[name], tag
     for node in answer.document.walk():
         assert not [a for a in node.attrs if a == "style" or a.startswith("on")], (node.tag, node.attrs)
-    assert answer.document.all("link") == []
+    assert [n.attrs.get("href") for n in answer.document.all("link")] == ["/tab-picture.png"]  # D137
 
 
 def test_rc35b_c40_hostile_titles_names_ids_and_photos_appear_only_escaped(shop, zone):
