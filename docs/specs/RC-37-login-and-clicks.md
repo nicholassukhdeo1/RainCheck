@@ -306,6 +306,10 @@ Nothing has to run for it to come back: the time passes, and the next count is l
 | The auction's end time | 15 minutes after it, the moment at which the listing leaves the page |
 | No end time | 7 days after the listing was last read |
 | An end time more than 30 days after the last read, which must be an error | 30 days after the last read |
+| That moment has already passed when the user opens the listing, because nothing has read it for so long | The 7 or 30 days count from the opening |
+
+So a click that is spent is always held for a while, and no listing opens for free.
+The moment is worked out from the stored listing inside the transaction that spends the click, so a check that moves the end time at the same moment is never missed.
 
 The 15 minutes are the margin of today's page: a late bid extends an auction, so at the planned end nobody knows yet whether it is over.
 
