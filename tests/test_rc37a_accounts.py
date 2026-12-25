@@ -16,7 +16,7 @@ import pytest
 
 from rc34b_helpers import make_db
 from rc37a_helpers import (
-    EMAIL, OTHER_EMAIL, OTHER_PASSWORD, PASSWORD, FakeScrypt, account_tables, add_admin, command, error_lines,
+    EMAIL, OTHER_EMAIL, OTHER_PASSWORD, PASSWORD, FakeScrypt, account_tables, add_admin, checked, command, error_lines,
     everything_stored, execute, query, sessions_of, user,
 )
 
@@ -94,14 +94,14 @@ def test_rc37a_c03_hash_password_salts_every_hash_and_uses_the_specs_settings(da
     assert real.calls[0]["salt"] != real.calls[1]["salt"]
 
 
-def test_rc37a_c03_check_login_gives_the_users_id_or_none(database, scrypt, monkeypatch):
+def test_rc37a_c03_check_login_gives_the_id_and_the_checked_hash_or_none(database, scrypt, monkeypatch):
     import website_accounts
 
     add_admin(monkeypatch)
     add_admin(monkeypatch, OTHER_EMAIL, OTHER_PASSWORD)
-    assert website_accounts.check_login(EMAIL, PASSWORD) == user(database)["id"]
-    assert website_accounts.check_login(OTHER_EMAIL, OTHER_PASSWORD) == user(database, OTHER_EMAIL)["id"]
-    assert website_accounts.check_login("  User@Example.COM ", PASSWORD) == user(database)["id"]
+    assert website_accounts.check_login(EMAIL, PASSWORD) == checked(database)
+    assert website_accounts.check_login(OTHER_EMAIL, OTHER_PASSWORD) == checked(database, OTHER_EMAIL)
+    assert website_accounts.check_login("  User@Example.COM ", PASSWORD) == checked(database)
     assert website_accounts.check_login(EMAIL, OTHER_PASSWORD) is None
     assert website_accounts.check_login("nobody@example.com", PASSWORD) is None
 
@@ -112,7 +112,7 @@ def test_rc37a_c03_a_password_of_12_to_200_characters_is_stored_as_typed(databas
     import website_accounts
 
     add_admin(monkeypatch, EMAIL, password)
-    assert website_accounts.check_login(EMAIL, password) == user(database)["id"]
+    assert website_accounts.check_login(EMAIL, password) == checked(database)
     if password != password.strip():
         assert website_accounts.check_login(EMAIL, password.strip()) is None
 
@@ -156,6 +156,28 @@ def test_rc37a_c03_the_real_command_hides_what_is_typed_in_a_terminal(database):
     assert answered == 2
     assert PASSWORD.encode() not in shown and EMAIL.encode() not in shown
     assert [row["email"] for row in query(database, "SELECT email FROM website_users")] == [EMAIL]
+
+
+@pytest.mark.parametrize("error", [ValueError("made-up"), MemoryError()], ids=["ValueError", "MemoryError"])
+def test_rc37a_c03_a_failed_scrypt_is_not_a_wrong_password(database, scrypt, monkeypatch, error):
+    import website_accounts
+
+    add_admin(monkeypatch)
+    stored = user(database)["password_hash"]
+    scrypt.error = error
+    with pytest.raises(type(error)):
+        website_accounts.verify_password(PASSWORD, stored)
+
+
+@pytest.mark.parametrize(
+    "stored",
+    ["", "made-up", "scrypt$", "scrypt$16$8$1$00", "scrypt$16$8$1$00$00$00", "bcrypt$16$8$1$00$00",
+     "scrypt$many$8$1$00$00", "scrypt$16$8$1$zz$00", "scrypt$16$8$1$00$zz"],
+)
+def test_rc37a_c03_a_stored_hash_of_another_shape_matches_nothing(database, scrypt, stored):
+    import website_accounts
+
+    assert website_accounts.verify_password(PASSWORD, stored) is False
 
 
 # ---------------------------------------------------------------- criterion 4
@@ -257,6 +279,16 @@ def test_rc37a_c05_an_email_that_cannot_be_stored_is_refused_without_a_traceback
     assert_refused(result, database, before)
 
 
+@pytest.mark.parametrize("email", ["user.example.com", "madeupname", "  Made.Up.Name  "])
+def test_rc37a_c05_add_refuses_an_email_without_an_at_before_asking_for_a_password(database, scrypt, monkeypatch, email):
+    add_admin(monkeypatch, OTHER_EMAIL)
+    before = account_tables(database)
+    result = command(monkeypatch, ["add", email, "--admin"], [PASSWORD, PASSWORD])
+    assert_refused(result, database, before)
+    assert result.asked == []
+    assert email.strip().lower() not in result.text.lower()
+
+
 @pytest.mark.parametrize("subcommand", ["add", "password", "remove"])
 def test_rc37a_c05_a_database_at_another_version_is_refused(database, scrypt, monkeypatch, subcommand):
     add_admin(monkeypatch, OTHER_EMAIL)
@@ -285,7 +317,7 @@ def test_rc37a_c05_password_and_remove_find_the_account_whatever_the_case(databa
     changed = command(monkeypatch, ["password", " User@Example.com"], [OTHER_PASSWORD, OTHER_PASSWORD])
     assert changed.code == 0, changed.text
     assert len(changed.asked) == 2
-    assert website_accounts.check_login(EMAIL, OTHER_PASSWORD) == user(database)["id"]
+    assert website_accounts.check_login(EMAIL, OTHER_PASSWORD) == checked(database)
     assert website_accounts.check_login(EMAIL, PASSWORD) is None
     assert_private(changed, EMAIL, OTHER_PASSWORD)
 

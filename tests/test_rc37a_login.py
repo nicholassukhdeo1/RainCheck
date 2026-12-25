@@ -12,8 +12,11 @@ import hashlib
 import logging
 import re
 import secrets
+import select
+import socket
 import sqlite3
 import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -29,7 +32,7 @@ from rc34d_helpers import CHOICES, choose, moments
 from rc37a_helpers import (
     EMAIL, FORM, OTHER_EMAIL, OTHER_PASSWORD, PASSWORD, THIRTY_DAYS, TOO_MANY_LINE, WRONG, WRONG_LINE,
     FakeScrypt, account_tables, add_admin, add_session, command, cookies_set, everything_stored, execute,
-    is_login_page, logged_in, login, post, query, redirects_home, sessions_of, stamp, token_hash, token_of, user,
+    is_login_page, logged_in, login, post, query, raw_post, read_to_end, redirects_home, sessions_of, stamp, token_hash, token_of, user,
     works,
 )
 
@@ -276,7 +279,10 @@ def test_rc37a_c10_the_session_functions_of_the_database(site_with_account, monk
     add_session(database, EMAIL, "madeUpOver-0123456789_abcdefghijklmnopqrstu", NOW - timedelta(seconds=1))
     hashed = token_hash("madeUpDirectToken")
 
-    db.add_website_session(hashed, user_row["id"], NOW, NOW + THIRTY_DAYS)
+    stored = db.add_website_session(
+        hashed, user_row["id"], NOW, NOW + THIRTY_DAYS, password_hash=user_row["password_hash"]
+    )
+    assert stored is True
     assert [s["token_hash"] for s in sessions_of(database)] == [hashed], "sessions that are over are deleted"
 
     opened = []
@@ -302,7 +308,8 @@ def test_rc37a_c10_the_session_functions_of_the_database(site_with_account, monk
         found = db.get_session_user(hashed, NOW)
         assert found["id"] == user_row["id"] and found["is_admin"] and found["link_key"] == user_row["link_key"]
         assert db.get_session_user(token_hash("nobody"), NOW) is None
-        assert db.get_session_user(hashed, NOW + THIRTY_DAYS + timedelta(seconds=1)) is None
+        assert db.get_session_user(hashed, NOW + THIRTY_DAYS - timedelta(seconds=1)) is not None
+        assert db.get_session_user(hashed, NOW + THIRTY_DAYS) is None
     assert opened and all(conn.closed for conn in opened)
 
     db.delete_website_session(hashed)
@@ -313,11 +320,12 @@ def test_rc37a_c10_the_session_functions_of_the_database(site_with_account, monk
 
 
 @pytest.mark.parametrize("path", ["/listings", "/status", "/sold"])
-def test_rc37a_c11_a_session_works_for_29_days_and_23_hours_and_not_after_30_days(site_with_account, path):
+def test_rc37a_c11_a_session_works_until_the_last_second_and_not_at_30_days(site_with_account, path):
     token = logged_in(site_with_account, None)
-    site_with_account.clock.now = NOW + timedelta(days=29, hours=23)
-    assert site_with_account.get(path, cookie=token).status == 200
-    site_with_account.clock.now = NOW + THIRTY_DAYS + timedelta(seconds=1)
+    for still in (timedelta(days=29, hours=23), THIRTY_DAYS - timedelta(seconds=1)):
+        site_with_account.clock.now = NOW + still
+        assert site_with_account.get(path, cookie=token).status == 200, still
+    site_with_account.clock.now = NOW + THIRTY_DAYS
     answer = site_with_account.get(path, cookie=token)
     assert answer.status == (303 if path == "/sold" else 401)
 
@@ -331,7 +339,7 @@ def test_rc37a_c11_using_a_session_every_day_does_not_make_it_last_longer(site_w
         assert answer.status == 200 and not is_login_page(answer), day
         assert cookies_set(answer) == [], "a visit does not renew the cookie"
     assert sessions_of(site_with_account.db) == stored
-    site_with_account.clock.now = NOW + THIRTY_DAYS + timedelta(seconds=1)
+    site_with_account.clock.now = NOW + THIRTY_DAYS
     assert is_login_page(site_with_account.get("/", cookie=token))
 
 
@@ -395,6 +403,101 @@ def test_rc37a_c13_after_remove_its_sessions_and_clicks_are_gone(site_with_accou
     assert [row_["user_id"] for row_ in query(database, "SELECT user_id FROM website_clicks")] == [ids[1]]
     assert not works(site_with_account, mine) and works(site_with_account, other)
     assert login(site_with_account.port).status == 401
+
+
+@pytest.mark.parametrize("meanwhile", ["password", "remove"])
+def test_rc37a_c13_a_login_whose_account_changes_during_the_check_stores_no_session(
+    site_with_account, scrypt, monkeypatch, meanwhile
+):
+    import db
+
+    add_admin(monkeypatch, OTHER_EMAIL, OTHER_PASSWORD)
+    earlier = logged_in(site_with_account, None, OTHER_EMAIL, OTHER_PASSWORD)  # the browser's session before
+    usual = login(site_with_account.port, password=WRONG)
+    fail(site_with_account, 8)
+    site_with_account.logged.clear()
+    before = sessions_of(site_with_account.db, OTHER_EMAIL)
+
+    # the command cannot run here, because it needs scrypt too, and the checks run one at a time
+    scrypt.during = {
+        "password": lambda: db.set_website_password(EMAIL, "scrypt$made-up-new-hash"),
+        "remove": lambda: db.remove_website_user(EMAIL),
+    }[meanwhile]
+    answer = login(site_with_account.port, cookie=earlier)
+
+    assert scrypt.during is None, "nothing happened during the check"
+    assert answer.status == 401 and cookies_set(answer) == []
+    assert without_date(answer) == without_date(usual)
+    assert site_with_account.logged == ["login wrong"]
+    assert query(site_with_account.db, "SELECT * FROM website_sessions") == before
+    assert works(site_with_account, earlier)
+    # it was the tenth wrong login
+    assert login(site_with_account.port, OTHER_EMAIL, OTHER_PASSWORD).status == 429
+
+
+@pytest.mark.parametrize("meanwhile", ["password", "remove", "another-hash"])
+def test_rc37a_c13_add_website_session_stores_nothing_for_a_hash_that_is_no_longer_the_accounts(
+    site_with_account, meanwhile
+):
+    import db
+
+    database = site_with_account.db
+    account = user(database)
+    earlier = token_hash("madeUpEarlierToken")
+    add_session(database, ADMIN_EMAIL, "madeUpEarlierToken", NOW + timedelta(days=1))
+    old_hash = account["password_hash"]
+    if meanwhile == "password":
+        db.set_website_password(EMAIL, "scrypt$made-up-new-hash")
+    elif meanwhile == "remove":
+        db.remove_website_user(EMAIL)
+    else:
+        old_hash = "scrypt$made-up-other-hash"
+    before = account_tables(database)
+
+    stored = db.add_website_session(
+        token_hash("madeUpNewToken"), account["id"], NOW, NOW + THIRTY_DAYS, password_hash=old_hash, replaces=earlier
+    )
+
+    assert stored is False
+    assert account_tables(database) == before
+    assert db.get_session_user(earlier, NOW) is not None
+
+
+def test_rc37a_c13_add_website_session_needs_the_password_hash(site_with_account):
+    import db
+
+    with pytest.raises(TypeError):
+        db.add_website_session(token_hash("made-up"), user(site_with_account.db)["id"], NOW, NOW + THIRTY_DAYS)
+    assert sessions_of(site_with_account.db) == []
+
+
+@pytest.mark.parametrize("action", ["login", "password"])
+def test_rc37a_c13_a_failed_statement_leaves_nothing_of_its_transaction(site_with_account, action):
+    """The statement that fails comes after another one of the same transaction has changed something."""
+    import db
+
+    database = site_with_account.db
+    account = user(database)
+    add_session(database, EMAIL, "madeUpEarlierToken", NOW + timedelta(days=1))
+    add_session(database, EMAIL, "madeUpOverToken", NOW - timedelta(days=1))
+    event = {"login": "INSERT", "password": "DELETE"}[action]
+    execute(
+        database,
+        f"CREATE TRIGGER made_up_failure BEFORE {event} ON website_sessions "
+        "BEGIN SELECT RAISE(ABORT, 'made-up failure'); END",
+    )
+    before = account_tables(database)
+
+    with pytest.raises(sqlite3.DatabaseError):
+        if action == "login":  # sessions that are over and the earlier one are deleted before the new one
+            db.add_website_session(
+                token_hash("madeUpNewToken"), account["id"], NOW, NOW + THIRTY_DAYS,
+                password_hash=account["password_hash"], replaces=token_hash("madeUpEarlierToken"),
+            )
+        else:  # the new hash is written before the sessions are ended
+            db.set_website_password(EMAIL, "scrypt$made-up-new-hash")
+
+    assert account_tables(database) == before
 
 
 # ---------------------------------------------------------------- criterion 14
@@ -807,6 +910,28 @@ def test_rc37a_c20_twenty_wrong_logins_at_the_same_time_run_scrypt_10_times(site
     assert scrypt.most_at_once == 1
 
 
+@pytest.mark.parametrize("fault", ["locked", "MemoryError", "ValueError"])
+def test_rc37a_c20_logins_whose_check_fails_get_503_and_are_never_counted(
+    site_with_account, scrypt, monkeypatch, fault
+):
+    from test_rc34b_server import locked_database
+
+    def twelve():
+        for number in range(12):
+            answer = login(site_with_account.port)
+            assert answer.status == 503 and cookies_set(answer) == [], (number, answer.status)
+
+    if fault == "locked":
+        with locked_database(site_with_account.db, monkeypatch):
+            twelve()
+    else:
+        scrypt.error = {"MemoryError": MemoryError(), "ValueError": ValueError("made-up")}[fault]
+        twelve()
+        scrypt.error = None
+    assert "login wrong" not in site_with_account.logged and "login refused" not in site_with_account.logged
+    assert login(site_with_account.port).status == 303
+
+
 # ---------------------------------------------------------------- criterion 21
 
 
@@ -877,6 +1002,46 @@ def test_rc37a_c21_a_length_that_is_not_a_number_gives_400(site_with_account, sc
 def test_rc37a_c21_refused_forms_are_not_counted_as_wrong_logins(site_with_account):
     for _ in range(12):
         assert post(site_with_account.port, "/login", "email=x").status == 400
+    assert login(site_with_account.port).status == 303
+
+
+def test_rc37a_c21_a_body_that_comes_one_byte_at_a_time_is_cut_off(site_with_account, scrypt, monkeypatch):
+    """Every byte starts the socket's own timeout again, so the limit has to be one for the whole body."""
+    monkeypatch.setattr(site_with_account.module, "FORM_SECONDS", 0.5)
+    sock = raw_post(site_with_account.port, "/login", b"", length=4000)
+    cut_off, received = False, b""
+    try:
+        # far shorter than the 10 seconds of the socket's timeout, and than the 200 that the body would take
+        give_up = time.monotonic() + 8
+        while not cut_off and time.monotonic() < give_up:
+            try:
+                if select.select([sock], [], [], 0.05)[0]:
+                    part = sock.recv(4096)
+                    received, cut_off = received + part, not part
+                else:
+                    sock.sendall(b"a")
+            except OSError:
+                cut_off = True
+    finally:
+        sock.close()
+    assert cut_off, "the server still waits for the rest of the body"
+    assert b"303" not in received and b"set-cookie" not in received.lower()
+    assert [line for line in site_with_account.logged if line.startswith("login")] == []
+    assert scrypt.calls == []
+    assert login(site_with_account.port).status == 303
+
+
+def test_rc37a_c21_a_body_shorter_than_its_length_gives_400_and_is_no_try(site_with_account, scrypt):
+    # also when what did arrive is a complete form with the correct password
+    for number in range(11):
+        with raw_post(site_with_account.port, "/login", GOOD.encode(), length=len(GOOD) + 10) as sock:
+            sock.shutdown(socket.SHUT_WR)
+            received = read_to_end(sock)
+        assert received.split()[1] == b"400", (number, received[:40])
+        assert b"set-cookie" not in received.lower()
+    assert scrypt.calls == []
+    assert sessions_of(site_with_account.db) == []
+    assert [line for line in site_with_account.logged if line.startswith("login")] == []
     assert login(site_with_account.port).status == 303
 
 

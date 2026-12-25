@@ -6,6 +6,8 @@ Shapes the spec leaves open, fixed here:
 - The login form sends the fields `email` and `password` to `/login`; `log out` is a form that posts to `/logout`.
 - `db.add_website_session` and `db.get_session_user` take aware UTC datetimes, and the database stores them as
   `isoformat(timespec="seconds")`, like its other times.
+- `check_login` gives `{"id": ..., "password_hash": ...}` or None, and `db.add_website_session` takes that hash
+  as `password_hash=` and gives False when the account no longer has it (decided after the code review).
 - The server writes the log lines `login ok`, `login wrong`, and `login refused` exactly.
 - Accounts are made only through the command (`website_accounts.main`), because the arguments of
   `db.add_website_user` are not fixed.
@@ -16,6 +18,7 @@ import contextlib
 import getpass
 import hashlib
 import io
+import socket
 import sqlite3
 import sys
 import threading
@@ -24,7 +27,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
-from rc34b_helpers import HOST, ask
+from rc34b_helpers import _REAL_CONNECT, HOST, ask
 
 ORIGIN = f"http://{HOST}"
 FORM = "application/x-www-form-urlencoded"
@@ -72,6 +75,12 @@ def user(path, email=EMAIL):
     return found
 
 
+def checked(path, email=EMAIL):
+    """What check_login gives for a correct login."""
+    found = user(path, email)
+    return {"id": found["id"], "password_hash": found["password_hash"]}
+
+
 def sessions_of(path, email=EMAIL):
     return query(
         path,
@@ -113,6 +122,8 @@ class FakeScrypt:
 
     def __init__(self, monkeypatch, *, real=False, delay=0.0):
         self.calls, self.real, self.delay = [], real, delay
+        self.during = None  # called once, while the next check runs
+        self.error = None  # raised instead of doing the work
         self.active = self.most_at_once = 0
         self._lock = threading.Lock()
         self._scrypt = hashlib.scrypt
@@ -128,6 +139,11 @@ class FakeScrypt:
             self.active += 1
             self.most_at_once = max(self.most_at_once, self.active)
         try:
+            during, self.during = self.during, None
+            if during:
+                during()
+            if self.error:
+                raise self.error
             if self.delay:
                 time.sleep(self.delay)  # widens the moment in which two checks could overlap
             return self._scrypt(password, **(settings if self.real else {**settings, "n": 16}))
@@ -207,6 +223,32 @@ def post(port, path, body=b"", *, origin=ORIGIN, content_type=FORM, cookie=None,
     if content_type is not None:
         sent.append(("Content-Type", content_type))
     return ask(port, path, method="POST", headers=sent, cookie=cookie, body=body, **options)
+
+
+def raw_post(port, path, body, *, length):
+    """The connected socket of a POST that claims `length` bytes and has sent only `body` of them."""
+    head = "\r\n".join([
+        f"POST {path} HTTP/1.1", f"Host: {HOST}", f"Origin: {ORIGIN}", f"Content-Type: {FORM}",
+        f"Content-Length: {length}", "Connection: close", "", "",
+    ])
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(10)
+        _REAL_CONNECT(sock, ("127.0.0.1", port))
+        sock.sendall(head.encode("ascii") + body)
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+def read_to_end(sock):
+    received = b""
+    while True:
+        part = sock.recv(4096)
+        if not part:
+            return received
+        received += part
 
 
 def login(port, email=EMAIL, password=PASSWORD, **options):
