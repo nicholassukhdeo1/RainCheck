@@ -44,7 +44,7 @@ def test_rc37c_c6_a_normal_account_logs_in_and_is_limited(served, monkeypatch):
     assert answer.status == 303
     token = token_of(answer)
     page = served.get("/", cookie=token)
-    assert "yahoo.co.jp" not in page.text
+    assert "/jp/auction/" not in page.text and "/seller/" not in page.text
     references = [buttons(entry(page.document, thing), "photo")[0].attrs["value"] for thing in listed]
     assert [open_(served.port, "photo", ref, token).status for ref in references] == [303, 303, 303, 403]
 

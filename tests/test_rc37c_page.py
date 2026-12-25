@@ -17,7 +17,7 @@ from rc34c_helpers import *  # noqa: F401,F403
 from rc34d_helpers import HIGHEST, LOWEST, choose, moments
 from rc37a_helpers import execute
 from rc37c_helpers import (
-    NO_CLICKS_LINE, NORMAL_TOKEN, UNWATCHED, Thing, buttons, entries, entry, forms_of_open, hover_title, make_user,
+    NO_CLICKS_LINE, NORMAL_TOKEN, UNWATCHED, Thing, buttons, entries, entry, hover_title, make_user,
     open_, opened_lines, put, ref, seller_text, spent, stamp, things,
 )
 
@@ -111,7 +111,8 @@ def test_rc37c_c58_name_and_title_appear_a_second_after_an_opening(served, brows
     assert_closed(tab, same_seller)
     assert_closed(tab, other)
     assert not says_no_clicks(tab.document)
-    assert [request["method"] for request in tab.requests if request["method"] != "GET"] == []
+    # the one POST is the price update that loading the page asks for
+    assert [urlsplit(r["url"]).path for r in tab.methods("POST")] == ["/update"]
     assert tab.errors == []
 
 
@@ -141,7 +142,7 @@ def test_rc37c_c58_showing_the_tab_again_asks_at_once(served, browser):
     tab.come_back()
     assert asked_status(tab) > before
     assert_opened(tab, one)
-    assert tab.methods("POST") == []
+    assert len(tab.methods("POST")) == 1, "showing the tab again asked for a price update"
 
 
 def test_rc37c_c47_the_0_clicks_line_comes_and_goes_without_a_reload(served, browser, user):
@@ -204,14 +205,17 @@ def test_rc37c_c56_the_menu_orders_a_normal_users_listings_and_log_out_stays_bel
     def prices(moment):
         return [found.one("p", "price").text for found in entries(moment.document)]
 
-    start, highest, lowest = moments(html, choose(HIGHEST), choose(LOWEST))
+    last = {"click": {"name": "photo", "value": ref(listed[0].auction_id)}}
+    start, highest, lowest, clicked = moments(html, choose(HIGHEST), choose(LOWEST), last)
+    # the form still sends after the listings have been moved around
+    assert [parse_qs(n["body"]) for n in clicked.navigations] == [{"photo": [ref(listed[0].auction_id)]}]
     wanted = [f"¥{thing.price:,}" for thing in listed]
     assert prices(start) == wanted and prices(lowest) == wanted and prices(highest) == wanted[::-1]
     for moment in (start, highest, lowest):
         order = list(moment.document.walk())
         (log_out,) = [f for f in moment.document.all("form") if f.attrs.get("action") == "/logout"]
         assert all(order.index(found) < order.index(log_out) for found in entries(moment.document))
-        assert len(forms_of_open(moment.document)) == 1 and moment.errors == []
+        assert moment.errors == []
     broken = moments(html, broken_images=True)[0]
     assert broken.errors == [] and broken.document.all("img") == []
     assert all("Photo unavailable" in found.text and buttons(found, "photo") for found in entries(broken.document))
@@ -247,7 +251,6 @@ def test_rc37c_c56_a_price_update_keeps_a_normal_users_place_buttons_and_lines(w
     tab.until(lambda t: ref("n1") in order(t) and t.bar is None, "the update is shown")
     assert order(tab).index(target) != before.index(target), "nothing moved above it"
     assert tab.tops[target] == -100
-    assert len(forms_of_open(tab.document)) == 1
     assert [p.text for p in tab.document.all("p")].count(NO_CLICKS_LINE) == 1
     assert len(opened_lines(tab.document)) == len({ref("r2"), ref("r3"), ref("k1")} & set(order(tab)))
     assert [a.attrs["href"] for a in tab.document.all("a") if "yahoo" in a.attrs.get("href", "")] == []

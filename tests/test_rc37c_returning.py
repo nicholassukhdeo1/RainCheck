@@ -10,13 +10,14 @@ from functools import partial
 
 import pytest
 
-from rc34b_helpers import NOW, Clock, served, serving  # noqa: F401
+from rc34b_helpers import NOW, served, serving  # noqa: F401
 from rc35a_helpers import (  # noqa: F401
     VISVIM, closed, config_file, configured, ending, execute, kept_ids, listing_read, lookup, nightly, no_buyer,
-    read_of, save, sold, sold_page, uncertain,
+    read_of, save, sold_page, uncertain,
 )
+from rc37a_helpers import query
 from rc37c_helpers import (
-    NO_CLICKS_LINE, SECOND_EMAIL, SECOND_TOKEN, Thing, add_click, clicks, make_user, open_thing,
+    NO_CLICKS_LINE, NORMAL_EMAIL, NORMAL_TOKEN, SECOND_EMAIL, SECOND_TOKEN, Thing, add_click, clicks, make_user, open_thing,
     put, spent, stamp, status,
 )
 
@@ -37,8 +38,8 @@ def held(served):
     """The auction IDs whose click the normal user holds now, as the database counts."""
     import db
 
-    (user_id,) = {row[0] for row in sqlite3.connect(served.db).execute(
-        "SELECT id FROM website_users WHERE is_admin = 0 AND email = 'normal@example.com'")}
+    (found,) = query(served.db, "SELECT id FROM website_users WHERE email = ?", (NORMAL_EMAIL,))
+    user_id = found["id"]
     return set(db.get_clicks(user_id, served.clock.now))
 
 
@@ -57,7 +58,7 @@ def test_rc37c_c41_a_click_is_held_until_15_minutes_after_the_end(served, user, 
     spent(served, one)
     at(served, NOON + 14 * MINUTE)
     assert status(served)["clicks"] == 2 and held(served) == {one.auction_id}
-    with serving(monkeypatch, served.db, Clock(NOON + 14 * MINUTE)) as again:
+    with serving(monkeypatch, served.db, served.clock) as again:
         assert status(again)["clicks"] == 2
     at(served, NOON + 15 * MINUTE)
     assert status(served)["clicks"] == 3 and held(served) == set() and status(served)["opened"] == {}
@@ -332,7 +333,7 @@ def test_rc37c_c47_four_held_clicks_show_as_0_and_lose_nothing(served, user):
     assert held(served) == {first.auction_id, *(thing.auction_id for thing in others[:3])}
     state = status(served)
     assert state["clicks"] == 0 and len(state["opened"]) == 4
-    assert NO_CLICKS_LINE in served.get("/", cookie="madeUpNormalSessionToken-0123456789_abcdefg").document.text
+    assert NO_CLICKS_LINE in served.get("/", cookie=NORMAL_TOKEN).document.text
     assert open_thing(served, others[3]).status == 403
     for thing in others[:3]:
         spent(served, thing)
