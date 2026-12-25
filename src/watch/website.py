@@ -28,6 +28,8 @@ CLICK_LONGEST = timedelta(days=30)
 CLICK_LIMIT = 3
 NO_CLICKS_LINE = "0 clicks. one comes back when an auction you opened ends."
 GONE_LINE = "this listing is no longer here."
+# what the admin sees after a press for a request that was already decided or is too old (RC-38c)
+NO_REQUEST_LINE = "this request is no longer here."
 # A page that could not be used on this many nights is given up.
 MAX_PAGE_TRIES = 3
 AUCTION_PAGE_URL = "https://auctions.yahoo.co.jp/jp/auction/"
@@ -397,7 +399,7 @@ img{max-width:122px;max-height:122px}
 .uncertain{background:#e9173d;color:#fff;border:0}
 .sold{background:#2f2c2b;color:#fff;border:0}
 .top{display:flex;justify-content:space-between;align-items:baseline}
-.choices{margin-top:-20px}
+.choices,.requests{margin-top:-20px}
 .choices>*{display:inline-block;margin-right:7px}
 #update{grid-column:1/-1}
 #update[hidden]{display:none}
@@ -422,7 +424,7 @@ select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;paddi
 #login button{font:inherit;color:inherit;padding:3px 8px;border:1px solid #ccc;border-radius:3px;background:#fff;opacity:0}
 #login button:focus-visible{opacity:1}
 .out{grid-column:1/-1}
-.out button,.ask button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
+.out button,.ask button,.request button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
 .ask{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:calc(100vh - 16px);text-align:center}
 #login.leaving{opacity:0;transition:opacity .6s linear}
 .waiting body{visibility:hidden;opacity:0}
@@ -432,6 +434,9 @@ select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;paddi
 .go:hover{text-decoration:underline}
 button.photo{width:100%}
 .seller .go{display:block;width:100%}
+.end{text-align:right}
+.request{grid-column:1/-1;overflow-wrap:anywhere}
+.request button+button{margin-left:64px}
 """ + hand.STYLE
 
 # A photo that does not load says so. Both pages use this; the sold page has it as a script of its own.
@@ -456,6 +461,8 @@ const label = box.querySelector("label");
 const bar = box.querySelector("progress");
 const menu = document.querySelector("select");
 const menuLine = menu.closest("p");
+// the admin's link to the requests, or null. a price update brings only listings, so it has to stay
+const requestsLine = document.querySelector(".requests");
 // for each choice of the menu, the number on a listing to sort by, and which way
 const ORDERS = {
   wanted: ["wanted", 1], ending: ["ending", 1], highest: ["price", -1], lowest: ["price", 1],
@@ -547,7 +554,7 @@ function replaceListings(html, state) {
     .filter(([href, place]) => href && place.bottom > 0);
   const fresh = document.createElement("template");
   fresh.innerHTML = html;
-  const kept = old => old === menuLine || old === box || old.id === "hand" || old.localName === "header" || old.localName === "form" || old.localName === "script";
+  const kept = old => old === menuLine || old === requestsLine || old === box || old.id === "hand" || old.localName === "header" || old.localName === "form" || old.localName === "script";
   for (const old of [...document.body.children]) if (!kept(old)) old.remove();
   box.after(fresh.content);
   // before the window's place is restored below, which looks at where each listing now is
@@ -955,17 +962,47 @@ def _button(what: str, row, viewer: Viewer, content: str, css_class: str = "go")
 OPEN_FORM = '<form id="open" method="post" action="/open" target="_blank" rel="noopener" hidden></form>'
 
 
-def refusal_html(line: str) -> str:
-    """What the new tab shows when a listing is not opened, with a way back to the listings."""
-    return _document(f'<p>{escape(line)}</p>\n<p><a href="/">open</a></p>')
+def refusal_html(line: str, address: str = "/", words: str = "open") -> str:
+    """One line with a way back: to the listings, or from a request that is gone to the others."""
+    return _document(f'<p>{escape(line)}</p>\n<p><a href="{address}">{words}</a></p>')
 
 
-def page_html(content: str, *, start_update: bool, log_out: bool = True, viewer: Viewer | None = None) -> str:
+# ---- The admin's page of requests (RC-38c) ----------------------------------------------------------
+#
+# A page of its own, so that an approval does not stand beside photos that are clicked all day. No script.
+
+
+def requests_html(waiting) -> str:
+    """
+    The requests that wait, in the order of db.get_website_requests(). The address is a stranger's text, so
+    it is escaped. Each button sends its request's reference.
+    """
+    requests = []
+    for request in waiting:
+        # this Mac's own date, like the other dates on the website
+        asked = datetime.fromisoformat(request["asked_at"]).astimezone()
+        key = escape(request["request_key"])
+        requests.append(
+            '<form class="request" method="post" action="/requests">\n'
+            f'<p>{escape(request["email"])}</p>\n'
+            f"<p>asked {asked:%Y-%m-%d}</p>\n"
+            f'<p><button name="approve" value="{key}">approve</button>'
+            f'<button name="decline" value="{key}">decline</button></p>\n'
+            "</form>"
+        )
+    content = "\n".join(requests) or "<p>nobody is waiting.</p>"
+    return _document(f'<p class="end"><a href="/">open</a></p>\n{content}')
+
+
+def page_html(
+    content: str, *, start_update: bool, log_out: bool = True, viewer: Viewer | None = None, waiting: int = 0
+) -> str:
     """The whole page around the listings, or around one line that replaces them.
 
     With start_update, loading it asks for a price update; otherwise only for the line at the top.
     log_out is False when it is not known who asks, because the database cannot be read.
     A normal user's page also has the form that its buttons send, and the hand with their clicks left.
+    waiting is how many requests for an account the admin has to answer; 0 for everybody else (RC-38c).
     """
     start = ' data-start="1"' if start_update else ""
     # hidden until the script has something to say
@@ -981,7 +1018,10 @@ def page_html(content: str, *, start_update: bool, log_out: bool = True, viewer:
         content = f"{hand.html(viewer.clicks_left)}\n{content}"
         # first, because the main script uses showHand
         scripts.insert(0, hand.SCRIPT)
-    return _document(f"{HEADER}\n{MENU}\n{update}\n{content}", *scripts, early=ARRIVE_SCRIPT)
+    menu = MENU
+    if waiting:
+        menu += f'\n<p class="requests"><a href="/requests">{waiting} request{"" if waiting == 1 else "s"}</a></p>'
+    return _document(f"{HEADER}\n{menu}\n{update}\n{content}", *scripts, early=ARRIVE_SCRIPT)
 
 
 def listings_html(stored, *, now: datetime, brands, safe_listing_url, safe_image_url, viewer=None) -> str:

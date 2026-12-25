@@ -325,6 +325,7 @@ So every other case gives `wrong email or password`, with the same bytes and the
 - It lists the waiting requests, the oldest first: the address, `asked 2026-12-25`, and the buttons `approve` and `decline`, well apart.
   Without any, it says `nobody is waiting.`
   At the top is the link `open`.
+  The date after `asked` is the day in this Mac's local time, like the other dates on the website.
 - The admin's page of open listings gets the line `1 request` or `2 requests` below the menu, a link to `/requests`, only while someone waits.
   It is counted when the page is loaded, and a price update must keep it, so `kept` in `SCRIPT` has to name it.
 - `approve` makes a normal account with a new `link_key` and deletes the request, in one transaction; then email 5 goes out.

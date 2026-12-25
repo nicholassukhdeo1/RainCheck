@@ -1940,13 +1940,19 @@ def get_website_admin_flag(email: str) -> bool | None:
 
 
 def add_website_user(email: str, password_hash: str, *, is_admin: bool, link_key: bytes, created_at: datetime) -> None:
-    """Make one account. An email that is already used raises sqlite3.IntegrityError."""
+    """
+    Make one account. An email that is already used raises sqlite3.IntegrityError.
+    A request of the address, waiting or declined, is over then, and so are its open codes (RC-38).
+    """
     stamp = _seconds_stamp(created_at, "created_at")
     with _account_transaction() as conn:
         conn.execute(
             "INSERT INTO website_users (email, password_hash, is_admin, link_key, created_at) VALUES (?,?,?,?,?)",
             (email, password_hash, int(is_admin), link_key, stamp),
         )
+        # one address never has a request and an account together
+        conn.execute("DELETE FROM website_requests WHERE email = ?", (email,))
+        _end_website_codes(conn, email)
 
 
 def set_website_password(email: str, password_hash: str) -> bool:
@@ -2183,6 +2189,81 @@ def finish_forgot(token_hash: str, code_hash: str, password_hash: str, now: date
             "DELETE FROM website_sessions WHERE user_id IN (SELECT id FROM website_users WHERE email = ?)",
             (row["email"],),
         )
+        _end_website_codes(conn, row["email"])
+    return row["email"]
+
+
+def _waiting_since(now: datetime) -> str:
+    """A request asked at or before this is over, whether the cleanup has deleted it or not."""
+    return _seconds_stamp(now - REQUEST_LIFETIME, "now")
+
+
+def get_website_requests(now: datetime) -> list[dict]:
+    """The requests that wait for the admin, the oldest first, without their password hashes. It only reads."""
+    with closing(get_read_only_connection()) as conn:
+        rows = conn.execute(
+            "SELECT request_key, email, asked_at FROM website_requests "
+            "WHERE declined_at IS NULL AND asked_at > ? ORDER BY asked_at, email",
+            (_waiting_since(now),),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_website_request_password(email: str, now: datetime) -> str | None:
+    """The password hash of the address's waiting request, or None. For the login; it only reads."""
+    with closing(get_read_only_connection()) as conn:
+        row = conn.execute(
+            "SELECT password_hash FROM website_requests WHERE email = ? AND declined_at IS NULL AND asked_at > ?",
+            (email, _waiting_since(now)),
+        ).fetchone()
+    return None if row is None else row["password_hash"]
+
+
+def _waiting_request(conn, request_key: str, now: datetime):
+    """The request that can still be decided, or None. Read under the write lock, so it is decided only once."""
+    return conn.execute(
+        "SELECT email, password_hash FROM website_requests "
+        "WHERE request_key = ? AND declined_at IS NULL AND asked_at > ?",
+        (request_key, _waiting_since(now)),
+    ).fetchone()
+
+
+def approve_website_request(request_key: str, link_key: bytes, now: datetime) -> str | None:
+    """
+    Make the normal account of a waiting request and delete the request, in one transaction. Returns the
+    address, or None with nothing changed when the request is no longer there.
+    An address that already has an account raises sqlite3.IntegrityError, so no password is ever replaced.
+    """
+    created = _seconds_stamp(now, "now")
+    with _account_transaction() as conn:
+        row = _waiting_request(conn, request_key, now)
+        if row is None:
+            return None
+        conn.execute(
+            "INSERT INTO website_users (email, password_hash, is_admin, link_key, created_at) VALUES (?,?,0,?,?)",
+            (row["email"], row["password_hash"], link_key, created),
+        )
+        conn.execute("DELETE FROM website_requests WHERE request_key = ?", (request_key,))
+        # a code asked before the account existed must not change its password
+        _end_website_codes(conn, row["email"])
+    return row["email"]
+
+
+def decline_website_request(request_key: str, now: datetime) -> str | None:
+    """
+    Delete the password hash of a waiting request and keep its address, in one transaction. Returns the
+    address, or None with nothing changed when the request is no longer there.
+    """
+    declined = _seconds_stamp(now, "now")
+    with _account_transaction() as conn:
+        row = _waiting_request(conn, request_key, now)
+        if row is None:
+            return None
+        conn.execute(
+            "UPDATE website_requests SET password_hash = NULL, declined_at = ? WHERE request_key = ?",
+            (declined, request_key),
+        )
+        # an open code of the same address must not turn the declined request into a new one
         _end_website_codes(conn, row["email"])
     return row["email"]
 
