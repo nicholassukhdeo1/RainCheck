@@ -687,7 +687,8 @@ def assert_is_the_login_page(document, line=None):
     button = submit_button(form)
     name = button.attrs.get("aria-label") or button.attrs.get("value") or button.text
     assert name.casefold() == "log in"
-    for tag in ("script", "select", "a", "img", "svg", "progress", "table", "textarea"):
+    # RC-37b gave this page a script, for the fades
+    for tag in ("select", "a", "img", "svg", "progress", "table", "textarea"):
         assert document.all(tag) == [], tag
 
     # every word that can be seen, besides the labels and the button, is the line of a refused login
@@ -1056,7 +1057,7 @@ def test_rc37a_c22_the_login_page_starts_no_update_and_the_first_page_after_the_
     with monkeypatch.context() as patch:
         patch.setattr(web.server.updater, "start", lambda: started_updates.append("start"))
         page = web.get("/", cookie=None)
-        assert is_login_page(page) and page.document.all("script") == []
+        assert is_login_page(page)
         assert page.document.all("progress") == []
         assert web.get("/status", cookie=None).status == 401
         assert post(web.port, "/update").status == 401

@@ -5,7 +5,7 @@ import hashlib
 import pytest
 
 from rc34b_helpers import (  # noqa: F401  (served is a fixture)
-    FLEA, NOW, SELLER_ID, SELLER_PAGE, by_id, css_rules, row, run_script, seller_link, served, style_of,
+    FLEA, NOW, SELLER_ID, SELLER_PAGE, TOKEN, by_id, css_rules, row, run_script, seller_link, served, style_of,
 )
 from rc34d2_helpers import NAME
 
@@ -114,7 +114,7 @@ def test_rc34d_c37_a_hostile_name_appears_only_escaped_in_the_text_and_the_title
     for path in ("/", "/listings"):
         answer = served.get(path)
         assert "<script>alert" not in answer.text and '"><script' not in answer.text
-        assert len(answer.document.all("script")) == (1 if path == "/" else 0)
+        assert len(answer.document.all("script")) == (2 if path == "/" else 0)  # RC-37b added one in the head
         assert_known(by_id(answer.document, "a1"), name=HOSTILE)
 
 
@@ -136,7 +136,10 @@ def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(se
     sold_scripts = ["".join(block.children) for block in served.get("/sold").document.all("script")]
     named = policy.split("script-src ")[1].split(";")[0]
     assert len(sold_scripts) == 2
-    assert sorted(named.split()) == sorted(map(hashed, [website.SCRIPT, *sold_scripts]))
+    # RC-37b: also the fade's two scripts, on the login page and in the head of the listings page
+    others = ["".join(block.children) for cookie in (None, TOKEN) for block in served.get("/", cookie=cookie).document.all("script")]
+    every = {hashed(script) for script in [website.SCRIPT, *sold_scripts, *others]}
+    assert len(every) == 5 and sorted(named.split()) == sorted(every)
     # D137 added 'self' to img-src; the two sources may stand in either order
     policy = policy.replace("img-src 'self' https://auc-pctr.c.yimg.jp;", "img-src https://auc-pctr.c.yimg.jp 'self';")
     assert policy == (

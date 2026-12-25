@@ -5,6 +5,13 @@
 // for the page's <select>, {scrollTo: y}, {storage: {...}} for what another tab has written meanwhile, or
 // {back: true} (RC-35b): the browser shows this page again as it was left.
 // url (RC-35b) is the page's address; where the script sends the browser is recorded in navigations, and nothing loads.
+// RC-37b: session is sessionStorage (a dictionary or "blocked"), reducedMotion answers matchMedia, and noScripts
+// leaves every script unrun. A step or a command may be {type: {email, password}}, {press: true} (the form's button),
+// {offline: true or false}, {load: [photo numbers]} or {fail: [photo numbers]}. A form that the script does not stop
+// is recorded in navigations with how "form". With fade: true the stylesheet's opacity, visibility, transitions, and
+// animations are followed on the fake clock, photos are on their way until a step answers them, the window's load
+// event waits for them, and each moment also has seen (how much of each part can be seen, 0 to 1) and t.
+// broken_scripts: true makes every script at the end of the page throw, and errors are recorded, as in a browser.
 // With the argument "live" (RC-34c): the first line of stdin is that object plus live: {port, host, cookie}, and fetch
 // really asks that server, with that session cookie (RC-37a) if there is one. Each further line is one command, and every line is answered by one line with the page as it is then.
 "use strict";
@@ -204,6 +211,7 @@ Object.defineProperty(Element.prototype, "max", {
 });
 Object.defineProperty(Element.prototype, "value", {
   get() {
+    if (this.localName === "input") return this.typed ?? this.getAttribute("value") ?? "";
     if (this.localName === "select") { const o = selectedOption(this); return o ? o.value : ""; }
     if (this.localName === "option") return this.getAttribute("value") ?? wordsOf(this);
     return Number(this.getAttribute("value") ?? 0);
@@ -211,6 +219,7 @@ Object.defineProperty(Element.prototype, "value", {
   set(v) {
     // an unknown value leaves a browser's select with nothing chosen
     if (this.localName === "select") this.picked = optionsOf(this).find(o => o.value === String(v)) || null;
+    else if (this.localName === "input") this.typed = String(v);
     else this.setAttribute("value", v);
   },
 });
@@ -230,6 +239,76 @@ Object.defineProperty(Element.prototype, "selected", {
   set(on) { const select = this.closest("select"); if (select) select.picked = on ? this : null; },
 });
 
+// ---- form fields (RC-37b)
+for (const name of ["name", "type", "placeholder"]) {
+  Object.defineProperty(Element.prototype, name, {
+    get() { return this.getAttribute(name) || ""; },
+    set(v) { this.setAttribute(name, v); },
+  });
+}
+Object.defineProperty(Element.prototype, "disabled", {
+  get() { return this.attrs.has("disabled"); },
+  set(v) { this.toggleAttribute("disabled", !!v); },
+});
+const controlsOf = form => form.descendants().filter(e => ["input", "button", "select", "textarea"].includes(e.localName));
+Object.defineProperty(Element.prototype, "elements", {
+  get() {
+    const all = controlsOf(this);
+    for (const control of all) if (control.name) all[control.name] = control;
+    all.namedItem = name => all.find(c => c.name === name) || null;
+    return all;
+  },
+});
+Object.defineProperty(Element.prototype, "form", { get() { return this.closest("form"); } });
+for (const name of ["action", "method"]) {
+  Object.defineProperty(Element.prototype, name, {
+    get() {
+      const own = this.getAttribute(name);
+      return name === "action" ? new URL(own || "", address).href : (own || "get").toLowerCase();
+    },
+    set(v) { this.setAttribute(name, v); },
+  });
+}
+const fieldsOf = form => controlsOf(form).filter(c => c.name && !c.disabled && c.localName !== "button")
+  .map(c => [c.name, String(c.value)]);
+class FakeFormData {
+  constructor(form) { this.pairs = form ? fieldsOf(form) : []; }
+  append(k, v) { this.pairs.push([k, String(v)]); }
+  set(k, v) { this.delete(k); this.append(k, v); }
+  delete(k) { this.pairs = this.pairs.filter(p => p[0] !== k); }
+  get(k) { const found = this.pairs.find(p => p[0] === k); return found ? found[1] : null; }
+  entries() { return this.pairs.map(p => [...p])[Symbol.iterator](); }
+  [Symbol.iterator]() { return this.entries(); }
+  forEach(fn) { this.pairs.forEach(([k, v]) => fn(v, k, this)); }
+}
+// what the browser does by itself when nothing stops it: the form goes to the server and the page is left
+function sendForm(form) {
+  navigations.push({ url: form.action, how: "form", body: new URLSearchParams(fieldsOf(form)).toString() });
+}
+function askToSubmit(form, submitter) {
+  if (dispatch(form, "submit", { submitter }) !== false) sendForm(form);
+}
+function press(button) {
+  if (dispatch(button, "click") !== false && button.form && button.type !== "button") askToSubmit(button.form, button);
+}
+Object.assign(Element.prototype, {
+  submit() { sendForm(this); },
+  requestSubmit(submitter) { askToSubmit(this, submitter || null); },
+  reset() { for (const c of controlsOf(this)) c.typed = undefined; },
+  click() { press(this); },
+  focus() {},
+  blur() {},
+  select() {},
+  decode() {
+    return new Promise((resolve, reject) => {
+      const done = () => (this.naturalWidth ? resolve() : reject(new Error("the photo did not load")));
+      if (this.complete) return done();
+      this.addEventListener("load", done, { once: true });
+      this.addEventListener("error", done, { once: true });
+    });
+  },
+});
+
 // ---- a one-column layout: every listing is 400 high, a line of text 30
 let scrollY = 0;
 const isListing = e => e.localName === "div" && e.children.some(c => c.localName === "a" && c.classList.contains("photo"));
@@ -237,6 +316,7 @@ const orderOf = n => (n.nodeType === 1 ? Number(n.style.order) || 0 : 0);
 const laidOut = nodes => [...nodes].sort((a, b) => orderOf(a) - orderOf(b));
 function heightOf(e) {
   if (["script", "style", "head", "template"].includes(e.localName) || isHidden(e)) return 0;
+  if (input.fade && e.localName === "img") return 122;
   if (isListing(e)) return 400;
   if (["p", "section", "label", "progress", "select"].includes(e.localName)) return 30;
   return e.children.reduce((sum, child) => sum + heightOf(child), 0);
@@ -271,6 +351,7 @@ function matchSimple(element, compound) {
         : operator === "$=" ? actual.endsWith(value) : actual.includes(value);
     }
     if (part === ":checked") return element.localName === "option" && element.selected;
+    if (part === ":root") return element.localName === "html";
     if (part[0] === ":") return false; // :hover and the like never apply here
     return element.localName === part;
   });
@@ -319,8 +400,8 @@ const hiddenSelectors = [];
 for (const style of documentElement.querySelectorAll("style"))
   for (const [, selectors, body] of style.textContent.matchAll(/([^{}]+)\{([^{}]*)\}/g))
     if (/display\s*:\s*none/.test(body)) hiddenSelectors.push(selectors.trim());
-const isHidden = e => e.style.display === "none" || hiddenSelectors.some(s => e.matches(s))
-  || (e.hasAttribute("hidden"));
+const isHidden = e => e.style.display === "none" || (input.fade ? cascade(e).display === "none"
+  : hiddenSelectors.some(s => e.matches(s))) || (e.hasAttribute("hidden"));
 
 function serialize(node, visibleOnly) {
   if (node.nodeType === 3) return node.parentNode && RAW.has(node.parentNode.localName) ? node.data : escape(node.data);
@@ -341,20 +422,235 @@ const addTimer = (fn, delay, interval, args) => {
   timers.set(id, { fn, at: now + wait, every: interval ? wait : null, args });
   return id;
 };
+function nextTimer(target) {
+  let next = null;
+  for (const [id, t] of timers) if (t.at <= target && (!next || t.at < next[1].at)) next = [id, t];
+  return next;
+}
+function fire([id, t]) {
+  now = Math.max(now, t.at);
+  if (t.every) t.at += t.every; else timers.delete(id);
+  t.fn(...t.args);
+}
 function advance(milliseconds) {
   const target = now + milliseconds;
   for (let count = 0; ; count++) {
     if (count > 20000) throw new Error("too many timer calls");
-    let next = null;
-    for (const [id, t] of timers) if (t.at <= target && (!next || t.at < next[1].at)) next = [id, t];
+    const next = nextTimer(target);
     if (!next) break;
-    const [id, t] = next;
-    now = Math.max(now, t.at);
-    if (t.every) t.at += t.every; else timers.delete(id);
-    t.fn(...t.args);
+    fire(next);
   }
   now = target;
 }
+// RC-37b: promises that a timer settles run before the next timer, and each change of style is seen when it is made
+const drain = () => new Promise(resolve => setImmediate(resolve));
+async function pass(milliseconds) {
+  if (!input.fade) return advance(milliseconds);
+  const target = now + milliseconds;
+  await drain();
+  render();
+  for (let count = 0; ; count++) {
+    if (count > 20000) throw new Error("too many timer calls");
+    const next = nextTimer(target);
+    if (!next) break;
+    fire(next);
+    await drain();
+    render();
+  }
+  now = target;
+  render();
+}
+
+// ---- styles (RC-37b): only what decides whether something can be seen, and how that changes
+const reduced = !!input.reducedMotion;
+function mediaMatches(query) {
+  return String(query).toLowerCase().split(",").some(one => {
+    const negated = /^\s*not\b/.test(one);
+    const all = one.replace(/^\s*(not|only)\b/, "").split(/\band\b/).every(part => {
+      const [, name, value] = part.trim().match(/^\(?\s*([\w-]+)\s*(?::\s*([^)]*?))?\s*\)?$/) || [];
+      if (name === "prefers-reduced-motion") return value === "no-preference" ? !reduced : reduced;
+      if (name === "min-width") return 375 >= parseFloat(value);
+      if (name === "max-width") return 375 <= parseFloat(value);
+      return name === "screen" || name === "all";
+    });
+    return negated ? !all : all;
+  });
+}
+const rules = [], keyframes = new Map();
+function blocks(css) {
+  const found = [];
+  for (let at = 0; ;) {
+    const open = css.indexOf("{", at);
+    if (open < 0) return found;
+    let depth = 1, end = open + 1;
+    for (; end < css.length && depth; end++) depth += css[end] === "{" ? 1 : css[end] === "}" ? -1 : 0;
+    found.push([css.slice(at, open).replace(/^[\s\S]*;/, "").trim(), css.slice(open + 1, end - 1)]);
+    at = end;
+  }
+}
+const times = value => {
+  const found = /^([\d.]+)(ms|s)$/.exec(value);
+  return found ? parseFloat(found[1]) * (found[2] === "s" ? 1000 : 1) : null;
+};
+const list = value => String(value).split(/,(?![^(]*\))/).map(v => v.trim());
+const EASING = /^(ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|steps\(.*|cubic-bezier\(.*)$/;
+function expand(name, value, into) {
+  if (name === "transition") {
+    const parts = list(value).map(one => one.split(/\s+(?![^(]*\))/));
+    into["transition-property"] = parts.map(p => p.find(w => times(w) === null && !EASING.test(w)) || "all").join(",");
+    into["transition-duration"] = parts.map(p => (p.filter(w => times(w) !== null)[0] || "0s")).join(",");
+    into["transition-delay"] = parts.map(p => (p.filter(w => times(w) !== null)[1] || "0s")).join(",");
+  } else if (name === "animation") {
+    const words = list(value)[0].split(/\s+(?![^(]*\))/), spans = words.filter(w => times(w) !== null);
+    into["animation-name"] = words.find(w => times(w) === null && !EASING.test(w) &&
+      !/^(\d+|infinite|normal|reverse|alternate|alternate-reverse|forwards|backwards|both|running|paused)$/.test(w)) || "none";
+    into["animation-duration"] = spans[0] || "0s";
+    into["animation-delay"] = spans[1] || "0s";
+    into["animation-fill-mode"] = words.find(w => /^(forwards|backwards|both)$/.test(w)) || "none";
+  } else into[name] = value;
+}
+function declarations(body) {
+  const found = {};
+  for (const part of body.split(";")) {
+    const colon = part.indexOf(":");
+    if (colon > 0) expand(part.slice(0, colon).trim().toLowerCase(), part.slice(colon + 1).replace("!important", "").trim(), found);
+  }
+  return found;
+}
+const specificity = selector => 10000 * (selector.match(/#[\w-]+/g) || []).length
+  + 100 * (selector.match(/\.[\w-]+|\[[^\]]*\]|:(?!not\b)[\w-]+/g) || []).length
+  + (selector.match(/(^|[\s>(])[a-z][\w-]*/g) || []).length;
+function readStyle(css) {
+  for (const [prelude, body] of blocks(css)) {
+    if (/^@media/i.test(prelude)) { if (mediaMatches(prelude.slice(6))) readStyle(body); continue; }
+    if (/^@(-webkit-)?keyframes/i.test(prelude)) {
+      const frames = {};
+      for (const [keys, frame] of blocks(body)) for (const key of list(keys))
+        frames[key === "from" ? 0 : key === "to" ? 100 : parseFloat(key)] = declarations(frame);
+      keyframes.set(prelude.split(/\s+/)[1], frames);
+      continue;
+    }
+    if (prelude.startsWith("@")) continue;
+    const declared = declarations(body);
+    for (const selector of list(prelude)) rules.push({ selector, weight: specificity(selector), declared });
+  }
+}
+function cascade(e) {
+  const found = {};
+  const matching = rules.filter(r => e.matches(r.selector)).sort((a, b) => a.weight - b.weight);
+  for (const rule of matching) Object.assign(found, rule.declared);
+  for (const [k, v] of Object.entries(e.style)) {
+    if (k === "cssText") Object.assign(found, declarations(String(v)));
+    else if (typeof v !== "function" && v !== "" && v != null) expand(dashed(k), String(v), found);
+  }
+  return found;
+}
+const states = new WeakMap();
+const numberOr = (value, other) => (value === undefined || Number.isNaN(parseFloat(value)) ? other
+  : String(value).trim().endsWith("%") ? parseFloat(value) / 100 : parseFloat(value));
+function transitionOf(style, property) {
+  const names = list(style["transition-property"] || "all");
+  const at = names.findIndex(n => n === property || n === "all");
+  if (at < 0) return [0, 0];
+  const pick = value => { const all = list(value || "0s"); return times(all[at % all.length]) || 0; };
+  return [pick(style["transition-duration"]), pick(style["transition-delay"])];
+}
+const between = (points, at) => {
+  if (at <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [left, low] = points[i - 1], [right, high] = points[i];
+    if (at <= right) return low + (high - low) * ((at - left) / (right - left || 1));
+  }
+  return points[points.length - 1][1];
+};
+function running(run, resting) {
+  const passed = now - run.start;
+  if (passed < 0) return /backwards|both/.test(run.fill) ? run.points[0][1] : resting;
+  if (passed >= run.duration) return /forwards|both/.test(run.fill) ? run.points[run.points.length - 1][1] : resting;
+  return between(run.points, passed / run.duration);
+}
+function ended(element, type, extra, after) {
+  addTimer(() => dispatch(element, type, { ...extra, elapsedTime: after / 1000 }), after, false, []);
+}
+function renderOne(e, parentVisibility) {
+  const style = cascade(e);
+  const opacity = numberOr(style.opacity, 1);
+  const visibility = style.visibility && style.visibility !== "inherit" ? style.visibility : parentVisibility;
+  let state = states.get(e);
+  if (!state) states.set(e, (state = { opacity, target: opacity, visibility, hideAt: 0, animations: [] }));
+  if (opacity !== state.target) {
+    const [duration, delay] = transitionOf(style, "opacity");
+    state.change = duration + delay > 0
+      ? { start: now + delay, duration: duration || 1, fill: "both", points: [[0, state.opacity], [1, opacity]] } : null;
+    state.target = opacity;
+    if (state.change) ended(e, "transitionend", { propertyName: "opacity" }, duration + delay);
+  }
+  if (visibility !== state.visibility) {
+    const [duration, delay] = transitionOf(style, "visibility");
+    state.hideAt = visibility === "hidden" && state.visibility !== "hidden" ? now + duration + delay : 0;
+    state.visibility = visibility;
+  }
+  const name = style["animation-name"];
+  if (name !== state.name) {
+    state.name = name;
+    state.animation = null;
+    const frames = keyframes.get(name);
+    if (frames) {
+      const points = [...new Set([0, 100, ...Object.keys(frames).map(Number)])].sort((a, b) => a - b)
+        .map(key => [key / 100, numberOr((frames[key] || {}).opacity, opacity)]);
+      const duration = times(style["animation-duration"] || "0s") || 0, delay = times(style["animation-delay"] || "0s") || 0;
+      state.animation = { start: now + delay, duration: duration || 1, fill: style["animation-fill-mode"] || "none", points };
+      ended(e, "animationend", { animationName: name }, duration + delay);
+    }
+  }
+  let value = opacity;
+  if (state.change) value = running(state.change, opacity);
+  if (state.animation) value = running(state.animation, value);
+  for (const animation of state.animations) value = running(animation, value);
+  state.opacity = value;
+  return state;
+}
+function render(root = documentElement, parentVisibility = "visible") {
+  if (!input.fade) return;
+  const state = renderOne(root, parentVisibility);
+  for (const child of root.children) if (!["head", "script", "style", "template"].includes(child.localName)) render(child, state.visibility);
+}
+// how much of an element can be seen, from 0 (not at all) to 1
+function seenOf(element) {
+  const state = states.get(element);
+  if (!state || (state.visibility === "hidden" && now >= state.hideAt)) return 0;
+  let product = 1;
+  for (let node = element; node && node.nodeType === 1 && node.localName !== "#holder"; node = node.parentNode) {
+    if (isHidden(node)) return 0;
+    product *= states.has(node) ? states.get(node).opacity : 1;
+  }
+  return Math.round(product * 10000) / 10000;
+}
+function animate(keys, options) {
+  const set = typeof options === "number" ? { duration: options } : options || {};
+  const frames = Array.isArray(keys) ? keys : [];
+  const values = Array.isArray(keys) ? frames.map(f => f.opacity) : [].concat((keys || {}).opacity);
+  render();
+  const state = states.get(this) || renderOne(this, "visible");
+  const wanted = values.filter(v => v !== undefined).map(Number);
+  if (wanted.length === 1) wanted.unshift(state.opacity);
+  const duration = reduced && set.reduced ? 0 : Number(set.duration) || 0, delay = Number(set.delay) || 0;
+  const run = { start: now + delay, duration: duration || 1, fill: set.fill || "none",
+    points: wanted.map((v, i) => [wanted.length > 1 ? i / (wanted.length - 1) : 1, v]) };
+  if (wanted.length) state.animations.push(run);
+  let settle;
+  const handle = {
+    onfinish: null, finished: new Promise(resolve => (settle = resolve)),
+    cancel() { state.animations = state.animations.filter(a => a !== run); },
+    finish() { run.start = now - run.duration; finish(); },
+    addEventListener(type, fn) { if (type === "finish") this.finished.then(() => fn({ type })); },
+  };
+  let done = false;
+  function finish() { if (done) return; done = true; if (handle.onfinish) handle.onfinish({ type: "finish" }); settle(handle); }
+  addTimer(finish, delay + duration, false, []);
+  return handle;
+}
+Element.prototype.animate = animate;
 const RealDate = Date;
 class FakeDate extends RealDate {
   constructor(...args) { args.length ? super(...args) : super(now); }
@@ -389,14 +685,16 @@ Object.defineProperty(document, "scrollingElement", { get: () => documentElement
 Object.defineProperty(document, "body", { get: () => documentElement.querySelector("body") });
 Object.defineProperty(document, "head", { get: () => documentElement.querySelector("head") });
 Object.defineProperty(document, "images", { get: () => documentElement.querySelectorAll("img") });
-for (const img of documentElement.querySelectorAll("img")) Object.assign(img, { complete: !!input.brokenImages, naturalWidth: 0 });
+const photos = documentElement.querySelectorAll("img");
+for (const img of photos) Object.assign(img, { complete: !!input.brokenImages || !!input.cachedImages, naturalWidth: input.cachedImages ? 122 : 0 });
 
 const requests = [];
 const windowTarget = new Target();
 
 // ---- requests that really reach the test server
-let pending = 0;
-function ask(url, method, headers) {
+let pending = 0, offline = false;
+let cookie = live ? input.live.cookie || "" : "";
+function ask(url, method, headers, body) {
   const target = new URL(url, "http://127.0.0.1:8734/");
   pending++;
   return new Promise((resolve, reject) => {
@@ -404,8 +702,8 @@ function ask(url, method, headers) {
       host: "127.0.0.1", port: input.live.port, method, path: target.pathname + target.search,
       headers: {
         ...headers, Host: input.live.host, "Sec-Fetch-Site": "same-origin",
-        ...(input.live.cookie ? { Cookie: "raincheck_session=" + input.live.cookie } : {}),
-        ...(method === "GET" ? {} : { Origin: "http://" + input.live.host, "Content-Length": "0" }),
+        ...(cookie ? { Cookie: "raincheck_session=" + cookie } : {}),
+        ...(method === "GET" ? {} : { Origin: "http://" + input.live.host, "Content-Length": String(Buffer.byteLength(body || "")) }),
       },
     }, answer => {
       const chunks = [];
@@ -413,17 +711,53 @@ function ask(url, method, headers) {
       answer.on("end", () => { pending--; resolve({ status: answer.statusCode, headers: answer.headers, body: Buffer.concat(chunks).toString("utf8") }); });
     });
     sent.on("error", error => { pending--; reject(error); });
-    sent.end();
+    sent.end(body || "");
   });
 }
-const liveFetch = (url, options) => {
-  const method = (options && options.method) || "GET";
+// a body and the type a browser would give it
+function encoded(body) {
+  if (body === undefined || body === null) return ["", null];
+  if (body instanceof URLSearchParams) return [body.toString(), "application/x-www-form-urlencoded;charset=UTF-8"];
+  if (body instanceof FakeFormData) {
+    const edge = "----madeUpBoundary";
+    return [body.pairs.map(([k, v]) => `--${edge}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join("")
+      + `--${edge}--\r\n`, "multipart/form-data; boundary=" + edge];
+  }
+  return [String(body), "text/plain;charset=UTF-8"];
+}
+const liveFetch = async (url, options = {}) => {
+  const method = (options.method || "GET").toUpperCase();
   requests.push({ url: String(url), method });
-  return ask(String(url), method, (options && options.headers) || {}).then(a => ({
-    ok: a.status >= 200 && a.status < 300, status: a.status,
-    headers: { get: name => a.headers[name.toLowerCase()] ?? null },
-    text: async () => a.body, json: async () => JSON.parse(a.body),
-  }));
+  if (offline) throw new TypeError("Failed to fetch");
+  const [body, type] = encoded(options.body);
+  const headers = { ...(type ? { "content-type": type } : {}), ...Object.fromEntries(new Headers(options.headers || {})) };
+  let answer = await ask(String(url), method, headers, body);
+  const keep = () => {
+    for (const line of options.credentials === "omit" ? [] : answer.headers["set-cookie"] || []) {
+      const found = /^raincheck_session=([^;]*)/.exec(line);
+      if (found) cookie = found[1];
+    }
+  };
+  keep();
+  let redirected = false;
+  if (answer.status >= 300 && answer.status < 400) {
+    if (options.redirect === "manual") {
+      return { ok: false, status: 0, type: "opaqueredirect", redirected: false, url: "",
+        headers: { get: () => null }, text: async () => "", json: async () => JSON.parse("") };
+    }
+    if (options.redirect === "error") throw new TypeError("Failed to fetch");
+    const to = answer.headers.location;
+    requests.push({ url: to, method: "GET" });
+    answer = await ask(to, "GET", {}, "");
+    keep();
+    redirected = true;
+  }
+  const last = answer;
+  return {
+    ok: last.status >= 200 && last.status < 300, status: last.status, type: "basic", redirected,
+    headers: { get: name => last.headers[name.toLowerCase()] ?? null },
+    text: async () => last.body, json: async () => JSON.parse(last.body),
+  };
 };
 async function settle() {
   for (let quiet = 0; quiet < 3;) {
@@ -447,7 +781,29 @@ const localStorage = new Proxy(storageMethods, {
   set: (methods, k, v) => { methods.setItem(k, v); return true; },
   deleteProperty: (methods, k) => { methods.removeItem(k); return true; },
 });
+const kept = new Map(Object.entries(typeof input.session === "object" && input.session ? input.session : {}));
+const sessionStorage = new Proxy({
+  getItem: key => (kept.has(String(key)) ? kept.get(String(key)) : null),
+  setItem: (key, value) => { kept.set(String(key), String(value)); },
+  removeItem: key => { kept.delete(String(key)); },
+  clear: () => kept.clear(),
+  key: i => [...kept.keys()][i] ?? null,
+}, {
+  get: (methods, k) => (k in methods ? methods[k] : k === "length" ? kept.size : kept.get(k)),
+  set: (methods, k, v) => { methods.setItem(k, v); return true; },
+  deleteProperty: (methods, k) => { methods.removeItem(k); return true; },
+});
 const sandbox = {
+  FormData: FakeFormData, Headers,
+  matchMedia: query => ({ media: query, matches: mediaMatches(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }),
+  getComputedStyle: element => {
+    render();
+    const style = input.fade ? cascade(element) : {};
+    const state = states.get(element);
+    const found = { ...Object.fromEntries(Object.entries(style).map(([k, v]) => [camel(k), v])),
+      opacity: String(state ? state.opacity : 1), visibility: state ? state.visibility : "visible" };
+    return { ...found, getPropertyValue: name => found[camel(name)] || "" };
+  },
   document, Date: FakeDate, URL, URLSearchParams,
   console: { log: console.error, info: console.error, debug: console.error, warn: record, error: record },
   setTimeout: (fn, d, ...a) => addTimer(fn, d, false, a),
@@ -469,7 +825,19 @@ const sandbox = {
   },
   navigator: { sendBeacon: url => { requests.push({ url: String(url), method: "POST" }); return true; } }, history: {}, scrollX: 0, scrollTo, scrollBy, scroll: scrollTo, innerHeight: 800, innerWidth: 375,
   MutationObserver: class { observe() {} disconnect() {} },
-  IntersectionObserver: class { observe() {} disconnect() {} },
+  IntersectionObserver: class {
+    constructor(callback) { this.callback = callback; this.gone = new Set(); }
+    observe(target) {
+      if (!input.fade) return;
+      addTimer(() => {
+        if (this.gone.has(target)) return;
+        const rect = target.getBoundingClientRect(), inside = rect.top < 800 && rect.bottom > 0;
+        this.callback([{ target, isIntersecting: inside, intersectionRatio: inside ? 1 : 0, boundingClientRect: rect }], this);
+      }, 0, false, []);
+    }
+    unobserve(target) { this.gone.add(target); }
+    disconnect() {}
+  },
   Event: class { constructor(type) { this.type = type; } },
   addEventListener: (...a) => windowTarget.addEventListener(...a),
   removeEventListener: (...a) => windowTarget.removeEventListener(...a),
@@ -497,6 +865,9 @@ for (const part of ["href", "protocol", "host", "hostname", "port", "pathname", 
 }
 for (const holder of [sandbox, document])
   Object.defineProperty(holder, "location", { get: () => location, set: value => go(value, "href"), enumerable: true });
+Object.defineProperty(sandbox, "sessionStorage", {
+  get: () => (input.session === "blocked" ? refuse() : sessionStorage), enumerable: true,
+});
 Object.defineProperty(sandbox, "localStorage", {
   get: () => (input.storage === "blocked" ? refuse() : localStorage), enumerable: true,
 });
@@ -504,17 +875,44 @@ for (const name of ["scrollY", "pageYOffset"]) Object.defineProperty(sandbox, na
 sandbox.window = sandbox.self = sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
-const event = (type, target) => ({ type, target, preventDefault() {}, stopPropagation() {} });
-for (const script of documentElement.querySelectorAll("script")) {
-  const type = script.getAttribute("type");
-  if (!type || /javascript|module/.test(type)) vm.runInContext(script.textContent, sandbox, { timeout: 30000 });
+const event = (type, target) => ({
+  type, target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {},
+});
+for (const style of documentElement.querySelectorAll("style")) readStyle(style.textContent.replace(/\/\*[\s\S]*?\*\//g, ""));
+function runScripts(scripts, atEnd) {
+  for (const script of scripts) {
+    const type = script.getAttribute("type");
+    if (input.noScripts || (type && !/javascript|module/.test(type))) continue;
+    const source = atEnd && input.brokenScripts ? "throw new Error('broken on purpose')" : script.textContent;
+    try {
+      vm.runInContext(source, sandbox, { timeout: 30000 });
+    } catch (error) {
+      if (!input.brokenScripts) throw error;
+      record(error);
+    }
+  }
 }
+// a script in the head runs before there is a body
+const wholeBody = documentElement.querySelector("body");
+const head = documentElement.querySelector("head");
+if (wholeBody) detach(wholeBody);
+runScripts(head ? head.querySelectorAll("script") : [], false);
+if (wholeBody) documentElement.appendChild(wholeBody);
+render();
+runScripts(wholeBody ? wholeBody.querySelectorAll("script") : documentElement.querySelectorAll("script"), true);
 document.readyState = "interactive";
 document.fire(event("DOMContentLoaded", document));
 windowTarget.fire(event("DOMContentLoaded", document));
-document.readyState = "complete";
-windowTarget.fire(event("load", sandbox));
-if (typeof sandbox.onload === "function") sandbox.onload(event("load", sandbox));
+let loaded = false;
+// the window's load event comes after every photo has been answered
+function maybeLoaded() {
+  if (loaded || (input.fade && !photos.every(img => img.complete))) return;
+  loaded = true;
+  document.readyState = "complete";
+  windowTarget.fire(event("load", sandbox));
+  if (typeof sandbox.onload === "function") sandbox.onload(event("load", sandbox));
+}
+maybeLoaded();
 function pageShow(persisted) {
   const e = { ...event("pageshow", sandbox), persisted };
   windowTarget.fire(e);
@@ -522,17 +920,18 @@ function pageShow(persisted) {
   advance(0);
 }
 pageShow(false);
-advance(0);
+await pass(0);
 
 // what a person does with the page's one menu; a browser says "input" and "change" only when the choice changes
-function dispatch(target, type) {
+function dispatch(target, type, extra = {}) {
   const path = [];
   for (let node = target; node; node = node.parentNode) path.push(node);
   path.push(document, windowTarget);
-  const e = { ...event(type, target), bubbles: true };
+  const e = { ...event(type, target), bubbles: true, ...extra };
   for (const node of path.slice(1).reverse()) node.fire(e, "capture");
   target.fire(e);
   for (const node of path.slice(1)) node.fire(e, "bubble");
+  return !e.defaultPrevented;
 }
 function choose(words) {
   const select = documentElement.querySelector("select");
@@ -551,6 +950,29 @@ function act(step) {
   if (step.scrollTo !== undefined) scrollTo(0, step.scrollTo);
   if (step.choose !== undefined) choose(step.choose);
   if (step.back) pageShow(true);
+  if (step.offline !== undefined) offline = step.offline;
+  if (step.type) for (const [name, words] of Object.entries(step.type)) {
+    const field = documentElement.querySelectorAll("input").find(i => i.name === name);
+    if (!field) throw new Error("the page has no field " + name);
+    field.value = words;
+    dispatch(field, "input");
+    dispatch(field, "change");
+  }
+  if (step.press) {
+    const button = documentElement.querySelectorAll("form button").find(b => b.type !== "button");
+    if (!button) throw new Error("the form has no button");
+    press(button);
+  }
+  for (const [numbers, width] of [[step.load, 122], [step.fail, 0]]) for (const number of numbers || [])
+    answerPhoto(photos[number], width);
+}
+function answerPhoto(img, width) {
+  Object.assign(img, { complete: true, naturalWidth: width });
+  const e = event(width ? "load" : "error", img);
+  windowTarget.fire(e, "capture");
+  document.fire(e, "capture");
+  img.fire(e);
+  maybeLoaded();
 }
 const menus = () => documentElement.querySelectorAll("select").map(select => ({
   options: optionsOf(select).map(wordsOf), chosen: selectedOption(select) ? wordsOf(selectedOption(select)) : null,
@@ -560,7 +982,23 @@ const snapshot = () => ({
   html: serialize(documentElement, true), requests: requests.slice(), scrollY,
   menus: menus(), navigations: navigations.slice(), storage: Object.fromEntries(stored), errors: errors.slice(),
   tops: documentElement.querySelectorAll("a.photo").map(a => [(a.getAttribute("href") || "").split("/").pop(), a.getBoundingClientRect().top]),
+  session: Object.fromEntries(kept), cookie, t: now - input.now, ...(input.fade ? { seen: seen() } : {}),
 });
+function seen() {
+  render();
+  const all = selector => documentElement.querySelectorAll(selector);
+  const found = {
+    fields: Object.fromEntries(all("#login input").map(i => [i.name, seenOf(i)])),
+    listings: all("a.photo").map(seenOf),
+    menu: all("select").map(seenOf),
+    logout: all(".out button").map(seenOf),
+    lines: all("p").map(p => [p.textContent, seenOf(p)]),
+    values: Object.fromEntries(all("#login input").map(i => [i.name, i.value])),
+  };
+  // the most that anything on the page can be seen; 0 is a white screen
+  found.most = Math.max(0, ...all("a.photo, img, input, select, p, span, label, progress, .out button").map(seenOf));
+  return found;
+}
 function failImages() {
   for (const img of documentElement.querySelectorAll("img")) {
     img.complete = true;
@@ -575,9 +1013,10 @@ function failImages() {
 if (!live) {
   const out = [snapshot()];
   for (const step of input.steps) {
-    if (step.advance !== undefined) advance(step.advance);
+    if (step.advance !== undefined) await pass(step.advance);
     act(step);
     if (step.failImages) failImages();
+    await pass(0);
     out.push(snapshot());
   }
   process.stdout.write(JSON.stringify(out));
@@ -589,8 +1028,9 @@ for (;;) {
   const next = await lines.next();
   if (next.done) return;
   const command = JSON.parse(next.value);
-  for (let left = command.advance || 0; left > 0; left -= 250) { advance(Math.min(left, 250)); await settle(); }
+  for (let left = command.advance || 0; left > 0; left -= 250) { await pass(Math.min(left, 250)); await settle(); }
   act(command);
+  await pass(0);
   if (command.failImages) failImages();
   if (command.comeBack) {
     for (const state of ["hidden", "visible"]) {

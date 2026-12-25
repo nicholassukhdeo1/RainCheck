@@ -1020,12 +1020,14 @@ def test_rc35b_c38_both_pages_use_the_one_script_for_photos_and_the_policy_names
     sell(shop)
     sold_view, normal = sold_answer(shop), shop.page()
     photo, menu = sold_scripts(sold_view.document)
-    (whole,) = scripts_of(normal.document)
+    # RC-37b: the first of the two is the fade's, in the head, and the login page has a third
+    fade, whole = scripts_of(normal.document)
+    (login,) = scripts_of(shop.get("/", cookie=None).document)
     assert photo.strip() in whole, "the normal page does not use the same code"
     for words in ("fetch", "setInterval", "setTimeout", "localStorage", "/update", "/status"):
         assert words not in photo and words not in menu, words
     for answer in (sold_view, normal):
-        assert sorted(directives(answer)["script-src"]) == sorted(map(hashed, [photo, menu, whole]))
+        assert sorted(directives(answer)["script-src"]) == sorted(map(hashed, [photo, menu, whole, fade, login]))
 
 
 # ---------------------------------------------------------------- criterion 39: it only reads

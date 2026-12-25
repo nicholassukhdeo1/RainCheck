@@ -119,7 +119,7 @@ def test_rc34e_c16_a_hostile_title_appears_only_escaped_in_both_places(shop, tit
     for path in ("/", "/listings"):
         answer = shop.get(path)
         assert "<script>alert" not in answer.text and "<b>" not in answer.text
-        assert len(answer.document.all("script")) == (1 if path == "/" else 0)
+        assert len(answer.document.all("script")) == (2 if path == "/" else 0)  # RC-37b added one in the head
         (entry,) = listings(answer.document)
         assert title_line(entry).attrs.get("title") == title
         assert head(entry)[0].startswith("Visvim")

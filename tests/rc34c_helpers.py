@@ -290,7 +290,7 @@ def web(four, monkeypatch):
 class Tab:
     """The page's own script in Node with a fake clock; its requests go to the test server."""
 
-    def __init__(self, port, *, now, headers=(), storage=None, cookie=TOKEN, html=None):
+    def __init__(self, port, *, now, headers=(), storage=None, cookie=TOKEN, html=None, **extra):
         node = shutil.which("node")
         if node is None:
             pytest.skip("Node is not installed, so the page's script cannot be run")
@@ -305,7 +305,7 @@ class Tab:
         self.buffer = b""
         self._send({
             "html": html, "now": int(now.timestamp() * 1000), "steps": [], "brokenImages": False,
-            "live": {"port": port, "host": HOST, "cookie": cookie}, "storage": {} if storage is None else storage,
+            "live": {"port": port, "host": HOST, "cookie": cookie}, "storage": {} if storage is None else storage, **extra,
         })
 
     def _send(self, command):
@@ -325,6 +325,7 @@ class Tab:
         self.requests = moment["requests"]
         self.navigations = moment["navigations"]
         self.scroll = moment["scrollY"]
+        self.moment = moment  # everything the harness said, such as seen and session (RC-37b)
         self.tops = dict(moment["tops"])
         self.menus, self.storage, self.errors = moment["menus"], moment["storage"], moment["errors"]
         return self
