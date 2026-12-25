@@ -9,7 +9,8 @@
 // leaves every script unrun. A step or a command may be {type: {email, password}}, {press: true} (the form's button),
 // {offline: true or false}, {press: 2} (twice before any answer; a disabled button does nothing), {hold: true or false}
 // (requests made while true wait, until {answer: true} sends them or the script gives them up), {instead: {status, body}}
-// (what the next request gets, in place of the server's answer), {load: [photo numbers]} or {fail: [photo numbers]}. A form that the script does not stop
+// (what the next request gets, in place of the server's answer), {click: {name, value}} (RC-37c: that button, which may
+// send a form that it belongs to by a form attribute; the navigation then also has the form's target), {load: [photo numbers]} or {fail: [photo numbers]}. A form that the script does not stop
 // is recorded in navigations with how "form". With fade: true the stylesheet's opacity, visibility, transitions, and
 // animations are followed on the fake clock, photos are on their way until a step answers them, the window's load
 // event waits for them, and each moment also has seen (how much of each part can be seen, 0 to 1) and t.
@@ -261,7 +262,12 @@ Object.defineProperty(Element.prototype, "elements", {
     return all;
   },
 });
-Object.defineProperty(Element.prototype, "form", { get() { return this.closest("form"); } });
+Object.defineProperty(Element.prototype, "form", {
+  get() {
+    const named = this.getAttribute("form");
+    return named === null ? this.closest("form") : documentElement.descendants().find(e => e.getAttribute("id") === named) || null;
+  },
+});
 for (const name of ["action", "method"]) {
   Object.defineProperty(Element.prototype, name, {
     get() {
@@ -284,11 +290,14 @@ class FakeFormData {
   forEach(fn) { this.pairs.forEach(([k, v]) => fn(v, k, this)); }
 }
 // what the browser does by itself when nothing stops it: the form goes to the server and the page is left
-function sendForm(form) {
-  navigations.push({ url: form.action, how: "form", body: new URLSearchParams(fieldsOf(form)).toString() });
+function sendForm(form, submitter) {
+  const fields = fieldsOf(form);
+  if (submitter && submitter.name) fields.push([submitter.name, submitter.getAttribute("value") || ""]);
+  const target = form.getAttribute("target");
+  navigations.push({ url: form.action, how: "form", body: new URLSearchParams(fields).toString(), ...(target ? { target } : {}) });
 }
 function askToSubmit(form, submitter) {
-  if (dispatch(form, "submit", { submitter }) !== false) sendForm(form);
+  if (dispatch(form, "submit", { submitter }) !== false) sendForm(form, submitter);
 }
 function press(button) {
   if (button.disabled) return;
@@ -314,7 +323,8 @@ Object.assign(Element.prototype, {
 
 // ---- a one-column layout: every listing is 400 high, a line of text 30
 let scrollY = 0;
-const isListing = e => e.localName === "div" && e.children.some(c => c.localName === "a" && c.classList.contains("photo"));
+const isListing = e => e.localName === "div"
+  && e.children.some(c => (c.localName === "a" || c.localName === "button" || c.localName === "label") && c.classList.contains("photo"));
 const orderOf = n => (n.nodeType === 1 ? Number(n.style.order) || 0 : 0);
 const laidOut = nodes => [...nodes].sort((a, b) => orderOf(a) - orderOf(b));
 function heightOf(e) {
@@ -984,6 +994,12 @@ function act(step) {
     dispatch(field, "input");
     dispatch(field, "change");
   }
+  if (step.click) {
+    const found = documentElement.querySelectorAll("button")
+      .find(b => b.name === step.click.name && b.getAttribute("value") === step.click.value);
+    if (!found) throw new Error("the page has no such button");
+    press(found);
+  }
   if (step.press) {
     const button = documentElement.querySelectorAll("form button").find(b => b.type !== "button");
     if (!button) throw new Error("the form has no button");
@@ -1007,7 +1023,10 @@ const menus = () => documentElement.querySelectorAll("select").map(select => ({
 const snapshot = () => ({
   html: serialize(documentElement, true), requests: requests.slice(), scrollY,
   menus: menus(), navigations: navigations.slice(), storage: Object.fromEntries(stored), errors: errors.slice(),
-  tops: documentElement.querySelectorAll("a.photo").map(a => [(a.getAttribute("href") || "").split("/").pop(), a.getBoundingClientRect().top]),
+  tops: documentElement.querySelectorAll(".photo").map(a => [
+    a.localName === "a" ? (a.getAttribute("href") || "").split("/").pop() : a.getAttribute("value"),
+    a.getBoundingClientRect().top,
+  ]),
   session: Object.fromEntries(kept), cookie, t: now - input.now, ...(input.fade ? { seen: seen() } : {}),
 });
 function seen() {

@@ -311,7 +311,7 @@ def test_rc37c_c46_a_row_that_came_back_more_than_a_day_ago_goes_at_the_next_ope
     add_click(served.db, second, "madeUpTheirs", NOON - 2 * DAY)
     spent(served, one)
     assert set(clicks(served.db, user)) == {"madeUpFresh", one.auction_id}
-    assert "madeUpOld" not in clicks(served.db, user) and len(clicks(served.db)) >= 2
+    assert list(clicks(served.db, second)) == ["madeUpTheirs"], "another user's rows are theirs"
 
 
 # ---------------------------------------------------------------- criterion 47: a late extension makes 4

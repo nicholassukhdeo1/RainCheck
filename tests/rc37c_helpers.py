@@ -141,7 +141,11 @@ def buttons(node, name=None):
 
 
 def opened_lines(node):
-    return [found for found in node.walk() if found.tag != "div" and found.text == "opened"]
+    # the innermost elements only, so that a wrapper around the word is not counted twice
+    return [
+        found for found in node.walk()
+        if found.text == "opened" and not any(child.text == "opened" for child in list(found.walk())[1:])
+    ]
 
 
 def hover_title(node):
