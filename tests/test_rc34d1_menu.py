@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -430,6 +431,8 @@ POLICY = (
 
 
 def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(served):
+    from watch import hand
+
     def hashed(block):
         content = "".join(c for c in block.children if isinstance(c, str))
         return "'sha256-" + base64.b64encode(hashlib.sha256(content.encode("utf-8")).digest()).decode() + "'"
@@ -443,6 +446,7 @@ def test_rc34d_c38_apart_from_the_two_hashes_the_security_policy_is_unchanged(se
     pages = (answer, served.get("/sold"), served.get("/", cookie=None))
     scripts = {hashed(script) for page in pages for script in page.document.all("script")}
     assert len(scripts) == 5
+    scripts.add(hashed(SimpleNamespace(children=[hand.SCRIPT])))  # RC-37c2: only on a normal user's page
     (named,) = re.findall(r"script-src ([^;]+);", policy)
     assert sorted(named.split()) == sorted(scripts)
     # D137 added 'self' to img-src; the two sources may stand in either order

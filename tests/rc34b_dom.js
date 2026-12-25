@@ -15,6 +15,10 @@
 // animations are followed on the fake clock, photos are on their way until a step answers them, the window's load
 // event waits for them, and each moment also has seen (how much of each part can be seen, 0 to 1) and t.
 // broken_scripts: true makes every script at the end of the page throw, and errors are recorded, as in a browser.
+// RC-37c2: a window of 375 by 800 that {resize: [width, height]} changes, frame (milliseconds between two frames, 16 if
+// not given), {away: milliseconds} (the tab was hidden that long, so no frame came), and {reduce: true or false} (the
+// person changes the setting for reduced motion). Each moment has fixed: where each part with position: fixed is, and
+// frames: how many animation frames are asked for.
 // With the argument "live" (RC-34c): the first line of stdin is that object plus live: {port, host, cookie}, and fetch
 // really asks that server, with that session cookie (RC-37a) if there is one. Each further line is one command, and every line is answered by one line with the page as it is then.
 "use strict";
@@ -125,7 +129,7 @@ class Element extends Target {
   get previousSibling() { return this.sibling(-1); }
   get nextElementSibling() { return this.sibling(1, true); }
   get previousElementSibling() { return this.sibling(-1, true); }
-  get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === documentElement; }
+  get isConnected() { return documentElement.contains(this); }
   insertBefore(node, ref) {
     if (node.localName === "#fragment") { node.childNodes.slice().forEach(n => this.insertBefore(n, ref)); return node; }
     if (ref === node) ref = node.nextSibling;
@@ -160,7 +164,10 @@ class Element extends Target {
     return copy;
   }
   get offsetTop() { return offsetOf(this); }
-  get offsetHeight() { return heightOf(this); }
+  get offsetHeight() { return isFixed(this) ? fixedSize(this)[1] : heightOf(this); }
+  get offsetWidth() { return isFixed(this) ? fixedSize(this)[0] : 240; }
+  get clientWidth() { return this === documentElement ? view[0] : this.offsetWidth; }
+  get clientHeight() { return this === documentElement ? view[1] : this.offsetHeight; }
   get scrollTop() { return scrollY; }
   set scrollTop(v) { scrollTo(0, v); }
   insertAdjacentHTML(position, html) {
@@ -327,7 +334,20 @@ const isListing = e => e.localName === "div"
   && e.children.some(c => (c.localName === "a" || c.localName === "button" || c.localName === "label") && c.classList.contains("photo"));
 const orderOf = n => (n.nodeType === 1 ? Number(n.style.order) || 0 : 0);
 const laidOut = nodes => [...nodes].sort((a, b) => orderOf(a) - orderOf(b));
+// a part with position: fixed takes no room in the page. Its width follows from the pictures' 250 by 440
+const view = [375, 800];
+const isFixed = e => !!e.getAttribute("id") && cascade(e).position === "fixed";
+const fixedSize = e => { const height = parseFloat(cascade(e).height); return [Math.round(height * 250 / 440), height]; };
+function fixedPlace(e) {
+  const style = cascade(e), [width, height] = fixedSize(e);
+  const moved = /^translate\((-?[\d.e-]+)px, ?(-?[\d.e-]+)px\)$/.exec(style.transform || "translate(0px, 0px)");
+  if (!moved) throw new Error("not a movement: " + style.transform);
+  const left = view[0] - width - parseFloat(style.right) + Number(moved[1]);
+  const top = view[1] - height - parseFloat(style.bottom) + Number(moved[2]);
+  return { id: e.getAttribute("id"), left, top, width, height, moved: "transform" in style };
+}
 function heightOf(e) {
+  if (isFixed(e)) return 0;
   if (["script", "style", "head", "template"].includes(e.localName) || isHidden(e)) return 0;
   if (input.fade && e.localName === "img") return 122;
   if (isListing(e)) return 400;
@@ -428,7 +448,7 @@ function serialize(node, visibleOnly) {
 
 // ---- the fake clock
 let now = input.now, sequence = 0;
-const timers = new Map();
+const timers = new Map(), frames = new Set();
 const addTimer = (fn, delay, interval, args) => {
   const id = ++sequence;
   const wait = Math.max(Number(delay) || 0, interval ? 1 : 0);
@@ -475,7 +495,8 @@ async function pass(milliseconds) {
 }
 
 // ---- styles (RC-37b): only what decides whether something can be seen, and how that changes
-const reduced = !!input.reducedMotion;
+let reduced = !!input.reducedMotion;
+const motionListeners = [];
 function mediaMatches(query) {
   return String(query).toLowerCase().split(",").some(one => {
     const negated = /^\s*not\b/.test(one);
@@ -822,7 +843,7 @@ const sessionStorage = new Proxy({
 });
 const sandbox = {
   FormData: FakeFormData, Headers,
-  matchMedia: query => ({ media: query, matches: mediaMatches(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }),
+  matchMedia: query => ({ media: query, get matches() { return mediaMatches(query); }, addEventListener: (_, fn) => motionListeners.push(fn), removeEventListener() {}, addListener() {}, removeListener() {} }),
   getComputedStyle: element => {
     render();
     const style = input.fade ? cascade(element) : {};
@@ -836,7 +857,12 @@ const sandbox = {
   setTimeout: (fn, d, ...a) => addTimer(fn, d, false, a),
   setInterval: (fn, d, ...a) => addTimer(fn, d, true, a),
   clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
-  requestAnimationFrame: fn => addTimer(() => fn(now - input.now), 16, false, []),
+  requestAnimationFrame: fn => {
+    const id = addTimer(() => { frames.delete(id); fn(now - input.now); }, input.frame || 16, false, []);
+    frames.add(id);
+    return id;
+  },
+  cancelAnimationFrame: id => { timers.delete(id); frames.delete(id); },
   queueMicrotask, Promise,
   performance: { now: () => now - input.now },
   fetch: (url, options) => { requests.push({ url: String(url), method: (options && options.method) || "GET" }); return new Promise(() => {}); },
@@ -856,7 +882,7 @@ const sandbox = {
         querySelectorAll: s => holder.querySelectorAll(s), getElementById: id => holder.descendants().find(e => e.getAttribute("id") === id) || null };
     }
   },
-  navigator: { sendBeacon: url => { requests.push({ url: String(url), method: "POST" }); return true; } }, history: {}, scrollX: 0, scrollTo, scrollBy, scroll: scrollTo, innerHeight: 800, innerWidth: 375,
+  navigator: { sendBeacon: url => { requests.push({ url: String(url), method: "POST" }); return true; } }, history: {}, scrollX: 0, scrollTo, scrollBy, scroll: scrollTo, get innerHeight() { return view[1]; }, get innerWidth() { return view[0]; },
   MutationObserver: class { observe() {} disconnect() {} },
   IntersectionObserver: class {
     constructor(callback) { this.callback = callback; this.gone = new Set(); }
@@ -983,6 +1009,9 @@ function act(step) {
   if (step.scrollTo !== undefined) scrollTo(0, step.scrollTo);
   if (step.choose !== undefined) choose(step.choose);
   if (step.back) pageShow(true);
+  if (step.resize) view.splice(0, 2, ...step.resize);
+  if (step.away) now += step.away;
+  if (step.reduce !== undefined) { reduced = step.reduce; motionListeners.forEach(fn => fn({ matches: reduced })); }
   if (step.offline !== undefined) offline = step.offline;
   if (step.hold !== undefined) holding = step.hold;
   if (step.instead) instead = step.instead;
@@ -1027,6 +1056,7 @@ const snapshot = () => ({
     a.localName === "a" ? (a.getAttribute("href") || "").split("/").pop() : a.getAttribute("value"),
     a.getBoundingClientRect().top,
   ]),
+  fixed: documentElement.querySelectorAll("[id]").filter(isFixed).map(fixedPlace), frames: frames.size,
   session: Object.fromEntries(kept), cookie, t: now - input.now, ...(input.fade ? { seen: seen() } : {}),
 });
 function seen() {
