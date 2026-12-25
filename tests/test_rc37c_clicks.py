@@ -441,6 +441,17 @@ def test_rc37c_c36_the_database_counts_and_writes_in_one_step(served, user):
     assert db.get_clicks(user, until) == []
 
 
+def test_rc37c_c36_a_click_spent_in_a_listings_last_moment_still_counts(served, user):
+    """Times are stored in whole seconds, so one that comes back within this second would open for free."""
+    import db
+
+    one = Thing(1)
+    put(served, one)
+    soon = NOW + timedelta(milliseconds=300)
+    assert db.spend_click(user, one.auction_id, NOW, 3, returns_at=lambda end_time, read_at, now: soon) == "opened"
+    assert db.get_clicks(user, NOW) == [one.auction_id]
+
+
 def test_rc37c_c36_the_limit_is_3(served):
     import website_server
 

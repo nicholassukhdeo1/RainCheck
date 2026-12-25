@@ -572,6 +572,7 @@ A normal account sees every listing, but can have only 3 of them open at a time.
   The listing then says `opened`, and opening it again, also its seller, costs nothing.
 - A click comes back when the auction ends: 15 minutes after its end time, and it moves when a check finds a new end time.
   A listing without an end time gives it back 7 days after the check that read it, and no click is held longer than 30 days from that check.
+  When no check has read the listing for that long, for example because the Mac was off, the 7 or 30 days count from the opening.
   When the nightly lookup finds that an auction is over, its click comes back at once.
 - With all 3 held, the page says `0 clicks. one comes back when an auction you opened ends.`
 - Before a listing is opened, the seller's name shows as its first 3 characters and 8 asterisks, and the seller's full title is not shown.
