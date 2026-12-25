@@ -25,10 +25,12 @@ STYLE = f"""\
 SCRIPT = """
 const showHand = (() => {
   const hand = document.getElementById("hand");
+  // the page was made without it, because a picture is missing
+  if (!hand) return () => {};
   // in the order of the clicks they stand for
   const pictures = [...hand.children];
   for (const picture of pictures) {
-    // a hand that could be missing one number is worse than none
+    // it did not arrive. a hand that could be missing one number is worse than none
     if (picture.complete && !picture.naturalWidth) hand.remove();
     else picture.addEventListener("error", () => hand.remove());
   }
@@ -78,11 +80,13 @@ const showHand = (() => {
 
 
 def html(clicks: int) -> str:
-    """The hand for this number of clicks left, from 0 to 3.
+    """The hand for this number of clicks left, from 0 to 3, or nothing when one of its files is missing.
 
     All four pictures are on the page, so that the hand never disappears while it changes. A screen reader
     gets them as one image with one name. It is not a div, because the page's script takes every div for a listing.
     """
+    if not all(file.is_file() for file in PICTURES.values()):
+        return ""
     pictures = "".join(
         f'<img src="{address}" alt="" width="250" height="440" decoding="sync"{"" if shown == clicks else " hidden"}>'
         for shown, address in enumerate(PICTURES)

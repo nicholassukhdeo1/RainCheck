@@ -344,6 +344,18 @@ def test_rc37c_c52_pictures_that_failed_before_the_script_ran_leave_no_hand_eith
     assert moment.document.one("body").text.count("Photo unavailable") == 1
 
 
+@pytest.mark.parametrize("number", NUMBERS)
+def test_rc37c_c52_a_page_made_without_one_of_the_files_has_no_hand_also_without_a_script(monkeypatch, tmp_path, number):
+    from watch import hand
+
+    monkeypatch.setitem(hand.PICTURES, ADDRESSES[number], tmp_path / "missing.png")
+    html = page(3, "<p>No open listings.</p>", "showHand(1)")
+    assert hands(parse(html)) == [] and "/hand" not in html
+    # the page's other script may call it all the same
+    for moment in moments(html, {"advance": 1500}):
+        assert moment.errors == [] and "No open listings." in moment.document.one("body").text
+
+
 # ---------------------------------------------------------------- only on a normal user's page of open listings
 
 
