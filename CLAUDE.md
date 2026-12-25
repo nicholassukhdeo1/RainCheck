@@ -61,7 +61,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
 - RC-38 (`docs/specs/RC-38-create-account-and-forgot-password.md`, approved on 2026-12-25), creating an account and forgot password, is built in four pieces (D141 to D145).
   RC-38a, database version 13, the address check, sending to a chosen address, the background sender (`src/website_mail.py`), and storing and checking codes, is merged in [PR #88](https://github.com/nicholassukhdeo1/RainCheck/pull/88) and live on the Mac since 2026-12-25.
   The Mac's database has been at version 13 since then.
-  RC-38b, `forgot password` for normal accounts, is in its pull request, not merged or live.
+  RC-38b, `forgot password` for normal accounts, is merged in [PR #89](https://github.com/nicholassukhdeo1/RainCheck/pull/89) and live on the Mac since 2026-12-25.
   RC-38c (the admin's page of requests) comes next, and RC-38d (`create account`) last.
 - Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
 - When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 13" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
