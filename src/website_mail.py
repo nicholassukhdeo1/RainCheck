@@ -42,17 +42,38 @@ def emails_work() -> bool:
     )
 
 
+def _words(subject, *lines):
+    """(subject, html, text) with the same words in both."""
+    markup = "".join(f"<p>{html.escape(line)}</p>" for line in lines)
+    return subject, markup, "\n\n".join(lines)
+
+
 def _message(kind, email, code):
     """(subject, html, text) of what this address gets, or None for no email."""
-    # only a normal account gets a code for a new password
-    if kind != "forgot" or db.get_website_admin_flag(email) is not False:
+    if kind == "changed":
+        return _words(
+            "your raincheck password was changed",
+            "the password of your account was changed, and every browser was logged out. "
+            "if it was not you, tell the person who runs raincheck.",
+        )
+    if kind != "forgot":
         return None
-    lines = (
+    admin = db.get_website_admin_flag(email)
+    if admin is None:  # no account, so no email
+        return None
+    # a mailbox must not be enough to become the admin, so no code, only how to do it on the Mac
+    if admin:
+        return _words(
+            "your raincheck password",
+            "somebody asked to change the password of this admin account. that works only on the mac, with: "
+            ".venv/bin/python src/website_accounts.py password <email>",
+            "if it was not you, ignore this email.",
+        )
+    return _words(
+        "your raincheck code",
         f"your code is {code[:3]} {code[3:]}. it works for 15 minutes, in the browser where you asked for it.",
         "if you did not ask for it, ignore this email. never give the code to anybody.",
     )
-    markup = "".join(f"<p>{html.escape(line)}</p>" for line in lines)
-    return "your raincheck code", markup, "\n\n".join(lines)
 
 
 class Mailer:
@@ -69,8 +90,12 @@ class Mailer:
         self._thread.start()
 
     def put(self, kind, email, code=None):
-        """kind is the purpose of the ask. The code's 15 minutes start now."""
-        self._queue.append((kind, email, code, utc_now() + db.CODE_LIFETIME))
+        """
+        kind is the purpose of the ask, or "changed" for the notice of a new password.
+        The code's 15 minutes start now; an email without a code does not run out.
+        """
+        over_at = None if code is None else utc_now() + db.CODE_LIFETIME
+        self._queue.append((kind, email, code, over_at))
         self._wake.set()
 
     def stop(self):
@@ -111,7 +136,7 @@ class Mailer:
             if second_try and not self._pause(RETRY_SECONDS):
                 break
             # nobody can use a code that is over, and without the settings a second try is no better
-            if utc_now() >= over_at or not emails_work():
+            if (over_at is not None and utc_now() >= over_at) or not emails_work():
                 break
             try:
                 message = _message(kind, email, code)

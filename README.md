@@ -561,7 +561,21 @@ There is no sign-up page: accounts are made on the Mac, from the main checkout:
 A password has 12 to 200 characters.
 An email needs an `@`, and is stored in lowercase.
 `password` also logs that account out of every browser, including a login with the old password that is still being checked, and `remove` deletes it.
+Both also end every open code of that address.
 `add` with `--admin` makes an account that sees everything, and `add` without it makes a normal account, which can have 3 listings open at a time (RC-37c).
+
+A normal user who forgot the password sets a new one on the website (RC-38b).
+After a wrong password the login page shows the link `forgot password`, also after `too many tries`.
+
+1. Type the email and press `send code`.
+2. Type the 6 digits from the email, and the new password twice, in the same browser, within 15 minutes.
+3. Press `change password`, and log in with the new password.
+
+The change logs that account out of every browser, and its owner gets an email about it.
+A code has 5 tries, one address gets at most 5 codes in 24 hours, and everybody together 40.
+The page answers the same for every address, so it does not tell who has an account.
+It needs `SENDER_EMAIL` and `SENDER_PASSWORD` in `.env`; without them, or in a dry run, it says that emails cannot be sent.
+An admin account cannot be reset this way: the email only says to run the command `password` above on the Mac.
 
 A login lasts 30 days in that browser, whether you visit or not.
 `log out` is below the last listing.
@@ -592,6 +606,7 @@ The admin account has no limit, and its page keeps its plain links.
 Emails and password hashes are only in the local database and its backups.
 A password is stored only as a salted scrypt hash, and a login only as the SHA-256 of a random token, which the browser keeps in a cookie.
 The website's log says only `login ok`, `login wrong`, or `login refused` about logins, and never who opened which listing.
+About a forgotten password it says only `code asked`, `code refused`, `code wrong`, and `password changed`, and about emails `email sent` or `email not sent`.
 The [AWS upload steps](docs/aws-operations.md) empty the account tables in the copy that is uploaded.
 
 ### Seller names and reviews (RC-34d2)

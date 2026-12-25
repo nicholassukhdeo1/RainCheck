@@ -78,11 +78,12 @@ a:hover{text-decoration:underline}
 #login section{display:flex;flex-direction:column;align-items:center;gap:8px}
 #login section:first-child{grid-row:2}
 #login section:last-child{grid-row:3;align-self:start;margin-top:8px}
-#login input{font:inherit;color:inherit;width:200px;padding:3px 8px;border:1px solid #ccc;border-radius:3px}
+#login input,.ask input{font:inherit;color:inherit;width:200px;padding:3px 8px;border:1px solid #ccc;border-radius:3px}
 #login button{font:inherit;color:inherit;padding:3px 8px;border:1px solid #ccc;border-radius:3px;background:#fff;opacity:0}
 #login button:focus-visible{opacity:1}
 .out{grid-column:1/-1}
-.out button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
+.out button,.ask button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
+.ask{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:calc(100vh - 16px);text-align:center}
 #login.leaving{opacity:0;transition:opacity .6s linear}
 .waiting body{visibility:hidden;opacity:0}
 .appear body{animation:appear 1.2s linear}

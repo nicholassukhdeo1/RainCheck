@@ -494,6 +494,6 @@ A training run takes 1 to 3 hours on one A100, plus the wait in CARC's queue.
 - **Why:** Only a command on the Mac makes accounts and changes passwords.
 - **Scope:** Anybody can ask for an account, which the admin approves or declines on the website, and a user can set a new password with a 6-digit code that comes by email (D141 to D145).
 - **RC-38a:** schema version 13, the address check, sending to a chosen address, the background sender, and storing and checking codes; the website looks the same.
-- **RC-38b:** `forgot password`.
+- **RC-38b:** `forgot password` (in its pull request).
 - **RC-38c:** the admin's page `/requests`, `approve` and `decline`, and the line for a person who is waiting.
 - **RC-38d:** `create account`.
