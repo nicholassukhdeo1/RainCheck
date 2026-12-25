@@ -73,6 +73,7 @@ It refuses to make a normal account, because such an account would have no limit
 - If the terminal cannot hide the typing, the command stops instead of showing it.
 - A password has 12 to 200 characters.
 - An email is trimmed and stored in lowercase, so `User@Example.com` is the same account.
+- A value without `@` is refused, without repeating it, because it may be a password typed in the wrong place.
 - `password` also ends every session of that account.
 - `remove` deletes the account with its sessions and clicks.
 - An unknown or already used email, two different passwords, or a database at another version prints one `Error:` line, exits with 1, and changes nothing.
