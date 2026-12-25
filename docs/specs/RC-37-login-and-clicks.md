@@ -1,6 +1,6 @@
 # RC-37: A login page, and 3 clicks per user
 
-**Status:** Draft
+**Status:** Approved on 2026-12-25
 **Backlog item:** RC-37, which `docs/BACKLOG.md` gets with the first pull request
 
 ## Summary
