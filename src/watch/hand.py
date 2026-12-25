@@ -63,7 +63,6 @@ const showHand = (() => {
   }
   function begin() {
     cancelAnimationFrame(frame);
-    last = undefined;
     if (still.matches) hand.style.transform = "";
     else frame = requestAnimationFrame(move);
   }
