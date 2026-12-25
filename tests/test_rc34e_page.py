@@ -9,6 +9,7 @@ import pytest
 
 from rc34_helpers import DAY1, item, page_of, site  # noqa: F401
 from rc34b_helpers import (
+    controls, logout_forms,
     NOW, PHOTO, Clock, ask, css_rules, listings, price_of, run_script, serving, style_of,
 )
 from rc34c_helpers import *  # noqa: F401,F403
@@ -92,7 +93,8 @@ def test_rc34e_c15_the_two_lines_bring_no_control_button_link_or_div(shop):
     document = shop.page().document
     assert len(document.all("select")) == 1
     for tag in ("input", "button", "form", "textarea"):
-        assert document.all(tag) == [], tag
+        assert controls(document, tag) == [], tag
+    assert len(logout_forms(document)) == 1  # RC-37a: and `log out`
     for entry in listings(document):
         assert [("photo" in link.classes) for link in entry.all("a")] == [True, False]  # the photo and the seller
         assert entry.all("div") in ([], [entry]), "the script takes every div for a listing"

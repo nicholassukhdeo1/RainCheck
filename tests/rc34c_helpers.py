@@ -35,7 +35,7 @@ from rc24b_config import install_test_config, render_toml
 from rc34_helpers import (
     DAY1, KAPITAL, RICK, SELLER_ID, UNDERCOVER, item, listing_rows, page_of, query, site, state,  # noqa: F401
 )
-from rc34b_helpers import HOST, ask, listings, menu_parts, parse, serving, sold_links
+from rc34b_helpers import HOST, TOKEN, ask, listings, logout_forms, menu_parts, parse, serving, sold_links
 from test_rc26_one_email import three_brands
 
 FOURTH = "104000"
@@ -290,20 +290,22 @@ def web(four, monkeypatch):
 class Tab:
     """The page's own script in Node with a fake clock; its requests go to the test server."""
 
-    def __init__(self, port, *, now, headers=(), storage=None):
+    def __init__(self, port, *, now, headers=(), storage=None, cookie=TOKEN, html=None):
         node = shutil.which("node")
         if node is None:
             pytest.skip("Node is not installed, so the page's script cannot be run")
-        page = ask(port, "/", headers=list(headers))
-        assert page.status == 200
+        if html is None:  # given when a test changes the session between the page and its script
+            page = ask(port, "/", headers=list(headers), cookie=cookie)
+            assert page.status == 200
+            html = page.text
         self.process = subprocess.Popen(
             [node, str(ROOT / "tests" / "rc34b_dom.js"), "live"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         self.buffer = b""
         self._send({
-            "html": page.text, "now": int(now.timestamp() * 1000), "steps": [], "brokenImages": False,
-            "live": {"port": port, "host": HOST}, "storage": {} if storage is None else storage,
+            "html": html, "now": int(now.timestamp() * 1000), "steps": [], "brokenImages": False,
+            "live": {"port": port, "host": HOST, "cookie": cookie}, "storage": {} if storage is None else storage,
         })
 
     def _send(self, command):
@@ -321,6 +323,7 @@ class Tab:
         moment = json.loads(line)
         self.document = parse(moment["html"])
         self.requests = moment["requests"]
+        self.navigations = moment["navigations"]
         self.scroll = moment["scrollY"]
         self.tops = dict(moment["tops"])
         self.menus, self.storage, self.errors = moment["menus"], moment["storage"], moment["errors"]
@@ -359,9 +362,10 @@ class Tab:
 
     @property
     def top(self):
-        """Every visible word that is not part of a listing, of the order menu, or of the link beside it."""
+        """Every visible word that is not part of a listing, the order menu, the link beside it, or `log out`."""
         body = self.document.one("body")
         parts = listings(self.document) + menu_parts(self.document) + sold_links(self.document)
+        parts += logout_forms(self.document)
         inside = {id(node) for part in parts for node in part.walk()}
 
         def words(node):

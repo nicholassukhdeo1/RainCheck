@@ -742,4 +742,4 @@ def test_c16_item_types_is_a_required_keyword_of_both_builders(name):
 def test_c17_item_types_added_no_version_and_the_current_one_is_rc34s_10():
     import db
 
-    assert db.SCHEMA_VERSION == 11
+    assert db.SCHEMA_VERSION == 12

@@ -74,7 +74,8 @@ def test_rc34_c10_the_page_fits_a_phone_and_has_no_heading_button_or_update_line
     assert viewports and "width=device-width" in viewports[0].attrs["content"]
     assert answer.header("content-type").replace(" ", "").lower() == "text/html;charset=utf-8"
     for tag in ("h1", "h2", "h3", "header", "footer", "nav", "button", "form", "input"):
-        assert answer.document.all(tag) == [], tag
+        assert controls(answer.document, tag) == [], tag
+    assert len(logout_forms(answer.document)) == 1  # RC-37a: and `log out`
     assert len(answer.document.all("select")) == 1  # RC-34d1: the order menu, and no other control
     # RC-34c put the bar and its words in the page, hidden until an update runs
     document = shown(answer)
@@ -595,4 +596,5 @@ def test_the_page_uses_supremes_font_and_only_the_countdown_keeps_yahoos():
     assert font_of(".left").startswith('font:14px/1.5 "Hiragino Kaku Gothic ProN",')
     # a font of its own anywhere else would break "everything except the countdown"
     others = [s for s, found in rules.items() if s not in ("body", ".left", ".new") and any(f.startswith(("font:", "font-family:")) for f in found)]
-    assert others == ["select"] and font_of("select") == "font:inherit"
+    # RC-37a: the fields and the buttons of the login page and `log out` take the page's font too
+    assert "select" in others and all(font_of(selector) == "font:inherit" for selector in others), others

@@ -5,8 +5,8 @@
 // for the page's <select>, {scrollTo: y}, {storage: {...}} for what another tab has written meanwhile, or
 // {back: true} (RC-35b): the browser shows this page again as it was left.
 // url (RC-35b) is the page's address; where the script sends the browser is recorded in navigations, and nothing loads.
-// With the argument "live" (RC-34c): the first line of stdin is that object plus live: {port, host}, and fetch really
-// asks that server. Each further line is one command, and every line is answered by one line with the page as it is then.
+// With the argument "live" (RC-34c): the first line of stdin is that object plus live: {port, host, cookie}, and fetch
+// really asks that server, with that session cookie (RC-37a) if there is one. Each further line is one command, and every line is answered by one line with the page as it is then.
 "use strict";
 const vm = require("vm");
 const fs = require("fs");
@@ -404,6 +404,7 @@ function ask(url, method, headers) {
       host: "127.0.0.1", port: input.live.port, method, path: target.pathname + target.search,
       headers: {
         ...headers, Host: input.live.host, "Sec-Fetch-Site": "same-origin",
+        ...(input.live.cookie ? { Cookie: "raincheck_session=" + input.live.cookie } : {}),
         ...(method === "GET" ? {} : { Origin: "http://" + input.live.host, "Content-Length": "0" }),
       },
     }, answer => {

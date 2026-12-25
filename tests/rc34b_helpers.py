@@ -10,12 +10,15 @@ Interface assumptions the spec leaves open, kept in one place:
 - `website_server.main(argv, *, settings=None, run_command=None)` with the commands `run [--port N]`,
   `install`, and `uninstall`; `settings` is a `local_runner.Settings`.
 - `website_server.CODE_CHECK_SECONDS` is how often `run` looks for changed code.
+- Since RC-37a every page needs a login. `serving()` adds a made-up admin with a session, and `ask()` sends its
+  cookie unless the test passes `cookie=None`, so the older tests see the pages as the admin does.
 - `listing_images.safe_image_url(value)` and `listing_images.safe_listing_url(value)` are the public address checks.
 
 The page's markup follows the mockup: one element per listing holding `a.photo > span.frame > img + span.new`,
 `p.price`, `p.time > svg + span.left`, and the seller link or text.
 """
 import contextlib
+import hashlib
 import http.client
 import json
 import re
@@ -44,6 +47,11 @@ PHOTO = (
     "https://auc-pctr.c.yimg.jp/i/auctions.c.yimg.jp/images.auctions.yahoo.co.jp/image/"
     "dr000/auc0512/user/" + "ab" * 32 + "/i-img800x600-17340975274832abc.jpg"
 )
+
+# RC-37a: the session that the shared requests use. Made up, and in the shape of secrets.token_urlsafe(32).
+TOKEN = "madeUpTestSessionToken-0123456789_abcdefghi"
+ADMIN_EMAIL = "serving-admin@example.com"
+COOKIE_NAME = "raincheck_session"
 
 # the real connect, saved before conftest's network block replaces it; used for 127.0.0.1 only
 _REAL_CONNECT = socket.socket.connect
@@ -223,12 +231,35 @@ def dump(path):
         conn.close()
 
 
+def add_test_login(database):
+    """RC-37a: a made-up admin and one session with TOKEN, when the database is at version 12."""
+    conn = sqlite3.connect(database, timeout=5)
+    try:
+        if conn.execute("PRAGMA user_version").fetchone()[0] != 12:
+            return
+        with conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO website_users (email, password_hash, is_admin, link_key, created_at) "
+                "VALUES (?,?,1,?,?)",
+                (ADMIN_EMAIL, "scrypt$made-up-nobody-logs-in-with-it", bytes(32), "2026-11-01T00:00:00+00:00"),
+            )
+            (user_id,) = conn.execute("SELECT id FROM website_users WHERE email = ?", (ADMIN_EMAIL,)).fetchone()
+            # ends in 9999, because some tests move their clock by days
+            conn.execute(
+                "INSERT OR REPLACE INTO website_sessions (token_hash, user_id, expires_at) VALUES (?,?,?)",
+                (hashlib.sha256(TOKEN.encode()).hexdigest(), user_id, "9999-12-31T00:00:00+00:00"),
+            )
+    finally:
+        conn.close()
+
+
 # ---------------------------------------------------------------- requests
 
 
 class Answer:
-    def __init__(self, status, headers, body):
+    def __init__(self, status, headers, body, pairs=()):
         self.status, self.headers, self.body = status, headers, body
+        self.pairs = list(pairs)  # every header, also a repeated one
         self.text = body.decode("utf-8", "replace")
         self.document = parse(self.text)
 
@@ -240,22 +271,29 @@ class Answer:
         return self.text + "\n" + "\n".join(f"{name}: {value}" for name, value in self.headers.items())
 
 
-def ask(port, path="/", *, host=HOST, method="GET", headers=(), timeout=10):
-    """One request over a plain socket, so the Host header is exactly what the test says (None sends none)."""
+def ask(port, path="/", *, host=HOST, method="GET", headers=(), timeout=10, cookie=TOKEN, body=b"", length=None):
+    """
+    One request over a plain socket, so the Host header is exactly what the test says (None sends none).
+
+    cookie is the session token to send, or None for no cookie. length is the Content-Length to claim.
+    """
     lines = [f"{method} {path} HTTP/1.1"]
     if host is not None:
         lines.append(f"Host: {host}")
+    if cookie is not None:
+        lines.append(f"Cookie: {COOKIE_NAME}={cookie}")
     lines += [f"{name}: {value}" for name, value in headers]
-    lines += ["Connection: close", "Content-Length: 0", "", ""]
+    lines += ["Connection: close", f"Content-Length: {len(body) if length is None else length}", "", ""]
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         sock.settimeout(timeout)
         _REAL_CONNECT(sock, ("127.0.0.1", port))
-        sock.sendall("\r\n".join(lines).encode("utf-8"))
+        sock.sendall("\r\n".join(lines).encode("utf-8") + body)
         response = http.client.HTTPResponse(sock)
         response.begin()
-        body = response.read()
-        return Answer(response.status, {name.lower(): value for name, value in response.getheaders()}, body)
+        received = response.read()
+        pairs = [(name.lower(), value) for name, value in response.getheaders()]
+        return Answer(response.status, dict(pairs), received, pairs)
     finally:
         sock.close()
 
@@ -292,6 +330,8 @@ def serving(monkeypatch, database, clock):
     import website_server
 
     monkeypatch.setattr(website_server, "utc_now", clock)
+    if Path(database).is_file():
+        add_test_login(database)
     logged = []
     server = website_server.make_server(0, logged.append)
     assert server.server_address[1] != 8734
@@ -359,9 +399,21 @@ def sold_links(document):
     return [node for node in document.all("a") if node.attrs.get("href") == "/sold"]
 
 
+def logout_forms(document):
+    """The forms of `log out` (RC-37a)."""
+    return [node for node in document.all("form") if node.attrs.get("action") == "/logout"]
+
+
+def controls(document, tag):
+    """The elements of this tag that are not a part of `log out`."""
+    skip = {id(node) for form in logout_forms(document) for node in form.walk()}
+    return [node for node in document.all(tag) if id(node) not in skip]
+
+
 def page_words(document):
-    """Every word on the page without white space, leaving out the order menu's words and the link beside it."""
-    skip = {id(node) for part in menu_parts(document) + sold_links(document) for node in part.walk()}
+    """Every word on the page without white space, leaving out the order menu, the link beside it, and `log out`."""
+    extra = menu_parts(document) + sold_links(document) + logout_forms(document)
+    skip = {id(node) for part in extra for node in part.walk()}
 
     def words(node):
         if id(node) in skip or node.tag in ("script", "style", "title"):
