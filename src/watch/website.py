@@ -624,7 +624,8 @@ function reveal(state) {
 }
 async function refresh() {
   const state = await ask("/status");
-  if (state) reveal(state);
+  // without them, another account has logged in since this page was loaded
+  if (state && state.opened) reveal(state);
 }
 if (openForm) {
   // a second later, the new tab's request has spent the click
