@@ -483,12 +483,12 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         try:
-            waiting = db.get_website_requests(utc_now())
+            content = website.requests_html(db.get_website_requests(utc_now()))
         except Exception as error:
             self._log_failure("could not read the requests", error)
             self.send_error(503)
             return
-        self._send(200, website.requests_html(waiting))
+        self._send(200, content)
 
     def do_POST(self):
         # for every POST, so another website can neither log anybody in or out nor start an update

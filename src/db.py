@@ -2244,8 +2244,8 @@ def approve_website_request(request_key: str, link_key: bytes, now: datetime) ->
             (row["email"], row["password_hash"], link_key, created),
         )
         conn.execute("DELETE FROM website_requests WHERE request_key = ?", (request_key,))
-        # a code asked before the account existed must not change its password
-        _end_website_codes(conn, row["email"])
+    # open codes of the address stay as they are: ending them would tell whoever asked for one that the admin has
+    # just decided. a `create` code is checked against accounts and requests when it is used
     return row["email"]
 
 
@@ -2263,8 +2263,7 @@ def decline_website_request(request_key: str, now: datetime) -> str | None:
             "UPDATE website_requests SET password_hash = NULL, declined_at = ? WHERE request_key = ?",
             (declined, request_key),
         )
-        # an open code of the same address must not turn the declined request into a new one
-        _end_website_codes(conn, row["email"])
+    # its open codes stay, for the reason given in approve_website_request()
     return row["email"]
 
 

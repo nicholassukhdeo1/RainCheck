@@ -595,9 +595,10 @@ Nobody can send one on the website yet: `create account` comes with RC-38d, so u
 `decline` deletes their password hash at once, keeps the address for 30 days so that it cannot ask again, and emails them.
 A request that nobody answers is over after 30 days.
 While it waits, the right password on the login page gives `your account is waiting for approval.`
-For a normal account `/requests` does not exist, and their pages say nothing about requests.
+For a normal account `/requests` does not exist, and their pages never say that somebody waits.
 
 The command above undoes either answer: `remove` deletes an approved account, and `add` makes an account for a declined address.
+`add` sends no email, and the password that the person chose does not work then, so tell them the new one, or that they can use `forgot password`.
 `add` also answers a waiting request, with the password typed at the Mac.
 Answering works without the email settings too; the person then gets no email, but an approved one can simply log in.
 
