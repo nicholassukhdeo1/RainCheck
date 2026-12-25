@@ -430,9 +430,13 @@ def test_rc37c_c36_the_database_counts_and_writes_in_one_step(served, user):
     listed = things(4)
     put(served, *listed)
     until = NOW + timedelta(days=1)
-    assert [db.spend_click(user, thing.auction_id, until, NOW, 3) for thing in listed] == ["opened"] * 3 + ["none_left"]
+
+    def spend(auction_id, now=NOW):
+        return db.spend_click(user, auction_id, now, 3, returns_at=lambda end_time, read_at, moment: until)
+
+    assert [spend(thing.auction_id) for thing in listed] == ["opened"] * 3 + ["none_left"]
     assert set(clicks(served.db, user)) == {thing.auction_id for thing in listed[:3]}
-    assert db.spend_click(user, "zq99madeUpNotOnThePage", until, until, 3) == "gone"
+    assert spend("zq99madeUpNotOnThePage", until) == "gone"
     assert sorted(db.get_clicks(user, NOW)) == sorted(thing.auction_id for thing in listed[:3])
     assert db.get_clicks(user, until) == []
 
