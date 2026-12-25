@@ -480,16 +480,15 @@ def test_rc37a_c13_a_failed_statement_leaves_nothing_of_its_transaction(site_wit
     account = user(database)
     add_session(database, EMAIL, "madeUpEarlierToken", NOW + timedelta(days=1))
     add_session(database, EMAIL, "madeUpOverToken", NOW - timedelta(days=1))
-    event = {"login": "INSERT", "password": "DELETE"}[action]
     execute(
         database,
-        f"CREATE TRIGGER made_up_failure BEFORE {event} ON website_sessions "
+        "CREATE TRIGGER made_up_failure BEFORE DELETE ON website_sessions "
         "BEGIN SELECT RAISE(ABORT, 'made-up failure'); END",
     )
     before = account_tables(database)
 
     with pytest.raises(sqlite3.DatabaseError):
-        if action == "login":  # sessions that are over and the earlier one are deleted before the new one
+        if action == "login":  # the new session is stored before the old ones are deleted
             db.add_website_session(
                 token_hash("madeUpNewToken"), account["id"], NOW, NOW + THIRTY_DAYS,
                 password_hash=account["password_hash"], replaces=token_hash("madeUpEarlierToken"),
