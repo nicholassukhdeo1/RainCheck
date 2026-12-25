@@ -212,7 +212,8 @@ The check is on the form only, so it is the same for everybody:
 
 - ASCII letters, digits, and the usual signs only, checked **before** the text is made lowercase, because some foreign letters become ASCII ones then.
 - One `@`, at most 64 characters before it and 254 in all, and a domain of letters, digits, dots, and hyphens with at least one dot.
-- No spaces, line breaks, commas, quotes, or angle brackets.
+- No spaces, line breaks, commas, double quotes, or angle brackets.
+  An apostrophe is allowed, as in `o'brien@example.com`, and so is `&`.
 
 So an address cannot add a line to an email's header or a second receiver, and a foreign letter that only looks like a Latin one is refused.
 An address can still imitate another with plain letters, such as `rn` for `m`.
@@ -418,7 +419,9 @@ It must still run on a version 13 database, and it refuses a version 12 one as e
 ## Interfaces
 
 - `sendemail.send_email(subject, html_body, text_body, *, inline_images=(), to=None) -> bool`.
+  With `to`, the sender is `raincheck <SENDER_EMAIL>`; without it, the message is as today.
 - `website_accounts.asked_email(text) -> str | None` gives the lowercase address, or None when the rules above refuse it.
+- `website_accounts.code_hashes(token, code) -> (token_hash, code_hash)` gives what the database stores; the key of the HMAC is the cookie's text.
 - `website_accounts.check_login(email, password)` still gives the account or None, and the constant `WAITING` for the right password of a waiting request.
 - `website_mail.emails_work() -> bool` says whether the settings allow sending.
 - `website_mail.Mailer(log)` has `put(kind, email, code=None)`, which returns at once, and `stop()`.
@@ -433,7 +436,7 @@ It must still run on a version 13 database, and it refuses a version 12 one as e
 
 ## Privacy
 
-- The log says only `code asked`, `code refused`, `code wrong`, `account asked`, `password changed`, `account approved`, `account declined`, `email sent`, and `email not sent`.
+- The log says only `code asked`, `code refused`, `code wrong`, `account asked`, `password changed`, `account approved`, `account declined`, `email sent`, `email not sent`, and `cleanup failed`.
   It never holds an address, a code, a password, a token, or a reference.
 - An address that was typed but never proven is deleted within 25 hours while the server runs.
 - A backup made before an upgrade can hold waiting requests and their password hashes; the README says so.
@@ -447,7 +450,7 @@ All are tested offline, with made-up addresses, a fake clock, and a fake `smtpli
 1. A database at version 5 or 12 reaches 13 with every existing value unchanged and two new empty tables; a fresh one has the same shape, and a second run changes nothing.
 2. With a version 12 database, every page answers as RC-37 says for a database that cannot be read, and `doctor` runs on a version 13 one.
 3. `send_email` without `to` sends exactly the message of today to the same receiver; with `to` it sends to that address only.
-4. `asked_email` accepts `User@Example.com` as `user@example.com`, and refuses a line break, a comma, a space, a quote, `<`, a second `@`, a domain without a dot, 255 characters, a Cyrillic letter, and the Kelvin sign.
+4. `asked_email` accepts `User@Example.com` as `user@example.com`, and refuses a line break, a comma, a space, a double quote, `<`, a second `@`, a domain without a dot, 255 characters, a Cyrillic letter, and the Kelvin sign.
 5. The code and the token are in no table, and the stored `code_hash` is not the SHA-256 or the HMAC with an empty key of any 6 digits.
 6. A code is right at 14 minutes 59 seconds and over at 15 minutes; after 5 wrong tries the right one is over; twenty wrong tries at once are compared 5 times.
 7. The 6th ask for one address within 24 hours, for both purposes together, and the 41st for all are refused and store nothing; both work again when the oldest is 24 hours old, and a restart changes none of this.
