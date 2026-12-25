@@ -34,7 +34,7 @@ GONE_LINE = "this listing is no longer here."
 NORMAL_EMAIL, NORMAL_TOKEN = "normal@example.com", "madeUpNormalSessionToken-0123456789_abcdefg"
 SECOND_EMAIL, SECOND_TOKEN = "second@example.com", "madeUpSecondSessionToken-0123456789_abcdefg"
 TWIN_TOKEN = "madeUpNormalOtherBrowserToken-0123456789_ab"
-FOREVER = "9999-12-31T00:00:00+00:00"
+FOREVER = datetime(9999, 12, 31, tzinfo=timezone.utc)
 KEYS = {NORMAL_EMAIL: bytes(range(32)), SECOND_EMAIL: bytes(range(100, 132))}
 
 

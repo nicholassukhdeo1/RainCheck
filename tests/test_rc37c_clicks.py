@@ -15,7 +15,7 @@ from rc34b_helpers import AUCTION, FLEA, NOW, PHOTO, Clock, dump, served, servin
 from rc35a_helpers import add_sold
 from rc37a_helpers import execute, post, query
 from rc37c_helpers import (
-    GONE_LINE, NO_CLICKS_LINE, NORMAL_EMAIL, NORMAL_TOKEN, SECOND_EMAIL, SECOND_TOKEN, TWIN_TOKEN, UNWATCHED,
+    FOREVER, GONE_LINE, NO_CLICKS_LINE, NORMAL_EMAIL, NORMAL_TOKEN, SECOND_EMAIL, SECOND_TOKEN, TWIN_TOKEN, UNWATCHED,
     Thing, assert_absent, buttons, clicks, entries, entry, forms_of_open, hover_title, locked, make_user, open_,
     open_thing, opened_lines, put, ref, seller_text, spent, stamp, status, things,
 )
@@ -400,7 +400,7 @@ def at_once(calls, while_locked=None):
 
 @pytest.mark.parametrize("held_back", [False, True], ids=["as-fast-as-they-come", "all-waiting-to-write"])
 def test_rc37c_c36_ten_at_once_from_two_browsers_spend_exactly_3(served, user, held_back):
-    add_session(served.db, NORMAL_EMAIL, TWIN_TOKEN, "9999-12-31T00:00:00+00:00")
+    add_session(served.db, NORMAL_EMAIL, TWIN_TOKEN, FOREVER)
     listed = things(10)
     put(served, *listed)
     calls = [
