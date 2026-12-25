@@ -585,7 +585,8 @@ def login_html(line: str = "") -> str:
         '<input name="password" type="password" autocomplete="current-password" '
         'aria-label="password" placeholder="password">\n'
         '</section>\n'
-        f'<section><button>log in</button>{said}</section>\n'
+        # the line comes before the see-through button, so that it stands right under the fields
+        f'<section>{said}<button>log in</button></section>\n'
         '</form>'
     )
 
