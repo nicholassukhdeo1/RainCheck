@@ -540,6 +540,7 @@ const form = document.querySelector("#login");
 const button = form.querySelector("button");
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 let waiting = false;
+let stopped;
 function ready() {
   waiting = button.disabled = false;
 }
@@ -547,6 +548,7 @@ function refused(words) {
   let line = form.querySelector("p");
   if (!line) {
     line = document.createElement("p");
+    line.setAttribute("role", "alert");
     button.before(line);
   }
   line.textContent = words;
@@ -579,17 +581,23 @@ form.addEventListener("submit", async event => {
   }
   // tells the listings page to fade in; a browser may block its storage
   try { sessionStorage.setItem("raincheck-login", "1"); } catch (error) {}
-  // replace, so that Back does not lead here again
-  if (stillness.matches) {
+  if (!stillness.matches) form.classList.add("leaving");
+  setTimeout(() => {
+    form.reset();
+    // replace, so that Back does not lead here again
     location.replace("/");
-  } else {
-    form.classList.add("leaving");
-    setTimeout(() => location.replace("/"), 600);
-  }
+    // still here, because the loading was stopped: without this the page would stay white
+    stopped = setTimeout(() => {
+      try { sessionStorage.removeItem("raincheck-login"); } catch (error) {}
+      form.classList.remove("leaving");
+      refused("no answer. try again.");
+    }, 10000);
+  }, stillness.matches ? 0 : 600);
 });
 // a browser may bring this page back as it was left, which must not be faded out
 addEventListener("pageshow", event => {
   if (!event.persisted) return;
+  clearTimeout(stopped);
   form.classList.remove("leaving");
   form.reset();
   ready();
@@ -678,7 +686,7 @@ def login_html(line: str = "") -> str:
 
     It never holds anything that was typed, or anything about listings or accounts.
     """
-    said = f"<p>{escape(line)}</p>" if line else ""
+    said = f'<p role="alert">{escape(line)}</p>' if line else ""
     return _document(
         '<form id="login" method="post" action="/login">\n'
         '<section>\n'

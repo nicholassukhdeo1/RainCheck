@@ -208,6 +208,7 @@ Each page keeps only its own script, and the login page never has to hold listin
 - The white screen ends 3 s after the page began to load, whatever the photos do.
 - A wrong login fades nothing; the line of the table above appears.
   Without an answer from the server, or with one that is neither the redirect nor a login page (such as a 503), the line is `no answer. try again.`
+  The same line and the fields come back when the listings have not begun to arrive 10 s after the fade, for example because the loading was stopped.
 - **Only a login fades.**
   Opening, reloading, or returning to the page while logged in shows the listings at once, because Nick opens it several times a day.
 
