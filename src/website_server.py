@@ -121,7 +121,8 @@ HEADERS = (
         "Content-Security-Policy",
         f"default-src 'none'; style-src {_source_hash(website.STYLE)}; "
         f"script-src {_source_hash(website.SCRIPT)} {_source_hash(website.PHOTO_SCRIPT)} "
-        f"{_source_hash(website.SOLD_MENU_SCRIPT)}; "
+        f"{_source_hash(website.SOLD_MENU_SCRIPT)} {_source_hash(website.LOGIN_SCRIPT)} "
+        f"{_source_hash(website.ARRIVE_SCRIPT)}; "
         f"img-src 'self' https://{listing_images.IMAGE_HOST}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     ),
     # Yahoo is told nothing about where a click or a photo request came from

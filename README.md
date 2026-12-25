@@ -542,6 +542,8 @@ The `sold` link at the right end of the menu's line opens the page of what sold 
 
 The website opens on a white page with two fields, `email` and `password`.
 No listing, price, or photo is sent before a correct login.
+After a correct login the fields fade out, the screen is white for a moment, and the listings fade in once the first photos are there (RC-37b), at most 3 seconds after the page began to load.
+Opening or reloading the page while logged in shows the listings at once, and nothing fades with JavaScript off or reduced motion on.
 There is no sign-up page: accounts are made on the Mac, from the main checkout:
 
 ```bash

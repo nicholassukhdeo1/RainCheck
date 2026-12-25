@@ -82,6 +82,10 @@ a:hover{text-decoration:underline}
 #login button:focus-visible{opacity:1}
 .out{grid-column:1/-1}
 .out button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
+#login.leaving{opacity:0;transition:opacity .6s linear}
+.waiting body{visibility:hidden;opacity:0}
+.appear body{animation:appear 1.2s linear}
+@keyframes appear{from{opacity:0}}
 ```
 
 ```html
