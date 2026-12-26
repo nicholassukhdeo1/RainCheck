@@ -48,6 +48,15 @@ Shapes of RC-38c (the admin's page), also fixed here:
 - A value that is not 32 hex digits gets 400 or 404, and decides nothing.
 - `check_login` takes no time, so the tests of a request's age at the login use rows relative to the real time,
   a minute away from the 30 days.
+
+Shapes of RC-38d (create account), also fixed here:
+
+- The forms of `/create` and `/create/code` have the field names of `forgot password`.
+- A request older than 30 days, waiting or declined, that was not cleaned up yet counts as not there: at exactly
+  30 days from the decline a code is sent again, and proving the address makes a new request.
+- Whether a second proof of a waiting address keeps its reference is open.
+- The log line `account asked` is written for a new request; whether also for a replaced one is open.
+- The d tests run the server's clock and the sender's at the real time of the run, because `check_login` takes none.
 """
 import email
 import email.policy
@@ -470,3 +479,50 @@ def declarations_for(css_rules_of_page, node):
             if not left:
                 matched |= set(declarations)
     return matched
+
+
+# ---------------------------------------------------------------- create account (RC-38d)
+
+DONE_LINE = "your request is waiting for approval. you get an email with the answer."
+CODE_SUBJECT = "your raincheck code"
+HAS_ACCOUNT_SUBJECT = "your raincheck account"
+HAS_ACCOUNT_SENTENCES = (
+    "somebody asked for an account with this address, but it already has one. log in, or use forgot password "
+    "after a wrong password.",
+    "if it was not you, ignore this email.",
+)
+ASKS_SUBJECT = "raincheck: somebody asks for an account"
+
+
+def asks_words(address):
+    return f"{address} asks for an account. approve or decline on the mac: http://127.0.0.1:8734/requests"
+
+
+def ask_create(port, address, *, earlier=None, **options):
+    """Press `send code` on `/create`."""
+    headers = [] if earlier is None else code_cookie(earlier)
+    return post(port, "/create", {"email": address}, headers=headers, **options)
+
+
+def create_cookie_of(answer):
+    assert (answer.status, answer.header("location")) == (303, "/create/code"), answer.status
+    (cookie,) = cookies_set(answer)
+    name, _, value = cookie.split(";")[0].partition("=")
+    assert name == CODE_COOKIE
+    return value
+
+
+def send_create(port, value, code, password=NEW_PASSWORD, again=None, *, extra=None, **options):
+    """Press `create account` on `/create/code`."""
+    fields = {"code": code, "password": password, "password_again": password if again is None else again}
+    fields.update(extra or {})
+    headers = [] if value is None else code_cookie(value)
+    return post(port, "/create/code", fields, headers=headers, **options)
+
+
+def ask_create_and_read(port, gmail, address, *, earlier=None):
+    """(code cookie, code) of a whole ask on `/create`, for an address that gets a code."""
+    before = len(emails_to(gmail, address, CODE_SUBJECT))
+    value = create_cookie_of(ask_create(port, address, earlier=earlier))
+    eventually(lambda: len(emails_to(gmail, address, CODE_SUBJECT)) > before, what="the email with the code")
+    return value, code_in(emails_to(gmail, address, CODE_SUBJECT)[-1])

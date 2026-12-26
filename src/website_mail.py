@@ -61,6 +61,24 @@ def _message(kind, email, code):
         return _words("your raincheck account is approved", "your account is approved. you can log in now.")
     if kind == "declined":
         return _words("your raincheck request", "your request for a raincheck account was declined.")
+    # to the admin, on whose Mac the link works. the address is the one that asks
+    if kind == "asks":
+        return _words(
+            "raincheck: somebody asks for an account",
+            f"{email} asks for an account. approve or decline on the mac: http://127.0.0.1:8734/requests",
+        )
+    if kind == "create":
+        if db.get_website_admin_flag(email) is not None:  # any account
+            return _words(
+                "your raincheck account",
+                "somebody asked for an account with this address, but it already has one. log in, or use "
+                "forgot password after a wrong password.",
+                "if it was not you, ignore this email.",
+            )
+        # so that one person cannot ask the admin again every day
+        if db.website_request_is_declined(email, utc_now()):
+            return None
+        return _code_words(code)
     if kind != "forgot":
         return None
     admin = db.get_website_admin_flag(email)
@@ -74,6 +92,11 @@ def _message(kind, email, code):
             ".venv/bin/python src/website_accounts.py password <email>",
             "if it was not you, ignore this email.",
         )
+    return _code_words(code)
+
+
+def _code_words(code):
+    """The email with the code, the same for both purposes."""
     return _words(
         "your raincheck code",
         f"your code is {code[:3]} {code[3:]}. it works for 15 minutes, in the browser where you asked for it.",
@@ -96,8 +119,8 @@ class Mailer:
 
     def put(self, kind, email, code=None, token_hash=None):
         """
-        kind is the purpose of the ask, "changed" for the notice of a new password, or "approved" or "declined"
-        for the answer to a request.
+        kind is the purpose of the ask, "changed" for the notice of a new password, "approved" or "declined" for
+        the answer to a request, or "asks" to tell the admin about the request of email.
         With token_hash, the key of the ask in the database, a code that was used or replaced is not sent.
         The code's 15 minutes start now; an email without a code does not run out.
         """
@@ -159,7 +182,11 @@ class Mailer:
                 message = _message(kind, email, code)
                 if message is None:
                     return True
-                if sendemail.send_email(*message, to=email):
+                # the notice of a request goes where the daily email goes; every other one to the address itself
+                to = email
+                if kind == "asks":
+                    to = os.environ.get("RECEIVER_EMAIL") or os.environ.get("SENDER_EMAIL")
+                if sendemail.send_email(*message, to=to):
                     self._log("email sent")
                     return True
             except Exception:  # its text could hold the address, so only the line below is logged

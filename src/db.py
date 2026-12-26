@@ -2194,8 +2194,69 @@ def finish_forgot(token_hash: str, code_hash: str, password_hash: str, now: date
 
 
 def _waiting_since(now: datetime) -> str:
-    """A request asked at or before this is over, whether the cleanup has deleted it or not."""
+    """A request asked, or declined, at or before this is over, whether the cleanup has deleted it or not."""
     return _seconds_stamp(now - REQUEST_LIFETIME, "now")
+
+
+def finish_create(
+    token_hash: str, code_hash: str, password_hash: str, request_key: str, now: datetime,
+) -> tuple[str, bool] | None:
+    """
+    End the browser's code and store the request for an account, in one transaction (RC-38d). Returns the
+    address and whether the request is new, or None with nothing changed when the code is over, or the address
+    has an account or was declined less than 30 days ago.
+    A waiting request gets the new password and time, and keeps its reference, so the admin's open page still
+    works for it. A new one gets request_key.
+    """
+    now_stamp = _seconds_stamp(now, "now")
+    since = _seconds_stamp(now - CODE_LIFETIME, "now")
+    with _account_transaction() as conn:
+        # as in finish_forgot(): looked at again, and "<=" because of the 5th try
+        row = conn.execute(
+            "SELECT email, code_hash FROM website_codes WHERE token_hash = ? AND purpose = 'create' "
+            "AND code_hash IS NOT NULL AND asked_at > ? AND tries <= ?",
+            (token_hash, since, CODE_WRONG_TRIES),
+        ).fetchone()
+        if row is None or not hmac.compare_digest(row["code_hash"], code_hash):
+            return None
+        address = row["email"]
+        # both may have happened since the code was sent, so the address is looked at again as well
+        if conn.execute("SELECT 1 FROM website_users WHERE email = ?", (address,)).fetchone() is not None:
+            return None
+        request = conn.execute(
+            "SELECT asked_at, declined_at FROM website_requests WHERE email = ?", (address,)
+        ).fetchone()
+        waiting = False
+        if request is not None:
+            cutoff = _waiting_since(now)
+            if request["declined_at"] is None:
+                waiting = request["asked_at"] > cutoff
+            elif request["declined_at"] > cutoff:
+                return None
+        if waiting:
+            conn.execute(
+                "UPDATE website_requests SET password_hash = ?, asked_at = ? WHERE email = ?",
+                (password_hash, now_stamp, address),
+            )
+        else:
+            # a row that the cleanup has not deleted yet counts as none
+            conn.execute("DELETE FROM website_requests WHERE email = ?", (address,))
+            conn.execute(
+                "INSERT INTO website_requests (request_key, email, password_hash, asked_at) VALUES (?,?,?,?)",
+                (request_key, address, password_hash, now_stamp),
+            )
+        # only the browser's own code: ending the others too would let one show that a request was made
+        conn.execute("UPDATE website_codes SET code_hash = NULL WHERE token_hash = ?", (token_hash,))
+    return address, not waiting
+
+
+def website_request_is_declined(email: str, now: datetime) -> bool:
+    """Whether the admin declined this address less than 30 days ago (RC-38d). It only reads."""
+    with closing(get_read_only_connection()) as conn:
+        row = conn.execute(
+            "SELECT 1 FROM website_requests WHERE email = ? AND declined_at > ?", (email, _waiting_since(now))
+        ).fetchone()
+    return row is not None
 
 
 def get_website_requests(now: datetime) -> list[dict]:
@@ -2245,7 +2306,7 @@ def approve_website_request(request_key: str, link_key: bytes, now: datetime) ->
         )
         conn.execute("DELETE FROM website_requests WHERE request_key = ?", (request_key,))
     # open codes of the address stay as they are: ending them would tell whoever asked for one that the admin has
-    # just decided. so whatever uses a `create` code (RC-38d) has to look at the address again
+    # just decided. so finish_create() looks at the address again
     return row["email"]
 
 

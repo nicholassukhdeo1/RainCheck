@@ -53,10 +53,10 @@ def ancestors(node):
         yield node
 
 
-def no_create_account(document):
-    """`create account` belongs to RC-38d."""
-    assert [a.attrs.get("href") for a in document.all("a") if a.attrs.get("href") != "/forgot"] == []
-    assert "create account" not in document.one("body").text
+def only_other_link_is_create_account(document):
+    """RC-38d: `create account` always shows beside it; test_rc38d_pages checks where."""
+    (other,) = [a for a in document.all("a") if a.attrs.get("href") != "/forgot"]
+    assert (other.attrs.get("href"), other.text) == ("/create", "create account") and "hidden" not in other.attrs
 
 
 def too_many(site):
@@ -74,14 +74,14 @@ def test_rc38b_c12_the_front_page_does_not_show_forgot_password(site):
     answer = site.get("/", cookie=None)
     assert answer.status == 200
     assert "hidden" in the_link(answer.document).attrs
-    no_create_account(answer.document)
+    only_other_link_is_create_account(answer.document)
 
 
 def test_rc38b_c12_after_a_wrong_login_the_page_shows_it(site):
     answer = login(site.port, EMAIL, WRONG)
     assert answer.status == 401
     assert "hidden" not in the_link(answer.document).attrs
-    no_create_account(answer.document)
+    only_other_link_is_create_account(answer.document)
 
 
 def test_rc38b_c12_a_known_and_an_unknown_address_get_the_same_bytes(site):
@@ -95,7 +95,7 @@ def test_rc38b_c12_a_known_and_an_unknown_address_get_the_same_bytes(site):
 def test_rc38b_c12_after_too_many_tries_the_page_shows_it(site):
     answer = too_many(site)
     assert "hidden" not in the_link(answer.document).attrs
-    no_create_account(answer.document)
+    only_other_link_is_create_account(answer.document)
 
 
 def test_rc38b_c12_the_front_page_hides_it_again_after_a_refusal(site):

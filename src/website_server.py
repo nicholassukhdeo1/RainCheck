@@ -1,12 +1,13 @@
 """The local website (RC-34b): serves the page of everything still open, and of what sold, on this Mac only.
 
 launchd keeps it running (the second agent, com.raincheck.website).
-Every page needs a login (RC-37a), except the login page and the pages of `forgot password` (RC-38b).
-The server writes only the sessions of logins, the clicks that normal users spend (RC-37c), the codes and
-new passwords of `forgot password`, and the admin's answers to requests for an account at /requests (RC-38c);
+Every page needs a login (RC-37a), except the login page and the pages of `create account` and
+`forgot password` (RC-38).
+The server writes only the sessions of logins, the clicks that normal users spend (RC-37c), the codes of the
+emails, new passwords, requests for an account, and the admin's answers to them at /requests (RC-38c);
 a GET writes nothing.
 A background thread (website_mail) sends the website's emails, and every hour deletes old codes and requests (RC-38).
-The accounts are made with website_accounts.py.
+An account is made by approving a request at /requests, or with website_accounts.py.
 Opening the page of open listings asks it to update the prices (RC-34c): it runs watch_run.py as a child process, which does the writing.
 After a pull changes a Python file under src/ it waits for a running update and exits, and launchd starts the new code.
 
@@ -97,6 +98,8 @@ WRONG_LOGIN_WINDOW = dt.timedelta(minutes=15)
 CLICK_LIMIT = website.CLICK_LIMIT
 # The secret that makes a code of the email work only in the browser that asked for it (RC-38).
 CODE_COOKIE = "raincheck_code"
+# the two pages that ask for a code, each with the button of its code page
+CODE_BUTTONS = {"/create": "create account", "/forgot": "change password"}
 CODE_COOKIE_ATTRIBUTES = f"Path=/; Max-Age={int(db.CODE_LIFETIME.total_seconds())}; HttpOnly; SameSite=Lax"
 # A form is tiny, and has this long to arrive as a whole.
 FORM_MAX_BYTES = 4096
@@ -345,12 +348,16 @@ class _Handler(BaseHTTPRequestHandler):
         if path in OPEN_PICTURES:
             self._send_picture(OPEN_PICTURES[path])
             return
-        # for everybody, and they read nothing, so whose browser it is does not matter (RC-38b)
-        if path == "/forgot":
+        # for everybody, and they read nothing, so whose browser it is does not matter (RC-38)
+        if path in CODE_BUTTONS:
             self._send(200, website.ask_html(path))
             return
-        if path == "/forgot/code":
-            self._send(200, website.code_html("/forgot", "change password"))
+        page = path.removesuffix("/code")
+        if page != path and page in CODE_BUTTONS:
+            self._send(200, website.code_html(page, CODE_BUTTONS[page]))
+            return
+        if path == "/create/done":
+            self._send(200, website.account_asked_html())
             return
         if path == "/forgot/done":
             self._send(200, website.login_html("password changed. log in."))
@@ -496,10 +503,13 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(403)
         elif self.path == "/login":
             self._log_in()
-        elif self.path == "/forgot":
-            self._ask_for_code("forgot", self.path)
+        elif self.path in CODE_BUTTONS:
+            # the page's address is its code's purpose with a slash
+            self._ask_for_code(self.path.removeprefix("/"), self.path)
         elif self.path == "/forgot/code":
             self._change_password()
+        elif self.path == "/create/code":
+            self._request_account()
         elif self.path not in ("/logout", "/update", "/open", "/requests"):
             self.send_error(404)
         else:
@@ -639,54 +649,82 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _change_password(self):
         """`change password` (RC-38b): the code from the email and the new password, on one form."""
+        address = self._use_code("forgot", db.finish_forgot, "could not change a password")
+        if address is None:
+            return
+        self.server.mailer.put("changed", address)
+        self.server.log("password changed")
+        # not logged in: a session starts in one place only, and the new password is tried at once
+        self._redirect("/forgot/done")
+
+    def _request_account(self):
+        """`create account` (RC-38d): the right code proves the address, and the request waits for the admin."""
+
+        def finish(token_hash, code_hash, password_hash, now):
+            # a new random reference; a request that only replaces a waiting one keeps the one it has
+            return db.finish_create(token_hash, code_hash, password_hash, secrets.token_hex(16), now)
+
+        stored = self._use_code("create", finish, "could not store a request")
+        if stored is None:
+            return
+        address, is_new = stored
+        # the admin hears of each request once, also when its address is proven again
+        if is_new:
+            # handed over only now that the request is stored
+            self.server.mailer.put("asks", address)
+            self.server.log("account asked")
+        self._redirect("/create/done")
+
+    def _use_code(self, purpose, finish, failed):
+        """
+        The form that takes the code and the password, for both purposes. finish(token_hash, code_hash,
+        password_hash, now) stores the result, and its value is given back. None means that the answer, a
+        refusal, has been sent. failed is the log's line for a database that cannot be used.
+        """
         fields = self._read_form(3, CODE_FORM_MAX_BYTES)
         if fields is None:
-            return
+            return None
+        # only these three names, so no extra field can name another address or make an admin
         if sorted(name for name, _ in fields) != ["code", "password", "password_again"]:
             self.send_error(400)
-            return
+            return None
         typed = dict(fields)
         password = typed["password"]
+        page = f"/{purpose}"
 
         def refuse(status, line):
-            self._send(status, website.code_html("/forgot", "change password", line))
+            self._send(status, website.code_html(page, CODE_BUTTONS[page], line))
 
         # the passwords first, so that a short one does not use up a try of the code
         if password != typed["password_again"]:
             refuse(400, "the two passwords differ.")
-            return
+            return None
         shortest, longest = website_accounts.PASSWORD_LENGTHS
         if not shortest <= len(password) <= longest:
             refuse(400, f"a password has {shortest} to {longest} characters.")
-            return
+            return None
         # the email shows the code as "123 456"
         code = typed["code"].replace(" ", "")
-        outcome, address = "wrong", None
+        outcome, result = "wrong", None
         # anything but 6 digits cannot be the code, so it does not use up a try either
         if re.fullmatch(r"[0-9]{6}", code):
             # without the cookie there is no code of this browser, and the empty text finds none
             token_hash, code_hash = website_accounts.code_hashes(self._cookie(CODE_COOKIE) or "", code)
             try:
-                outcome = db.try_website_code(token_hash, "forgot", code_hash, utc_now())
+                outcome = db.try_website_code(token_hash, purpose, code_hash, utc_now())
                 if outcome == "right":
                     # scrypt only after a right code, so this page cannot be used to keep the Mac busy
-                    address = db.finish_forgot(
-                        token_hash, code_hash, website_accounts.hash_password(password), utc_now()
-                    )
+                    result = finish(token_hash, code_hash, website_accounts.hash_password(password), utc_now())
             except Exception as error:
-                self._log_failure("could not change a password", error)
+                self._log_failure(failed, error)
                 self.send_error(503)
-                return
+                return None
         if outcome == "wrong":
             self.server.log("code wrong")
             refuse(401, "wrong code.")
-        elif address is None:
+        elif result is None:
             refuse(401, "this code is over. ask for a new one.")
-        else:
-            self.server.mailer.put("changed", address)
-            self.server.log("password changed")
-            # not logged in: a session starts in one place only, and the new password is tried at once
-            self._redirect("/forgot/done")
+        return result
 
     def _read_form(self, fields, max_bytes=FORM_MAX_BYTES):
         """

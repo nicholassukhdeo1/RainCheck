@@ -690,13 +690,15 @@ def assert_is_the_login_page(document, line=None):
     # RC-37b gave this page a script, for the fades
     for tag in ("select", "img", "svg", "progress", "table", "textarea"):
         assert document.all(tag) == [], tag
-    # RC-38b: the one link, which is hidden until a login was refused
-    (forgot,) = document.all("a")
+    # RC-38d: `create account` always shows. RC-38b: `forgot password` is hidden until a login was refused
+    create, forgot = document.all("a")
+    assert (create.attrs.get("href"), create.text) == ("/create", "create account")
+    assert "hidden" not in create.attrs
     assert (forgot.attrs.get("href"), forgot.text) == ("/forgot", "forgot password")
     assert ("hidden" in forgot.attrs) == (line not in (WRONG_LINE, TOO_MANY_LINE))
 
-    # every word that can be seen, besides the labels, the button, and the link, is the line of a refused login
-    hidden = {id(n) for part in document.all("label") + [button, forgot] for n in part.walk()}
+    # every word that can be seen, besides the labels, the button, and the links, is the line of a refused login
+    hidden = {id(n) for part in document.all("label") + [button, create, forgot] for n in part.walk()}
 
     def words(node):
         if id(node) in hidden or node.tag in ("script", "style", "title"):

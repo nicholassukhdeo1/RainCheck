@@ -78,6 +78,7 @@ a:hover{text-decoration:underline}
 #login section{display:flex;flex-direction:column;align-items:center;gap:8px}
 #login section:first-child{grid-row:2}
 #login section:last-child{grid-row:3;align-self:start;margin-top:8px}
+#login div{display:flex;gap:16px}
 #login input,.ask input{font:inherit;color:inherit;width:200px;padding:3px 8px;border:1px solid #ccc;border-radius:3px}
 #login button{font:inherit;color:inherit;padding:3px 8px;border:1px solid #ccc;border-radius:3px;background:#fff;opacity:0}
 #login button:focus-visible{opacity:1}
