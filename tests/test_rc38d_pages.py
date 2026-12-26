@@ -117,6 +117,15 @@ def test_rc38d_c35_the_link_cannot_be_hidden_by_the_style(site):
     assert not found & {"display:none", "opacity:0", "visibility:hidden"}, found
 
 
+def test_rc38d_c35_no_style_shows_the_hidden_forgot_password(site):
+    # any `display` of the page would win over the `hidden` attribute
+    document = get(site, "/").document
+    (forgot,) = [a for a in document.all("a") if a.attrs.get("href") == "/forgot"]
+    assert "hidden" in forgot.attrs
+    found = declarations_for(css_rules(style_of(document)), forgot)
+    assert not [one for one in found if one.startswith("display")], found
+
+
 def test_rc38d_c35_the_page_of_listings_has_no_such_link(site):
     token = logged_in(site.server, None, NORMAL)
     assert "/create" not in get(site, "/", cookie=token).text

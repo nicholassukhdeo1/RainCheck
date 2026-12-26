@@ -78,7 +78,7 @@ The AWS Lambda run is paused while the AWS account is suspended, so the daily ru
   After a good day's watch job it starts `src/seller_lookup.py`, which learns seller usernames and review counts for the website (RC-34d2), sizes that titles do not give (RC-34e2), and which listings sold, at what price (RC-35a).
   `src/state_files.py` holds the small JSON files that it shares with the watch job (RC-31).
 - `src/website_server.py` serves the local website of everything still open, on `127.0.0.1:8734` (RC-34b), and the sold listings at `/sold` (RC-35b); its box rules, order menu, and pages are in `src/watch/website.py`.
-- `src/website_accounts.py` holds the website's password hashes, `check_login`, and the command that makes accounts (RC-37a); every page needs a login, and `src/website_server.py` keeps the sessions.
+- `src/website_accounts.py` holds the website's password hashes, `check_login`, and the command that makes accounts (RC-37a); every page needs a login, except the login page and the pages of `create account` and `forgot password`, and `src/website_server.py` keeps the sessions.
 - `src/website_mail.py` holds the words of the website's emails and the one background thread that sends them and deletes old codes and requests (RC-38a).
 - A normal account's clicks (RC-37c) are spent at `POST /open` in `src/website_server.py`; what such a user may see is decided in `src/watch/website.py`, where a row becomes HTML.
 - `src/watch/hand.py` holds the bouncing hand that shows a normal user's clicks left: its style, script, and size, and the addresses of its four pictures (RC-37c2).

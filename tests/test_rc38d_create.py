@@ -3,6 +3,7 @@
 The real test server with a fake Gmail. The server's clock and the sender's are fake, but stand at the real time
 of the run, because `check_login` takes none. What the specification leaves open is written in rc38_helpers.
 """
+from contextlib import closing
 import re
 import secrets
 import sqlite3
@@ -923,7 +924,7 @@ def test_rc38d_c36_a_wrong_code_does_not_tell_that_the_admin_has_answered(site, 
     refused(send_create(site.port, stranger, another_code(code)), 401, WRONG_CODE_LINE)
 
 
-@pytest.mark.parametrize("case", ["wrong-code", "forgot", "too-old", "account", "declined"])
+@pytest.mark.parametrize("case", ["wrong-code", "forgot", "too-old", "account", "declined", "asked-long-ago"])
 def test_rc38d_c38_finish_create_gives_none_and_changes_nothing(site, case):
     token_hash, code_hash = db_code(site, 1, purpose="forgot" if case == "forgot" else "create")
     now = site.now + 15 * MINUTE if case == "too-old" else site.now
@@ -933,6 +934,12 @@ def test_rc38d_c38_finish_create_gives_none_and_changes_nothing(site, case):
         add_user_row(site.db, NEW)
     elif case == "declined":
         declined_directly(site)
+    elif case == "asked-long-ago":
+        # the 30 days count from the decline, not from the request
+        declined_directly(site)
+        long_ago = (site.now - MONTH - 10 * DAY).isoformat(timespec="seconds")
+        with closing(sqlite3.connect(site.db)) as conn, conn:
+            conn.execute("UPDATE website_requests SET asked_at = ? WHERE email = ?", (long_ago, NEW))
     before = users(site.db), requests_(site.db), codes(site.db)
     assert db.finish_create(token_hash, code_hash, "scrypt$one", key(1), now) is None
     assert (users(site.db), requests_(site.db), codes(site.db)) == before
