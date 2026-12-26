@@ -524,7 +524,7 @@ A menu named `order` at the top sorts the page (RC-34d1):
 
 Equal listings are ordered by ending soonest, and in the three orders that use bids, a listing with unknown bids comes last.
 The menu only reorders what is already on the page, so it asks Yahoo for nothing, and your browser remembers the choice.
-Only this Mac can open it, and every page needs a login (RC-37a), except the pages of `forgot password`.
+Only this Mac can open it, and every page needs a login (RC-37a), except the pages of `create account` and `forgot password`.
 The picture in the browser tab is `src/watch/tab_picture.png` (D137).
 The header of the open and sold pages is the drawing `src/watch/header.png`, then the tab's picture, which opens a TikTok page (D140); its sizes and link are in `HEADER` in `src/watch/website.py`.
 The hand that shows a normal user's clicks is `src/watch/hand3.png` to `hand0.png`, and its size is `HAND_HEIGHT` in `src/watch/hand.py` (D138).
@@ -548,7 +548,8 @@ The website opens on a white page with two fields, `email` and `password`.
 No listing, price, or photo is sent before a correct login.
 After a correct login the fields fade out, the screen is white for a moment, and the listings fade in once the first photos are there (RC-37b), at most 3 seconds after the page began to load.
 Opening or reloading the page while logged in shows the listings at once, and nothing fades with JavaScript off or reduced motion on.
-There is no sign-up page: accounts are made on the Mac, from the main checkout:
+A person can ask for a normal account on the website, which you approve or decline (RC-38; see [Requests for an account](#requests-for-an-account-rc-38)).
+You can also make and change accounts on the Mac, from the main checkout:
 
 ```bash
 .venv/bin/python src/website_accounts.py add user@example.com --admin
@@ -579,10 +580,33 @@ It needs `SENDER_EMAIL` and `SENDER_PASSWORD` in `.env`; without them, or in a d
 After changing them, run `.venv/bin/python src/website_server.py install` again.
 An admin account cannot be reset this way: the email only says to run the command `password` above on the Mac.
 
-#### Requests for an account (RC-38c)
+#### Requests for an account (RC-38)
 
-Only the admin can answer a request for an account, on the website.
-Nobody can send one on the website yet: `create account` comes with RC-38d, so until then the page says `nobody is waiting.`
+The login page always shows the link `create account` under the two fields (RC-38d).
+A person asks for an account like this:
+
+1. Press `create account`, type the email, and press `send code`.
+2. Type the 6 digits from the email, and a password of 12 to 200 characters twice, in the same browser, within 15 minutes.
+3. Press `create account`.
+   The page says `your request is waiting for approval. you get an email with the answer.`
+   Nobody is logged in, and there is no account until you approve.
+
+You then get the email `raincheck: somebody asks for an account`, at the address that the daily email goes to.
+It names the address that asks, and `http://127.0.0.1:8734/requests`, which opens on this Mac only.
+Proving a waiting address a second time replaces its password, starts the 30 days again, and sends you nothing.
+
+The page after `send code` is the same for every address, but the email is not:
+
+| The address | What it gets |
+| --- | --- |
+| Has no account, or is waiting | The code |
+| Has an account | An email that says so, without a code |
+| Was declined less than 30 days ago | Nothing |
+
+The limits are those of `forgot password`, and count both together: at most 5 codes for one address in 24 hours, and everybody together 40.
+It needs the same email settings as `forgot password`.
+
+Only the admin can answer a request, on the website.
 
 1. Log in as the admin.
    While somebody waits, the page of open listings says `1 request` or `2 requests` below the menu.

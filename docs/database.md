@@ -99,7 +99,7 @@ They require an initialized, current-version database.
   The server writes a row when a listing is opened, a check or lookup that reads a new end time moves `returns_at` in the same transaction, and saving that an auction is over deletes its rows.
   A user's rows that came back more than a day ago are deleted when that user next opens a listing.
   Removing an account deletes its rows in the other two.
-  Accounts are made with `src/website_accounts.py`.
+  Accounts are made with `src/website_accounts.py`, or by approving a request on the website (RC-38).
   Git ignores the database, but a backup of it does contain emails and password hashes.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 11 database until it is upgraded.
 - Schema version 13 (RC-38a) adds the `website_codes` and `website_requests` tables.
@@ -107,6 +107,7 @@ They require an initialized, current-version database.
   Neither the code nor the token is stored, and the HMAC is emptied once the code is used or replaced.
   A code works for 15 minutes and 5 wrong tries, and a row is kept 24 hours to count the asks: 5 for one address and 40 for everybody.
   `website_requests` holds a proven address with its password hash while it waits for the admin, or a declined address without one, for 30 days.
+  The request is made by `create account` (RC-38d), and proving a waiting address again replaces its password hash and time but keeps its reference.
   Approving a request (RC-38c), or making an account for its address with the command, deletes its row in the same transaction.
   The website server deletes what is too old, when it starts and every hour.
   A backup can hold email addresses and password hashes from both tables.

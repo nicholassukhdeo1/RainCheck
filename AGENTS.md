@@ -200,7 +200,7 @@ After a merge that changes the database schema or untracks files, the user's rea
      The Mac's database has been at version 13 since then.
      RC-38b, `forgot password` for normal accounts, is merged in [PR #89](https://github.com/nicholassukhdeo1/RainCheck/pull/89) and live on the Mac since 2026-12-25.
      RC-38c, the admin's page `/requests` with `approve` and `decline`, the line on the admin's open listings, and the login of a person who is still waiting, is merged in [PR #90](https://github.com/nicholassukhdeo1/RainCheck/pull/90) and live on the Mac since 2026-12-25.
-     RC-38d (`create account`) comes last.
+     RC-38d, `create account`, the last piece, is in its pull request.
      Socks are dropped for every brand, through the shared `[[negative_keywords]]` list at the top of `config/watches.toml`, even from the trusted store (D104).
   3. When AWS access returns, upgrade the production database with the README's "Upgrading a database to schema version 13" steps, and follow the README's "When AWS returns" steps (D76): turn off the `DailySchedule` schedule first, then set its `State` to `DISABLED` in `template.yaml`, and keep `RAINCHECK_LOCAL_JOBS=ebay,watch` on the Mac, so the old deal email stays off.
      Never upload a local database over the production one.

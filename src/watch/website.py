@@ -383,7 +383,9 @@ FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 # A normal user's photo and seller are buttons (.go), which look like the links that the admin has (RC-37c).
 # The login page (RC-37a) has its two fields in the middle row of three, so that they are exactly in the center.
 # Its button is see-through until the Tab key reaches it: a form of two fields needs one for Enter to submit.
-# The pages of `forgot password` (.ask) have the same fields, and buttons that show, like `log out` (RC-38b).
+# Its two links stand beside each other in a <div>, and `forgot password` is hidden until a login was refused,
+# so no rule may give a link a `display`, which would show it.
+# The pages of a code by email (.ask) have the same fields, and buttons that show, like `log out` (RC-38).
 # On the admin's page of requests the list moves up after a press, so for a moment no button there takes the
 # pointer: otherwise the second click of a double click would decide about the next person (RC-38c).
 # Every visible word is lowercase (D124). The style does it, so stored words and hover titles stay as they are;
@@ -422,6 +424,7 @@ select{font:inherit;color:inherit;text-transform:lowercase;margin-left:6px;paddi
 #login section{display:flex;flex-direction:column;align-items:center;gap:8px}
 #login section:first-child{grid-row:2}
 #login section:last-child{grid-row:3;align-self:start;margin-top:8px}
+#login div{display:flex;gap:16px}
 #login input,.ask input{font:inherit;color:inherit;width:200px;padding:3px 8px;border:1px solid #ccc;border-radius:3px}
 #login button{font:inherit;color:inherit;padding:3px 8px;border:1px solid #ccc;border-radius:3px;background:#fff;opacity:0}
 #login button:focus-visible{opacity:1}
@@ -661,7 +664,7 @@ else follow("/status", "GET");
 LOGIN_SCRIPT = """
 const form = document.querySelector("#login");
 const button = form.querySelector("button");
-const forgot = form.querySelector("a");
+const forgot = form.querySelector('a[href="/forgot"]');
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 let waiting = false;
 let stopped;
@@ -674,7 +677,8 @@ function refused(words, offer) {
   if (!line) {
     line = document.createElement("p");
     line.setAttribute("role", "alert");
-    forgot.before(line);
+    // above both links, which share one element
+    forgot.parentNode.before(line);
   }
   line.textContent = words;
   if (offer) forgot.hidden = false;
@@ -696,7 +700,7 @@ form.addEventListener("submit", async event => {
       // a refused login is answered by this page with its line; anything else, such as a 503, has none
       const page = new DOMParser().parseFromString(await answer.text(), "text/html");
       const line = page.querySelector("#login p");
-      const link = page.querySelector("#login a");
+      const link = page.querySelector('#login a[href="/forgot"]');
       refused(line ? line.textContent : "no answer. try again.", Boolean(link) && !link.hidden);
       return;
     }
@@ -823,12 +827,16 @@ def _said(line: str) -> str:
 def login_html(line: str = "", *, offer_reset: bool = False) -> str:
     """The login page (RC-37a): two fields, and after a refused login one line. Its script fades them out.
 
-    offer_reset shows `forgot password` (RC-38b). It is for a refused login, which every address gets alike.
+    `create account` always shows (RC-38d). offer_reset shows `forgot password` (RC-38b) beside it. That is for
+    a refused login, which every address gets alike.
     It never holds anything that was typed, or anything about listings or accounts.
     """
     said = _said(line)
     # in no <p>, because the script reads the first one as the line
-    forgot = f'<a href="/forgot"{"" if offer_reset else " hidden"}>forgot password</a>'
+    links = (
+        '<div><a href="/create">create account</a>'
+        f'<a href="/forgot"{"" if offer_reset else " hidden"}>forgot password</a></div>'
+    )
     return _document(
         '<form id="login" method="post" action="/login">\n'
         '<section>\n'
@@ -837,8 +845,8 @@ def login_html(line: str = "", *, offer_reset: bool = False) -> str:
         '<input name="password" type="password" autocomplete="current-password" '
         'aria-label="password" placeholder="password">\n'
         '</section>\n'
-        # the line and the link come before the see-through button, so that they stand right under the fields
-        f'<section>{said}{forgot}<button>log in</button></section>\n'
+        # the line and the links come before the see-through button, so that they stand right under the fields
+        f'<section>{said}{links}<button>log in</button></section>\n'
         '</form>',
         LOGIN_SCRIPT,
     )
@@ -875,6 +883,16 @@ def code_html(page: str, button: str, line: str = "") -> str:
         f'{_said(line)}<button>{button}</button>\n'
         f'<p>no email? look in spam, or <a href="{page}">ask for a new code</a></p>\n'
         '</form>'
+    )
+
+
+def account_asked_html() -> str:
+    """The last page of `create account`: the request waits for the admin."""
+    return _document(
+        '<div class="ask">\n'
+        '<p>your request is waiting for approval. you get an email with the answer.</p>\n'
+        '<a href="/">log in</a>\n'
+        '</div>'
     )
 
 
