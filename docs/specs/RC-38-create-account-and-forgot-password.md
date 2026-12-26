@@ -337,6 +337,7 @@ So every other case gives `wrong email or password`, with the same bytes and the
 - Neither button asks again, because `remove` and `add` of the command undo them.
 - After the page loads, the buttons ignore the pointer for 0.8 seconds, because the list moves up after a press and the second click of a double click would decide about the next person.
 - A decision leaves open codes of the address as they are, because ending them would tell a stranger who asked for one that the admin has just decided.
+  So `finish_create` looks at the address again with the right code: if it has an account or was declined less than 30 days ago, nothing changes and the page says `this code is over. ask for a new one.`
 
 | Who | `GET /requests` | `POST /requests` |
 | --- | --- | --- |

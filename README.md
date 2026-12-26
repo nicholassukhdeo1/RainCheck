@@ -598,8 +598,8 @@ While it waits, the right password on the login page gives `your account is wait
 For a normal account `/requests` does not exist, and their pages never say that somebody waits.
 
 The command above undoes either answer: `remove` deletes an approved account, and `add` makes an account for a declined address.
-`add` sends no email, and the password that the person chose does not work then, so tell them the new one, or that they can use `forgot password`.
 `add` also answers a waiting request, with the password typed at the Mac.
+`add` sends no email, and the password that the person chose does not work then, so tell them the new one, or that they can use `forgot password`.
 Answering works without the email settings too; the person then gets no email, but an approved one can simply log in.
 
 A login lasts 30 days in that browser, whether you visit or not.

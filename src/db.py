@@ -2245,7 +2245,7 @@ def approve_website_request(request_key: str, link_key: bytes, now: datetime) ->
         )
         conn.execute("DELETE FROM website_requests WHERE request_key = ?", (request_key,))
     # open codes of the address stay as they are: ending them would tell whoever asked for one that the admin has
-    # just decided. a `create` code is checked against accounts and requests when it is used
+    # just decided. so whatever uses a `create` code (RC-38d) has to look at the address again
     return row["email"]
 
 
