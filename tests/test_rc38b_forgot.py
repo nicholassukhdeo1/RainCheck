@@ -163,15 +163,9 @@ def test_rc38b_c16_the_last_page_is_the_login_page_with_its_line(site):
     assert fields_of(answer, "/login") == ["email", "password"]
     (line,) = answer.document.all("p")
     assert line.text == CHANGED_LINE
-    (link,) = answer.document.all("a")
-    assert link.attrs.get("href") == "/forgot" and "hidden" in link.attrs
-
-
-@pytest.mark.parametrize("path", ["/create", "/create/code", "/create/done"])
-def test_rc38b_c45_creating_an_account_is_not_there_yet(site, path):
-    assert site.server.get(path, cookie=None).status == 404
-    assert post(site.port, path, {"email": UNKNOWN}).status == 404
-    assert codes(site.db) == []
+    create, forgot = answer.document.all("a")
+    assert create.attrs.get("href") == "/create" and "hidden" not in create.attrs
+    assert forgot.attrs.get("href") == "/forgot" and "hidden" in forgot.attrs
 
 
 # ---------------------------------------------------------------- an ask
