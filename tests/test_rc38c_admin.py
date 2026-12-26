@@ -26,6 +26,7 @@ from rc38_helpers import (
     NOBODY_LINE, NOW, SECOND, SENDER, FakeGmail, FakeTime, accounts_of, add_declined, add_waiting, allow_email,
     ancestors, decide, declarations_for, emails_to, eventually, in_order, key, requests_, sent_by, stamp, users,
 )
+from watch import website
 from test_rc34b_server import broken_file, locked_database, missing_database, older_version
 
 # `serving` replaces it with nothing while a server runs
@@ -597,16 +598,52 @@ def files_of(path):
 
 
 def test_rc38c_c28_the_declined_password_hash_is_gone_from_the_files_bytes(site):
-    secret = "scrypt$16384$8$1$DeclinedSaltQ7w8e9$DeclinedDigestZ1x2c3v4b5n6m7"
-    for number in range(2, 8):
-        add_waiting(site.db, f"other{number}@example.com", number, password_hash=f"scrypt$other{number}" + "o" * 60)
-    value = add_waiting(site.db, ASKER, 1, password_hash=secret)
-    add_waiting(site.db, LATER, 8)
-    assert b"DeclinedDigestZ1x2c3v4b5n6m7" in files_of(site.db)
-    decided(press(site, "decline", value))
+    # many, of different lengths: where SQLite puts a changed row decides whether the old bytes would stay
+    secrets_ = {n: f"Declined{n:03d}Digest" + "x" * (n * 7 % 40) for n in range(60)}
+    # stored like every write to these tables, with secure_delete: SQLite moves rows while others are added, and
+    # without it their old places would keep the bytes before anybody is declined
+    for number, secret in secrets_.items():
+        with db._account_transaction() as conn:
+            conn.execute(
+                "INSERT INTO website_requests (request_key, email, password_hash, asked_at) VALUES (?,?,?,?)",
+                (key(number), "a" * (number % 23) + f"{number}@example.com", "scrypt$" + secret, stamp(NOW)),
+            )
+    assert all(secret[:17].encode() in files_of(site.db) for secret in secrets_.values())
+    for number in secrets_:
+        assert db.decline_website_request(key(number), NOW)
     left = files_of(site.db)
-    for part in (b"DeclinedDigestZ1x2c3v4b5n6m7", b"DeclinedSaltQ7w8e9"):
-        assert part not in left
+    assert [n for n in secrets_ if f"Declined{n:03d}Digest".encode() in left] == []
+
+
+@pytest.mark.parametrize("what", ["approve", "decline"])
+def test_rc38c_c28_a_decision_does_not_show_in_a_code_that_a_stranger_asked_for(site, what):
+    """If the code ended, `wrong code.` would turn into `this code is over`, and tell of the decision."""
+    value = add_waiting(site.db, ASKER)
+    assert db.add_website_code("a" * 64, "forgot", ASKER, "b" * 64, NOW)
+    assert db.try_website_code("a" * 64, "forgot", "c" * 64, NOW) == "wrong"
+    decided(press(site, what, value))
+    assert db.try_website_code("a" * 64, "forgot", "c" * 64, NOW) == "wrong"
+
+
+def test_rc38c_c25_the_date_is_this_macs(site):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TZ", "America/New_York")
+        time.tzset()
+        # 02:00 UTC is still the day before in New York
+        add_waiting(site.db, ASKER, asked_at=NOW.replace(hour=2))
+        try:
+            page = website.requests_html(db.get_website_requests(NOW))
+        finally:
+            patch.undo()
+            time.tzset()
+    assert f"asked {NOW - DAY:%Y-%m-%d}" in page
+
+
+def test_rc38c_c25_a_double_click_cannot_reach_the_next_person_and_the_buttons_stand_apart():
+    """The list moves up after a press, so the next request's button is where the second click lands."""
+    assert ".request button{animation:rest .8s}" in website.STYLE
+    assert "@keyframes rest{from,to{pointer-events:none}}" in website.STYLE
+    assert ".request button+button{margin-left:64px}" in website.STYLE
 
 
 # ---------------------------------------------------------------- criterion 29: twice, two admins, gone

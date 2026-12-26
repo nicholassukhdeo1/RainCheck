@@ -384,6 +384,8 @@ FLEA_MARKET_URL = "https://paypayfleamarket.yahoo.co.jp/"
 # The login page (RC-37a) has its two fields in the middle row of three, so that they are exactly in the center.
 # Its button is see-through until the Tab key reaches it: a form of two fields needs one for Enter to submit.
 # The pages of `forgot password` (.ask) have the same fields, and buttons that show, like `log out` (RC-38b).
+# On the admin's page of requests the list moves up after a press, so for a moment no button there takes the
+# pointer: otherwise the second click of a double click would decide about the next person (RC-38c).
 # Every visible word is lowercase (D124). The style does it, so stored words and hover titles stay as they are;
 # a menu does not inherit it. The first line has the order menu at its left end and the other page's link at its right.
 STYLE = """
@@ -437,6 +439,8 @@ button.photo{width:100%}
 .end{text-align:right}
 .request{grid-column:1/-1;overflow-wrap:anywhere}
 .request button+button{margin-left:64px}
+.request button{animation:rest .8s}
+@keyframes rest{from,to{pointer-events:none}}
 """ + hand.STYLE
 
 # A photo that does not load says so. Both pages use this; the sold page has it as a script of its own.
@@ -461,7 +465,7 @@ const label = box.querySelector("label");
 const bar = box.querySelector("progress");
 const menu = document.querySelector("select");
 const menuLine = menu.closest("p");
-// the admin's link to the requests, or null. a price update brings only listings, so it has to stay
+// a line that only some pages have, or null. a price update brings only listings, so it has to stay
 const requestsLine = document.querySelector(".requests");
 // for each choice of the menu, the number on a listing to sort by, and which way
 const ORDERS = {

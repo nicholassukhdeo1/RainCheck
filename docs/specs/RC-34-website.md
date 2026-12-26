@@ -95,6 +95,8 @@ button.photo{width:100%}
 .end{text-align:right}
 .request{grid-column:1/-1;overflow-wrap:anywhere}
 .request button+button{margin-left:64px}
+.request button{animation:rest .8s}
+@keyframes rest{from,to{pointer-events:none}}
 ```
 
 ```html

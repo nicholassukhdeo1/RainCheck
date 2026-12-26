@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import db
 import website_accounts
 from rc34b_helpers import NOW, Clock, make_db, row, serving
 from rc34c_helpers import Tab
@@ -327,6 +328,20 @@ def test_rc38c_c31_check_login_tells_the_four_cases_apart(at_the_door):
     assert found != waiting and found["id"] == query(
         at_the_door.db, "SELECT id FROM website_users WHERE email = ?", (NORMAL,)
     )[0]["id"]
+
+
+def test_rc38c_c31_an_approval_between_the_two_reads_logs_in(at_the_door, monkeypatch):
+    real = db.get_website_request_password
+
+    def read_then_approve(email, now):
+        found = real(email, now)
+        for request in db.get_website_requests(now):
+            db.approve_website_request(request["request_key"], bytes(32), now)
+        return found
+
+    monkeypatch.setattr(db, "get_website_request_password", read_then_approve)
+    user = website_accounts.check_login(WAITING, CHOSEN)
+    assert isinstance(user, dict)
 
 
 def test_rc38c_c31_after_approve_the_same_password_logs_in(at_the_door):
