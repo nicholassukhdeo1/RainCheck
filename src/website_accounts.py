@@ -40,6 +40,9 @@ EMAIL_LENGTHS = (3, 254)  # the same as the CHECK in schema.sql
 # breaks, commas, quotes, or angle brackets, so that it cannot add a header or a second receiver to an email
 _ASKED_EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
+# what check_login gives for the right password of a request that the admin has not decided yet (RC-38c)
+WAITING = "waiting"
+
 # one check at a time, so that many logins at once cannot fill the memory
 _SCRYPT_LOCK = threading.Lock()
 
@@ -99,15 +102,20 @@ def code_hashes(token: str, code: str) -> tuple[str, str]:
     return hashlib.sha256(key).hexdigest(), hmac.new(key, code.encode("utf-8"), "sha256").hexdigest()
 
 
-def check_login(email: str, password: str) -> dict | None:
+def check_login(email: str, password: str) -> dict | str | None:
     """
-    The account's id and the password_hash that was checked, or None. It always runs one scrypt, so the time
-    does not tell who has an account. The hash is given back so that the session is only stored while it is
-    still the account's: the password may change while scrypt runs.
+    The account's id and the password_hash that was checked, WAITING, or None. It always reads both tables
+    and runs one scrypt, so the time does not tell who has an account or a request. The hash is given back so
+    that the session is only stored while it is still the account's: the password may change while scrypt runs.
     """
-    user = db.get_website_user(normal_email(email))
-    correct = verify_password(password, _NOBODY if user is None else user["password_hash"])
-    return user if correct and user is not None else None
+    address = normal_email(email)
+    # the request first: if it is approved between the two reads, the account is found
+    requested = db.get_website_request_password(address, dt.datetime.now(dt.timezone.utc))
+    user = db.get_website_user(address)
+    if user is not None:
+        return user if verify_password(password, user["password_hash"]) else None
+    correct = verify_password(password, _NOBODY if requested is None else requested)
+    return WAITING if correct and requested is not None else None
 
 
 # ---- The command -----------------------------------------------------------------------------------

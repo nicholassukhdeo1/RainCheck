@@ -61,7 +61,7 @@ img{max-width:122px;max-height:122px}
 .uncertain{background:#e9173d;color:#fff;border:0}
 .sold{background:#2f2c2b;color:#fff;border:0}
 .top{display:flex;justify-content:space-between;align-items:baseline}
-.choices{margin-top:-20px}
+.choices,.requests{margin-top:-20px}
 .choices>*{display:inline-block;margin-right:7px}
 select{text-transform:lowercase}
 #update{grid-column:1/-1}
@@ -82,7 +82,7 @@ a:hover{text-decoration:underline}
 #login button{font:inherit;color:inherit;padding:3px 8px;border:1px solid #ccc;border-radius:3px;background:#fff;opacity:0}
 #login button:focus-visible{opacity:1}
 .out{grid-column:1/-1}
-.out button,.ask button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
+.out button,.ask button,.request button{font:inherit;color:#0f55e8;padding:0;border:0;background:none;cursor:pointer}
 .ask{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:calc(100vh - 16px);text-align:center}
 #login.leaving{opacity:0;transition:opacity .6s linear}
 .waiting body{visibility:hidden;opacity:0}
@@ -92,6 +92,11 @@ a:hover{text-decoration:underline}
 .go:hover{text-decoration:underline}
 button.photo{width:100%}
 .seller .go{display:block;width:100%}
+.end{text-align:right}
+.request{grid-column:1/-1;overflow-wrap:anywhere}
+.request button+button{margin-left:64px}
+.request button{animation:rest .8s}
+@keyframes rest{from,to{pointer-events:none}}
 ```
 
 ```html

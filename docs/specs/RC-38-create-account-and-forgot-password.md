@@ -325,6 +325,7 @@ So every other case gives `wrong email or password`, with the same bytes and the
 - It lists the waiting requests, the oldest first: the address, `asked 2026-12-25`, and the buttons `approve` and `decline`, well apart.
   Without any, it says `nobody is waiting.`
   At the top is the link `open`.
+  The date after `asked` is the day in this Mac's local time, like the other dates on the website.
 - The admin's page of open listings gets the line `1 request` or `2 requests` below the menu, a link to `/requests`, only while someone waits.
   It is counted when the page is loaded, and a price update must keep it, so `kept` in `SCRIPT` has to name it.
 - `approve` makes a normal account with a new `link_key` and deletes the request, in one transaction; then email 5 goes out.
@@ -334,6 +335,9 @@ So every other case gives `wrong email or password`, with the same bytes and the
 - Afterwards comes 303 to `/requests`.
   A request that is no longer there, for example decided in another tab, gives 404 and `this request is no longer here.`
 - Neither button asks again, because `remove` and `add` of the command undo them.
+- After the page loads, the buttons ignore the pointer for 0.8 seconds, because the list moves up after a press and the second click of a double click would decide about the next person.
+- A decision leaves open codes of the address as they are, because ending them would tell a stranger who asked for one that the admin has just decided.
+  So `finish_create` looks at the address again with the right code: if it has an account or was declined less than 30 days ago, nothing changes and the page says `this code is over. ask for a new one.`
 
 | Who | `GET /requests` | `POST /requests` |
 | --- | --- | --- |

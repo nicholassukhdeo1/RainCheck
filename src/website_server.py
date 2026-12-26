@@ -2,8 +2,9 @@
 
 launchd keeps it running (the second agent, com.raincheck.website).
 Every page needs a login (RC-37a), except the login page and the pages of `forgot password` (RC-38b).
-The server writes only the sessions of logins, the clicks that normal users spend (RC-37c), and the codes and
-new passwords of `forgot password`; a GET writes nothing.
+The server writes only the sessions of logins, the clicks that normal users spend (RC-37c), the codes and
+new passwords of `forgot password`, and the admin's answers to requests for an account at /requests (RC-38c);
+a GET writes nothing.
 A background thread (website_mail) sends the website's emails, and every hour deletes old codes and requests (RC-38).
 The accounts are made with website_accounts.py.
 Opening the page of open listings asks it to update the prices (RC-34c): it runs watch_run.py as a child process, which does the writing.
@@ -102,6 +103,8 @@ FORM_MAX_BYTES = 4096
 # Except the code page's: two long passwords in Japanese do not fit in 4096 bytes.
 CODE_FORM_MAX_BYTES = 8192
 FORM_SECONDS = 10
+# what the buttons of /requests send: a request's random reference (RC-38c)
+REQUEST_KEY = re.compile(r"[0-9a-f]{32}")
 FORM_TYPE = "application/x-www-form-urlencoded"
 
 # The picture in the browser tab (D137), on every page.
@@ -352,7 +355,7 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/forgot/done":
             self._send(200, website.login_html("password changed. log in."))
             return
-        if path not in ("/", "/listings", "/status", "/sold", *hand.PICTURES):
+        if path not in ("/", "/listings", "/status", "/sold", "/requests", *hand.PICTURES):
             self.send_error(404)
             return
         # before anything else is read or looked at
@@ -365,12 +368,14 @@ class _Handler(BaseHTTPRequestHandler):
             if path == "/":
                 # no update starts for someone who has not logged in
                 self._send(200, website.login_html())
-            elif path == "/sold":
+            elif path in ("/sold", "/requests"):
                 self._redirect("/")
             else:
                 self.send_error(401)
         elif path == "/sold":
             self._send_sold(query)
+        elif path == "/requests":
+            self._send_requests(user)
         elif path == "/status":
             self._send_status(self.server.updater.status, user)
         elif path in hand.PICTURES:
@@ -397,7 +402,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/status":
             self._log_failure("could not read the update's state", error)
             self.send_error(503)
-        elif path in hand.PICTURES:
+        elif path == "/requests" or path in hand.PICTURES:
             self._log_failure("could not check the session", error)
             self.send_error(503)
         else:
@@ -412,7 +417,7 @@ class _Handler(BaseHTTPRequestHandler):
         return website.Viewer(user["link_key"], frozenset(db.get_clicks(user["id"], now)))
 
     def _send_listings(self, path, user):
-        status, viewer = 200, None
+        status, viewer, waiting = 200, None, 0
         try:
             now = utc_now()
             viewer = self._viewer(user, now)
@@ -425,6 +430,9 @@ class _Handler(BaseHTTPRequestHandler):
                 safe_image_url=listing_images.safe_image_url,
                 viewer=viewer,
             )
+            # only the admin's page says that somebody waits for an answer (RC-38c)
+            if path == "/" and user["is_admin"]:
+                waiting = len(db.get_website_requests(now))
         except Exception as error:
             self._log_failure("could not read the listings", error)
             status, content = 503, UNREADABLE
@@ -432,7 +440,7 @@ class _Handler(BaseHTTPRequestHandler):
             # another website can open this page; it is shown, but does not make this Mac ask Yahoo
             sites = self.headers.get_all("Sec-Fetch-Site") or []
             content = website.page_html(
-                content, start_update=not {"cross-site", "same-site"} & set(sites), viewer=viewer
+                content, start_update=not {"cross-site", "same-site"} & set(sites), viewer=viewer, waiting=waiting
             )
         self._send(status, content)
 
@@ -469,6 +477,19 @@ class _Handler(BaseHTTPRequestHandler):
             status, content = 503, website.sold_shell(SOLD_UNREADABLE, order)
         self._send(status, content)
 
+    def _send_requests(self, user):
+        """The admin's page of requests (RC-38c). For everybody else it does not exist."""
+        if not user["is_admin"]:
+            self.send_error(404)
+            return
+        try:
+            content = website.requests_html(db.get_website_requests(utc_now()))
+        except Exception as error:
+            self._log_failure("could not read the requests", error)
+            self.send_error(503)
+            return
+        self._send(200, content)
+
     def do_POST(self):
         # for every POST, so another website can neither log anybody in or out nor start an update
         if self.headers.get_all("Origin") != [ORIGIN]:
@@ -479,7 +500,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._ask_for_code("forgot", self.path)
         elif self.path == "/forgot/code":
             self._change_password()
-        elif self.path not in ("/logout", "/update", "/open"):
+        elif self.path not in ("/logout", "/update", "/open", "/requests"):
             self.send_error(404)
         else:
             try:
@@ -492,6 +513,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._log_out(user)
             elif self.path == "/open":
                 self._open(user)
+            elif self.path == "/requests":
+                self._decide(user)
             elif user is None:
                 self.send_error(401)
             else:
@@ -536,6 +559,42 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(403, website.refusal_html(website.NO_CLICKS_LINE))
         else:
             self._send(404, website.refusal_html(website.GONE_LINE))
+
+    def _decide(self, user):
+        """
+        `approve` or `decline` on /requests (RC-38c). The one field names the button, and its value is the
+        request's random reference, so an old tab can never decide about another person.
+        """
+        if user is None:
+            self._redirect("/")
+            return
+        if not user["is_admin"]:
+            self.send_error(404)  # as for an address that does not exist
+            return
+        fields = self._read_form(1)
+        if fields is None:
+            return
+        if len(fields) != 1 or fields[0][0] not in ("approve", "decline") or not REQUEST_KEY.fullmatch(fields[0][1]):
+            self.send_error(400)
+            return
+        what, request_key = fields[0]
+        try:
+            if what == "approve":
+                address = db.approve_website_request(request_key, secrets.token_bytes(32), utc_now())
+            else:
+                address = db.decline_website_request(request_key, utc_now())
+        except Exception as error:
+            self._log_failure("could not decide a request", error)
+            self.send_error(503)
+            return
+        if address is None:
+            self._send(404, website.refusal_html(website.NO_REQUEST_LINE, "/requests", "requests"))
+            return
+        done = "approved" if what == "approve" else "declined"
+        # handed over only now that the answer is stored
+        self.server.mailer.put(done, address)
+        self.server.log(f"account {done}")
+        self._redirect("/requests")
 
     def _ask_for_code(self, purpose, page):
         """
@@ -695,11 +754,12 @@ class _Handler(BaseHTTPRequestHandler):
             self.server.log("login refused")
             self._send(429, website.login_html("too many tries. wait 15 minutes.", offer_reset=True))
             return
-        wrong = False
+        wrong = waiting = False
         try:
             user = website_accounts.check_login(*fields)
             wrong = user is None
-            if not wrong:
+            waiting = user == website_accounts.WAITING
+            if not wrong and not waiting:
                 token = secrets.token_urlsafe(32)
                 earlier = self._token()
                 # False: the password changed while it was checked, so what was typed is wrong by now
@@ -716,7 +776,10 @@ class _Handler(BaseHTTPRequestHandler):
             # only a wrong login stays counted, not a correct one or one that the database failed
             if not wrong:
                 self.server.login_limit.give_back(now)
-        if wrong:
+        if waiting:
+            # only somebody who chose this request's password comes here (RC-38c)
+            self._send(403, website.login_html("your account is waiting for approval."))
+        elif wrong:
             self.server.log("login wrong")
             self._send(401, website.login_html("wrong email or password", offer_reset=True))
         else:

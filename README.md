@@ -579,6 +579,29 @@ It needs `SENDER_EMAIL` and `SENDER_PASSWORD` in `.env`; without them, or in a d
 After changing them, run `.venv/bin/python src/website_server.py install` again.
 An admin account cannot be reset this way: the email only says to run the command `password` above on the Mac.
 
+#### Requests for an account (RC-38c)
+
+Only the admin can answer a request for an account, on the website.
+Nobody can send one on the website yet: `create account` comes with RC-38d, so until then the page says `nobody is waiting.`
+
+1. Log in as the admin.
+   While somebody waits, the page of open listings says `1 request` or `2 requests` below the menu.
+   The page is also at <http://127.0.0.1:8734/requests>.
+2. Each request shows the email address, the day it was asked (this Mac's local date), and two buttons, the oldest first.
+3. Press `approve` or `decline`.
+   Neither asks again.
+
+`approve` makes a normal account, with the password that the person chose and the limit of 3, and emails them.
+`decline` deletes their password hash at once, keeps the address for 30 days so that it cannot ask again, and emails them.
+A request that nobody answers is over after 30 days.
+While it waits, the right password on the login page gives `your account is waiting for approval.`
+For a normal account `/requests` does not exist, and their pages never say that somebody waits.
+
+The command above undoes either answer: `remove` deletes an approved account, and `add` makes an account for a declined address.
+`add` also answers a waiting request, with the password typed at the Mac.
+`add` sends no email, and the password that the person chose does not work then, so tell them the new one, or that they can use `forgot password`.
+Answering works without the email settings too; the person then gets no email, but an approved one can simply log in.
+
 A login lasts 30 days in that browser, whether you visit or not.
 `log out` is below the last listing.
 After 10 wrong logins within 15 minutes, every login is refused until fewer than 10 are younger than that, also a correct one; browsers that are logged in are not affected, and restarting the server clears the count.
@@ -608,8 +631,8 @@ The admin account has no limit, and its page keeps its plain links.
 Emails and password hashes are only in the local database and its backups.
 A password is stored only as a salted scrypt hash, and a login only as the SHA-256 of a random token, which the browser keeps in a cookie.
 The website's log says only `login ok`, `login wrong`, or `login refused` about logins, and never who opened which listing.
-About a forgotten password it says only `code asked`, `code refused`, `code wrong`, and `password changed`, and about emails `email sent` or `email not sent`.
-If the database could not be used, it says `could not store a code` or `could not change a password`, with the kind of error and nothing else.
+About a forgotten password it says only `code asked`, `code refused`, `code wrong`, and `password changed`, about requests only `account approved` and `account declined`, and about emails `email sent` or `email not sent`.
+If the database could not be used, it says `could not store a code`, `could not change a password`, `could not read the requests`, or `could not decide a request`, with the kind of error and nothing else.
 The [AWS upload steps](docs/aws-operations.md) empty the account tables in the copy that is uploaded.
 
 ### Seller names and reviews (RC-34d2)

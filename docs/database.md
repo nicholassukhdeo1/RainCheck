@@ -107,6 +107,7 @@ They require an initialized, current-version database.
   Neither the code nor the token is stored, and the HMAC is emptied once the code is used or replaced.
   A code works for 15 minutes and 5 wrong tries, and a row is kept 24 hours to count the asks: 5 for one address and 40 for everybody.
   `website_requests` holds a proven address with its password hash while it waits for the admin, or a declined address without one, for 30 days.
+  Approving a request (RC-38c), or making an account for its address with the command, deletes its row in the same transaction.
   The website server deletes what is too old, when it starts and every hour.
   A backup can hold email addresses and password hashes from both tables.
   Nothing else in the database changes, and the jobs and `reports.py` refuse to run on a version 12 database until it is upgraded.

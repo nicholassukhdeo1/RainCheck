@@ -56,6 +56,11 @@ def _message(kind, email, code):
             "the password of your account was changed, and every browser was logged out. "
             "if it was not you, tell the person who runs raincheck.",
         )
+    # the admin's answer to a request. no link, because 127.0.0.1 means the reader's own computer
+    if kind == "approved":
+        return _words("your raincheck account is approved", "your account is approved. you can log in now.")
+    if kind == "declined":
+        return _words("your raincheck request", "your request for a raincheck account was declined.")
     if kind != "forgot":
         return None
     admin = db.get_website_admin_flag(email)
@@ -91,7 +96,8 @@ class Mailer:
 
     def put(self, kind, email, code=None, token_hash=None):
         """
-        kind is the purpose of the ask, or "changed" for the notice of a new password.
+        kind is the purpose of the ask, "changed" for the notice of a new password, or "approved" or "declined"
+        for the answer to a request.
         With token_hash, the key of the ask in the database, a code that was used or replaced is not sent.
         The code's 15 minutes start now; an email without a code does not run out.
         """

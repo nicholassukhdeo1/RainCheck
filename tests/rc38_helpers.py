@@ -37,6 +37,17 @@ Shapes of RC-38b (forgot password), also fixed here:
 - What `put` is called with for email 6 is open: the tests see only the email.
 - The log lines are `code asked` for an ask that was stored, `code refused` for one that a limit refused,
   `code wrong` for a wrong code, and `password changed`.
+
+Shapes of RC-38c (the admin's page), also fixed here:
+
+- `db.get_website_requests(now)` gives the waiting requests as a list; the tests only count it.
+- A request is over at exactly 30 days, as `clean_website_accounts` deletes it then.
+- The date after `asked` is the day of `asked_at`; the tests use times at which every time zone near UTC has the
+  same day.
+- The waiting line is the text of a link to `/requests`: `1 request`, `2 requests`, `3 requests`.
+- A value that is not 32 hex digits gets 400 or 404, and decides nothing.
+- `check_login` takes no time, so the tests of a request's age at the login use rows relative to the real time,
+  a minute away from the 30 days.
 """
 import email
 import email.policy
@@ -49,7 +60,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from rc37a_helpers import cookies_set, post, query
+from rc37a_helpers import cookies_set, execute, post, query
 
 SENDER = "sender@example.com"
 RECEIVER = "receiver@example.com"
@@ -330,3 +341,132 @@ def ask_and_read(port, gmail, address, *, earlier=None):
 def another_code(code):
     """Six digits that are not this code."""
     return f"{(int(code) + 1) % 10**6:06d}"
+
+
+# ---------------------------------------------------------------- the admin's page (RC-38c)
+
+GONE_REQUEST_LINE = "this request is no longer here."
+NOBODY_LINE = "nobody is waiting."
+WAITING_LINE = "your account is waiting for approval."
+APPROVED_SUBJECT = "your raincheck account is approved"
+APPROVED_WORDS = "your account is approved. you can log in now."
+DECLINED_SUBJECT = "your raincheck request"
+DECLINED_WORDS = "your request for a raincheck account was declined."
+MONTH = timedelta(days=30)
+
+
+def key(number):
+    """A made-up reference of a request: 32 hex digits, in no order that follows the number."""
+    return hashlib.sha256(f"made-up request {number}".encode()).hexdigest()[:32]
+
+
+def add_waiting(path, address, number=1, *, asked_at=NOW, password_hash="scrypt$made-up"):
+    execute(
+        path,
+        "INSERT INTO website_requests (request_key, email, password_hash, asked_at, declined_at) VALUES (?,?,?,?,NULL)",
+        (key(number), address, password_hash, stamp(asked_at)),
+    )
+    return key(number)
+
+
+def add_declined(path, address, number=1, *, asked_at=NOW, declined_at=NOW):
+    execute(
+        path,
+        "INSERT INTO website_requests (request_key, email, password_hash, asked_at, declined_at) VALUES (?,?,NULL,?,?)",
+        (key(number), address, stamp(asked_at), stamp(declined_at)),
+    )
+    return key(number)
+
+
+def decide(port, action, value, *, cookie, **options):
+    """Press `approve` or `decline` on `/requests`."""
+    return post(port, "/requests", {action: value}, cookie=cookie, **options)
+
+
+def users(path):
+    return query(path, "SELECT * FROM website_users ORDER BY email")
+
+
+def accounts_of(path, address):
+    return query(path, "SELECT * FROM website_users WHERE email = ?", (address,))
+
+
+def in_order(node):
+    """Every visible string and every button below this node, in the order of the page."""
+    for child in node.children:
+        if isinstance(child, str):
+            if child.strip():
+                yield " ".join(child.split())
+        elif child.tag == "button":
+            yield child
+        elif child.tag not in ("script", "style", "title"):
+            yield from in_order(child)
+
+
+def ancestors(node):
+    while node is not None:
+        yield node
+        node = node.parent
+
+
+def form_of(document, button):
+    """The form that a press of this button sends."""
+    wanted = button.attrs.get("form")
+    if wanted is not None:
+        (form,) = [f for f in document.all("form") if f.attrs.get("id") == wanted]
+        return form
+    (form,) = [n for n in ancestors(button) if n.tag == "form"]
+    return form
+
+
+def sent_by(document, button):
+    """(method, action, the fields) of a press of this button, as a browser sends them."""
+    form = form_of(document, button)
+    fields = []
+    for node in document.all():
+        if node.tag not in ("input", "select", "textarea", "button") or form_of_or_none(document, node) is not form:
+            continue
+        if node.tag == "button" and node is not button:
+            continue
+        if node.attrs.get("name") is not None and "disabled" not in node.attrs:
+            fields.append((node.attrs["name"], node.attrs.get("value", "")))
+    assert button.attrs.get("type", "submit") == "submit", "the button does not send its form"
+    method = button.attrs.get("formmethod", form.attrs.get("method", "get")).lower()
+    return method, button.attrs.get("formaction", form.attrs.get("action")), fields
+
+
+def form_of_or_none(document, node):
+    if "form" in node.attrs:
+        return next((f for f in document.all("form") if f.attrs.get("id") == node.attrs["form"]), None)
+    return next((n for n in ancestors(node) if n.tag == "form"), None)
+
+
+def declarations_for(css_rules_of_page, node):
+    """The declarations of every plain rule (tags, classes, ids, descendants) that matches this node."""
+    def fits(part, candidate):
+        found = re.fullmatch(r"([a-z0-9]*)((?:[.#][\w-]+)*)", part)
+        if not found:
+            return False
+        tag, rest = found.groups()
+        if tag and candidate.tag != tag:
+            return False
+        for kind, name in re.findall(r"([.#])([\w-]+)", rest):
+            if kind == "#" and candidate.attrs.get("id") != name:
+                return False
+            if kind == "." and name not in candidate.attrs.get("class", "").split():
+                return False
+        return True
+
+    matched = set()
+    for selectors, declarations in css_rules_of_page.items():
+        for selector in selectors.split(","):
+            parts = selector.split()
+            if not parts or not fits(parts[-1], node):
+                continue
+            above, left = list(ancestors(node.parent)), parts[:-1]
+            for candidate in above:
+                if left and fits(left[-1], candidate):
+                    left = left[:-1]
+            if not left:
+                matched |= set(declarations)
+    return matched
